@@ -138,6 +138,7 @@ var item_manager: ItemManager
 var npc_manager: NPCManager
 var world_map_manager: WorldMapManager
 var save_manager_extended: SaveManagerExtended
+var campaign
 
 func _ready():
 	RenderingServer.set_default_clear_color(Color(0.02, 0.02, 0.03, 1.0))
@@ -166,6 +167,10 @@ func _ready():
 	
 	target_manager = TargetManager.new()
 	target_manager.setup(self)
+	var action_preview = preload("res://world/action_preview.gd").new()
+	action_preview.name = "ActionPreview"
+	add_child(action_preview)
+	action_preview.setup(self)
 	add_child(target_manager)
 	
 	hazard_manager = HazardManager.new()
@@ -342,6 +347,11 @@ func _ready():
 
 
 
+
+	campaign = preload("res://world/campaign_manager.gd").new()
+	add_child(campaign)
+	campaign.setup(self)
+	campaign.call_deferred("on_area_changed", false)
 
 func get_random_floor_position() -> Vector2:
 	for i in range(100):
@@ -607,10 +617,14 @@ func _has_hostile_on_tile(grid_pos: Vector2i) -> bool:
 	return false
 
 func _log_move_denied() -> void:
+	if has_node("ActionPreview"):
+		get_node("ActionPreview").show_notice("そこへは移動できない。")
 	if has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("そこへは移動できない。", Color(0.7, 0.7, 0.7))
 
 func _log_path_stopped(reason: String) -> void:
+	if has_node("ActionPreview"):
+		get_node("ActionPreview").show_notice(reason)
 	var log_ui = get_tree().root.get_node_or_null("LogUI") if get_tree() else null
 	if log_ui and log_ui.has_method("add_log"):
 		log_ui.add_log(reason, Color(1.0, 0.8, 0.4))
@@ -690,6 +704,7 @@ func _end_player_turn(action_floor_epoch: int = -1, action_id: String = ""):
 		push_error("TurnManager not initialized")
 
 func _advance_world_map_turns(turn_cost: int) -> void:
+	if campaign: campaign.elapsed_turns += turn_cost
 	if not is_instance_valid(player) or not player.has_method("on_turn_end"):
 		return
 
@@ -699,6 +714,7 @@ func _advance_world_map_turns(turn_cost: int) -> void:
 		player.on_turn_end()
 
 func _try_spawn_periodic_enemy():
+	if _current_branch == 90 or (campaign and campaign.won): return
 	# Skip periodic spawn in deep village (Floor 6) or overworld villages (Floor 0)
 	if current_floor == 6:
 		return
@@ -1421,6 +1437,8 @@ func _update_tooltip():
 			var t_dict = {"fire":"炎", "ice":"氷", "electric":"雷", "water":"水", "blunt":"打撃", "pierce":"刺突", "magic":"魔法"}
 			for en_key in t_dict.keys():
 				tooltip_text = tooltip_text.replace(en_key, t_dict[en_key])
+			if "enemy_id" in child and child.enemy_id == "candle_eater":
+				tooltip_text += "\n火・松明を食べる：蓄火 %d/3（攻撃＋%d）\n死亡時：%s" % [child.flame_charge, child.flame_charge * 2, "残り火なし" if child.flame_charge == 0 else "周囲%dマスに残り火" % (2 if child.flame_charge == 3 else 1)]
 			break
 	
 	# Check Items if no enemy found
@@ -1489,6 +1507,7 @@ func _continue_auto_move():
 		_is_auto_moving = false
 		_is_processing_action = false
 		print("Auto-move stopped: Enemy in sight")
+		_log_path_stopped("敵を発見したため移動を停止しました。")
 		return
 
 	# 2. Check if the NEXT tile has a different environment
@@ -1504,6 +1523,7 @@ func _continue_auto_move():
 			_is_auto_moving = false
 			_is_processing_action = false
 			print("Auto-move stopped: Terrain changed")
+			_log_path_stopped("地形が変わるため移動を停止しました。")
 			return
 
 		# 2. Walkable Mask Check (Restore past condition: Corners, Intersections)
@@ -1512,6 +1532,7 @@ func _continue_auto_move():
 			_is_auto_moving = false
 			_is_processing_action = false
 			print("Auto-move stopped: Environment changed (Mask)")
+			_log_path_stopped("曲がり角・分岐のため移動を停止しました。")
 			return
 
 	var moved = await _try_move_character(player, _auto_move_direction)
@@ -1519,6 +1540,7 @@ func _continue_auto_move():
 		_is_auto_moving = false
 		_is_processing_action = false
 		print("Auto-move stopped: Blocked")
+		_log_path_stopped("進路が塞がれたため移動を停止しました。")
 		return
 	
 	# 3. Stop if we stepped on something interesting
@@ -1528,6 +1550,7 @@ func _continue_auto_move():
 		_is_auto_moving = false
 		_is_processing_action = false
 		print("Auto-move stopped: Reached stairs")
+		_log_path_stopped("階段に到着しました。")
 		return
 		
 	# Check for items at new position
@@ -1540,6 +1563,7 @@ func _continue_auto_move():
 			_is_auto_moving = false
 			_is_processing_action = false
 			print("Auto-move stopped: Found item")
+			_log_path_stopped("足元にアイテムがあります。")
 			break
 
 	await _end_player_turn(action_floor_epoch)
@@ -1743,6 +1767,8 @@ func _stop_auto_explore(reason: String = ""):
 	if was_running and is_instance_valid(player):
 		GridVisualMotion.reset(player)
 	if was_running and reason != "":
+		if has_node("ActionPreview"):
+			get_node("ActionPreview").show_notice(reason)
 		var log_ui = get_tree().root.get_node_or_null("LogUI")
 		if log_ui and log_ui.has_method("add_log"):
 			log_ui.add_log(reason, Color(1.0, 0.8, 0.4))
@@ -3124,6 +3150,7 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 			if enemy.is_in_group("allies"):
 				continue
 			enemies_data.append({
+				"flame_charge": enemy.flame_charge,
 				"enemy_id": enemy.enemy_id,
 				"enemy_name": enemy.enemy_name,
 				"hp": enemy.hp,
@@ -3169,6 +3196,7 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 		"rooms": _rooms.duplicate(true),
 		"explored_tiles": _explored_tiles.duplicate(true),
 		"burning_grass": _burning_grass.duplicate(),
+		"torches": _serialize_torch_positions(),
 		"frozen_tiles": _frozen_tiles.duplicate(),
 		"steam_tiles": _steam_tiles.duplicate(),
 		"items": items_data,
@@ -3202,6 +3230,7 @@ func _save_current_floor_to_cache():
 			var enemy_center = enemy.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 			var grid_pos = Vector2i(int(enemy_center.x / TILE_SIZE), int(enemy_center.y / TILE_SIZE))
 			enemies_data.append({
+				"flame_charge": enemy.flame_charge,
 				"grid_pos": grid_pos,
 				"enemy_id": enemy.enemy_id if "enemy_id" in enemy else "zakomushi",
 				"enemy_name": enemy.enemy_name,
@@ -3249,6 +3278,7 @@ func _save_current_floor_to_cache():
 		"rooms": _rooms.duplicate(true),
 		"explored_tiles": _explored_tiles.duplicate(true),
 		"burning_grass": _burning_grass.duplicate(),
+		"torches": _serialize_torch_positions(),
 		"frozen_tiles": _frozen_tiles.duplicate(),
 		"steam_tiles": _steam_tiles.duplicate(),
 		"items": items_data,
@@ -3408,6 +3438,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		if "sprite_path" in edata and edata["sprite_path"] != "":
 			enemy_node.sprite_path = edata["sprite_path"]
 		enemy_node.hp = edata["hp"]
+		enemy_node.flame_charge = clampi(int(edata.get("flame_charge", 0)), 0, 3)
 		enemy_node.max_hp = edata["max_hp"]
 		enemy_node.fear = int(edata.get("fear", 0))
 		enemy_node.affection = int(edata.get("affection", 0))
@@ -3456,7 +3487,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		for adata in ally_data:
 			_spawn_ally_near_player(adata)
 		
-	_spawn_torches()
+	_spawn_torches(cache.get("torches", null))
 	_update_lighting_for_map_type()
 	
 	# Sync VisibilityManager references for the loaded floor
@@ -3476,7 +3507,11 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 			_draw_map()
 	return true
 
-func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = false, is_pit: bool = false):
+func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = false, is_pit: bool = false, target_world_pos = null):
+	if campaign:
+		if campaign.won: return
+		if target_branch == 90 and (not campaign.final_unlocked() or target_floor != 1): return
+		if _current_branch == 90 and target_floor > 0 and target_branch != 90: return
 	# Keep stairs, falls and other transitions inside the beginner dungeon.
 	if _current_branch == 10 and target_floor > 0:
 		target_branch = 10
@@ -3494,6 +3529,8 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	_is_processing_action = false
 	# Save current floor
 	_save_current_floor_to_cache()
+	if target_world_pos is Vector2i:
+		_world_player_pos = target_world_pos
 
 	# 階層が変わったら根付き状態と影の分身を解除する
 	if shadow_clone_manager:
@@ -3556,6 +3593,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 		floor_key = "dungeon_%d_%d_floor_%d_branch_%d" % [_world_player_pos.x, _world_player_pos.y, current_floor, _current_branch]
 		
 	if _load_floor_from_cache(floor_key, is_upward):
+		if campaign: campaign.on_area_changed(false)
 		return
 		
 	# Cache not found, generate new map
@@ -3666,7 +3704,23 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	_calculate_fov()
 	_draw_map()
 
-func _spawn_torches():
+	if campaign: campaign.on_area_changed(true)
+
+func _serialize_torch_positions() -> Array:
+	var positions = []
+	for torch in get_tree().get_nodes_in_group("torches"):
+		if is_instance_valid(torch) and not torch.is_queued_for_deletion(): positions.append(torch.position)
+	return positions
+
+func _spawn_torches(saved_positions = null):
+	if saved_positions is Array:
+		for torch_position in saved_positions:
+			var torch = TorchScene.instantiate()
+			torch.position = torch_position
+			torch.add_to_group("torches")
+			torch.visible = false
+			add_child(torch)
+		return
 	var torch_scene = load("res://items/torch.tscn")
 	if not torch_scene: return
 	
@@ -5431,14 +5485,14 @@ func _get_visible_enemies_check() -> Array:
 			visible_enemies.append(enemy)
 	return visible_enemies
 
-func _load_game():
+func _load_game(target_path: String = ""):
 	var start_time = Time.get_ticks_msec()
 	print("[Load] Start load_game")
 	var save_mgr = get_node_or_null("/root/SaveManager")
 	if not save_mgr:
 		print("[Load] Error: SaveManager not found")
 		return
-	var save_data = save_mgr.load_game()
+	var save_data = save_mgr.load_game() if target_path == "" else save_mgr.load_game(target_path)
 	if save_data.is_empty():
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("ロードに失敗しました", Color.RED)
@@ -5461,6 +5515,8 @@ func _load_game():
 	
 	# Load world state
 	var world_data = save_data.get("world", {})
+	if campaign:
+		campaign.restore(world_data.get("campaign", {}))
 	current_floor = int(world_data.get("current_floor", 1))
 	_current_branch = int(world_data.get("current_branch", 0))
 	_is_on_world_map = world_data.get("is_on_world_map", false)
@@ -5643,6 +5699,7 @@ func _load_game():
 	_current_game_state = TurnPhase.PLAYER_TURN
 	print("[Load] Load complete! (Total Time: %d ms)" % (Time.get_ticks_msec() - start_time))
 	player.call_deferred("_show_growth_selection")
+	if campaign: campaign.call_deferred("after_load")
 
 func _deserialize_map(map_array: Array, is_bool_map: bool = false) -> Array:
 	var map = []
@@ -5683,6 +5740,7 @@ func _deserialize_player(p, data: Dictionary):
 		p.is_moving = false
 	# 0. Load Class
 	var gs = p.get_node_or_null("/root/GameState")
+	if gs and data.has("player_name"): gs.player_name = str(data["player_name"])
 	if gs and data.has("player_class"):
 		gs.player_class = data["player_class"]
 		if p.has_method("_load_class_sprite"):
@@ -5871,7 +5929,9 @@ func _deserialize_enemy(enemy_data: Dictionary):
 	enemy.position = Vector2(enemy_data.get("position_x", 0), enemy_data.get("position_y", 0))
 	
 	if "attack" in enemy_data: enemy.attack_power = int(enemy_data["attack"])
+	if "defense" in enemy_data: enemy.defense = int(enemy_data["defense"])
 	if "hp" in enemy_data: enemy.hp = enemy_data["hp"]
+	enemy.flame_charge = clampi(int(enemy_data.get("flame_charge", 0)), 0, 3)
 	if "max_hp" in enemy_data: enemy.max_hp = enemy_data["max_hp"] # Persist max hp changes
 	if "fear" in enemy_data: enemy.fear = int(enemy_data["fear"])
 	if "affection" in enemy_data: enemy.affection = int(enemy_data["affection"])

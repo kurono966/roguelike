@@ -5,6 +5,25 @@ class_name AsciiArtGenerator
 
 const TILE_SIZE = 32
 
+# Brass-backed quadruped with a furnace mouth and three candle sockets.
+static func create_candle_eater_sprite() -> Texture2D:
+	var rows = [
+		"                ", "   b   b   b    ", "   B   B   B    ",
+		"  bBBBBBBBBBb   ", "  bsssssssssb   ", " bssBBBBBBssb   ",
+		"bssBooooooBssb  ", "bsBoeoeoeoBssb  ", "bsBoooooooBssbb ",
+		"bsBoooooooBsssB ", " bssBBBBBBsssbb ", " bssssssssssb   ",
+		"  bbssbbssbb    ", "  bbss  ssbb    ", "  BBBB  BBBB    ",
+		"                "
+	]
+	var palette = {"b": Color("513d2c"), "B": Color("d9a85a"), "s": Color("78604a"), "o": Color("211b19"), "e": Color("ffe8a3")}
+	var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
+	img.fill(Color.TRANSPARENT)
+	for y in range(rows.size()):
+		for x in range(rows[y].length()):
+			var key = rows[y].substr(x, 1)
+			if palette.has(key): img.fill_rect(Rect2i(x * 2, y * 2, 2, 2), palette[key])
+	return ImageTexture.create_from_image(img)
+
 # Code-only 16px design, rendered at 2x: hood, ghostly eyes, clasp and shovel.
 # No imported textures or image files are involved.
 static func create_gravekeeper_sprite() -> Texture2D:

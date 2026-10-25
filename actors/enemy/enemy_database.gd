@@ -6,6 +6,7 @@ static var _enemy_cache: Dictionary = {}
 
 # Master list of all enemies mapped by a string ID
 const ENEMIES = {
+	"candle_eater": {"name": "燭台喰い", "hp": 28, "atk": 5, "def": 2, "color": Color(0.95, 0.58, 0.16), "exp": 12, "weak": ["water", "ice"], "resist": ["fire"], "fire_immune": true},
 	"gravekeeper": {"name": "墓守", "hp": 30, "atk": 6, "def": 2, "color": Color(0.65, 0.45, 0.85), "gravekeeper": true, "exp": 10},
 	"root_eater": {"name": "根食い", "hp": 20, "atk": 4, "def": 1, "color": Color(0.65, 0.8, 0.25), "grass_heal": 5, "exp": 5, "weak": ["fire"]},
 	"zakomushi": {"name": "雑魚虫", "hp": 10, "atk": 4, "def": 1, "color": Color.GREEN, "swim": false, "sprite": "res://assets/zakomushi.png", "loot": {"potion": 0.1, "gummy": 0.4, "zakomushi_shell": 0.15}, "penetration": 0.1, "exp": 2, "weak": ["fire"]},
@@ -120,12 +121,14 @@ static func get_enemy_definitions(current_floor: int, current_branch: int) -> Ar
 			
 	# Specific Floor Spawns (Mantis/Minotaur/Animated Armor at specific normal floors)
 	if current_branch == 0:
+		if current_floor >= 3 and enemies.has("candle_eater"): enemy_types.append(enemies["candle_eater"])
 		if current_floor >= 3 and current_floor <= 6 and enemies.has("giant_mantis"): enemy_types.append(enemies["giant_mantis"])
 		if current_floor >= 3 and current_floor <= 8 and enemies.has("flame_scatterer"): enemy_types.append(enemies["flame_scatterer"])
 		if current_floor >= 5 and current_floor <= 9:
 			if enemies.has("minotaur"): enemy_types.append(enemies["minotaur"])
 			if enemies.has("animated_armor"): enemy_types.append(enemies["animated_armor"])
 			
+	if current_branch == 4 and enemies.has("candle_eater"): enemy_types.append(enemies["candle_eater"])
 	return enemy_types
 
 static func get_npc_definitions(_current_floor: int) -> Array:
@@ -155,6 +158,10 @@ static func _get_enemy_map() -> Dictionary:
 	
 	var loaded = _load_enemies_from_resources()
 	var base_map = loaded if not loaded.is_empty() else ENEMIES.duplicate(true)
+	var domains = {0: "礎", 2: "潮", 3: "芽", 4: "熾", 5: "晶"}
+	for branch in domains:
+		base_map["seal_warden_%d" % branch] = {"name": "%sの封印守" % domains[branch], "hp": 48, "atk": 7, "def": 3, "exp": 24, "color": Color("d9b970")}
+	base_map["furnace_guardian"] = {"name": "炉の守護者", "hp": 110, "atk": 8, "def": 5, "exp": 50, "fire_immune": true, "color": Color("ffb77a")}
 	
 	# Inject "id" key into each enemy definition for easier referencing
 	for id in base_map:

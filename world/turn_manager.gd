@@ -49,6 +49,7 @@ func end_player_turn(action_id: String = ""):
 	
 	main_node._current_game_state = main_node.TurnPhase.ENEMY_TURN
 	main_node._turn_count += 1
+	if main_node.campaign: main_node.campaign.elapsed_turns += 1
 	
 	# Periodic Enemy Spawning
 	if main_node._turn_count % main_node.SPAWN_INTERVAL == 0:
@@ -162,6 +163,12 @@ func process_enemy_turns():
 			continue
 			
 		var enemy = child
+		if enemy.enemy_id == "furnace_guardian" and main_node.campaign:
+			if main_node.campaign.act_guardian(enemy): continue
+		if enemy.enemy_id == "candle_eater":
+			var ate_or_moved = await preload("res://actors/enemy/candle_eater.gd").act(enemy, main_node)
+			if floor_epoch != main_node._floor_epoch: return
+			if ate_or_moved: continue
 		if enemy.is_gravekeeper and main_node.corpse_manager:
 			var corpse_action = await main_node.corpse_manager.act(enemy)
 			if floor_epoch != main_node._floor_epoch: return

@@ -2,10 +2,10 @@ extends Node
 
 const SAVE_PATH: String = "user://save_game.cfg"
 
-func save_exists() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+func save_exists(target_path: String = SAVE_PATH) -> bool:
+	return FileAccess.file_exists(target_path)
 
-func save_game(player: CharacterBody2D, main: Node2D) -> bool:
+func save_game(player: CharacterBody2D, main: Node2D, target_path: String = SAVE_PATH) -> bool:
 	if not player or not main:
 		return false
 		
@@ -17,6 +17,7 @@ func save_game(player: CharacterBody2D, main: Node2D) -> bool:
 	
 	# 1. Serialize Player to "player" section
 	config.set_value("player", "player_class", player_class)
+	config.set_value("player", "player_name", gs.player_name if gs else "Hero")
 	config.set_value("player", "strength", player.strength if "strength" in player else 10)
 	config.set_value("player", "dexterity", player.dexterity if "dexterity" in player else 10)
 	config.set_value("player", "intelligence", player.intelligence if "intelligence" in player else 10)
@@ -69,6 +70,7 @@ func save_game(player: CharacterBody2D, main: Node2D) -> bool:
 	config.set_value("world", "current_floor", main.current_floor if "current_floor" in main else 1)
 	config.set_value("world", "current_branch", main._current_branch if "_current_branch" in main else 0)
 	config.set_value("world", "is_on_world_map", main._is_on_world_map if "_is_on_world_map" in main else false)
+	config.set_value("world", "campaign", main.campaign.serialize() if main.campaign else {})
 	config.set_value("world", "world_map_data", main._world_map_data if "_world_map_data" in main else [])
 	config.set_value("world", "world_player_pos_x", main._world_player_pos.x if "_world_player_pos" in main else 0)
 	config.set_value("world", "world_player_pos_y", main._world_player_pos.y if "_world_player_pos" in main else 0)
@@ -176,15 +178,15 @@ func save_game(player: CharacterBody2D, main: Node2D) -> bool:
 			steam_tiles_array.append(entry)
 	config.set_value("world", "steam_tiles", steam_tiles_array)
 	
-	var err = config.save(SAVE_PATH)
+	var err = config.save(target_path)
 	return err == OK
 
-func load_game() -> Dictionary:
-	if not save_exists():
+func load_game(target_path: String = SAVE_PATH) -> Dictionary:
+	if not save_exists(target_path):
 		return {}
 		
 	var config = ConfigFile.new()
-	var err = config.load(SAVE_PATH)
+	var err = config.load(target_path)
 	if err != OK:
 		return {}
 		
@@ -244,6 +246,8 @@ func _serialize_enemy(enemy: CharacterBody2D) -> Dictionary:
 	return {
 		"enemy_id": enemy.enemy_id if "enemy_id" in enemy else "",
 		"attack": enemy.attack_power if "attack_power" in enemy else 1,
+		"defense": enemy.defense if "defense" in enemy else 0,
+		"flame_charge": enemy.flame_charge if "flame_charge" in enemy else 0,
 		"enemy_name": enemy.enemy_name if "enemy_name" in enemy else "",
 		"position_x": enemy.position.x,
 		"position_y": enemy.position.y,

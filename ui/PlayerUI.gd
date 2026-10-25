@@ -348,6 +348,7 @@ func update_floor(floor_val: Variant, branch: int = 0):
 	else:
 		var dungeon_name = "通常のダンジョン"
 		match branch:
+			90: dungeon_name = "深層の炉"
 			1: dungeon_name = "通常のダンジョン（危険地帯）"
 			2: dungeon_name = "通常のダンジョン（水域）"
 			3: dungeon_name = "通常のダンジョン（草原）"

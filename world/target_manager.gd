@@ -86,10 +86,13 @@ func _create_visuals():
 	add_child(path_line)
 
 	range_label = Label.new()
+	var text_material = CanvasItemMaterial.new()
+	text_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	range_label.material = text_material
 	range_label.visible = false
 	range_label.z_index = 101
 	range_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	range_label.add_theme_font_size_override("font_size", 18)
+	range_label.add_theme_font_size_override("font_size", 24)
 	range_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	range_label.add_theme_constant_override("outline_size", 5)
 	add_child(range_label)
@@ -241,11 +244,26 @@ func _update_visuals():
 	var target_pixel_pos = Vector2(keyboard_target_grid) * TILE_SIZE + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 	cursor_sprite.position = target_pixel_pos
 	var out_of_range = is_target_out_of_range()
+	var insufficient_resources = false
 	cursor_sprite.modulate = Color(1.0, 0.35, 0.35, 0.8) if out_of_range else Color.WHITE
 	range_label.visible = is_attack_targeting()
 	range_label.position = target_pixel_pos + Vector2(20, -38)
 	range_label.text = "%s  %.1f / %d" % ["射程外" if out_of_range else "射程内", get_target_distance(), targeting_range]
-	range_label.add_theme_color_override("font_color", Color(1.0, 0.3, 0.25) if out_of_range else Color(0.65, 1.0, 0.7))
+	if targeting_skill is Dictionary:
+		var mp_cost = int(targeting_skill.get("mp_cost", 0))
+		var hp_cost = int(targeting_skill.get("hp_cost", 0))
+		range_label.text += "\n消費 MP %d / HP %d" % [mp_cost, hp_cost]
+		if main_node.player.mp < mp_cost:
+			insufficient_resources = true
+			range_label.text += " · MP不足"
+		elif main_node.player.hp <= hp_cost:
+			insufficient_resources = true
+			range_label.text += " · HP不足"
+	if aoe_radius > 0:
+		range_label.text += "\n効果範囲 %d×%dマス" % [aoe_radius * 2 + 1, aoe_radius * 2 + 1]
+	if line_mode and main_node._is_grid_in_bounds(keyboard_target_grid) and main_node._visible_tiles[keyboard_target_grid.x][keyboard_target_grid.y] and not main_node._has_line_of_sight(tile_map.local_to_map(source_pos), keyboard_target_grid):
+		range_label.text += "\n見通しなし · 射線を確認"
+	range_label.add_theme_color_override("font_color", Color("ffaca6") if out_of_range or insufficient_resources else Color("d0ffdb"))
 	
 	if line_mode:
 		path_line.visible = true

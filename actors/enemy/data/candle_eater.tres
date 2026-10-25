@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://actors/enemy/enemy_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "candle_eater"
+name = "燭台喰い"
+hp = 28
+attack = 5
+defense = 2
+color = Color(0.95, 0.58, 0.16, 1)
+exp = 12
+fire_immune = true
+weak = ["water", "ice"]
+resist = ["fire"]

@@ -37,6 +37,7 @@ var grass_ignition_chance: float = 0.0
 var grass_heal: int = 0
 var is_gravekeeper: bool = false
 var _death_processed: bool = false
+var flame_charge: int = 0
 
 var enemy_id: String = "zakomushi" # For save/load to pick the right scene
 var turns_since_damage: int = 0
@@ -264,6 +265,8 @@ func _load_enemy_sprite():
 	sprite.texture = AsciiArtGenerator.create_ascii_sprite(ascii_char, base_color.lightened(0.25), has_glow)
 	if id == "gravekeeper" and not is_npc and not is_hostile_to_player_only:
 		sprite.texture = AsciiArtGenerator.create_gravekeeper_sprite()
+	if id == "candle_eater":
+		sprite.texture = AsciiArtGenerator.create_candle_eater_sprite()
 	sprite.modulate = Color.WHITE
 	sprite.position = Vector2(16, 16)
 	sprite.scale = Vector2.ONE
@@ -312,6 +315,11 @@ func _generate_fallback_sprite():
 	queue_redraw()
 
 func _draw():
+	if enemy_id == "candle_eater":
+		for index in range(3):
+			var center = Vector2(8 + index * 8, 5)
+			draw_circle(center, 3.5, Color("251b12"))
+			draw_circle(center, 2.5, Color("fff2a0") if index < flame_charge else Color("67513b"))
 	if _use_fallback_draw:
 		var center = Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 		var radius = TILE_SIZE/2.0 - 2
@@ -361,6 +369,8 @@ func _draw():
 			draw_rect(Rect2(bar_x, bar_y, fill_width, 1), Color(1,1,1,0.3))
 
 func _get_ascii_char() -> String:
+	if enemy_id.begins_with("seal_warden_"): return "W"
+	if enemy_id == "furnace_guardian": return "F"
 	if is_hostile_to_player_only:
 		return "hostile_npc"
 	if is_npc:
@@ -398,6 +408,7 @@ func _get_ascii_char() -> String:
 		"spark_slime": "P",
 		"forest_zakomushi": "F",
 		"root_eater": "r",
+		"candle_eater": "C",
 		"gravekeeper": "G",
 		"flame_scatterer": "L",
 		"trent": "t",
@@ -604,6 +615,10 @@ func die():
 	if _death_processed: return
 	_death_processed = true
 	var main = get_parent()
+	if main and "campaign" in main and main.campaign and is_in_group("enemies"):
+		main.campaign.on_enemy_defeated(self)
+	if enemy_id == "candle_eater" and main and main.has_method("_ignite_grass"):
+		preload("res://actors/enemy/candle_eater.gd").release_fire(self, main)
 	if main and "corpse_manager" in main and main.corpse_manager:
 		main.corpse_manager.add_corpse(enemy_id, enemy_name, position)
 	print("Enemy defeated!")

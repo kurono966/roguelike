@@ -72,6 +72,8 @@ func _is_numpad_wait_key(key_event: InputEventKey) -> bool:
 	return key_event.physical_keycode == KEY_KP_5 or key_event.keycode == KEY_KP_5 or key_event.keycode == KEY_5 or key_event.keycode == KEY_CLEAR
 
 func _get_downstairs_branch() -> int:
+	if main_node.campaign and main_node.campaign.DOMAINS.has(main_node._current_branch):
+		return main_node._current_branch
 	# Ordinary stairs must stay within the beginner dungeon.
 	if main_node._current_branch == 10:
 		return 10
@@ -88,6 +90,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	var action_floor_epoch = main_node._floor_epoch
+	if main_node.campaign and (main_node.campaign.won or is_instance_valid(main_node.campaign.modal)):
+		return
 	if main_node._is_butchering:
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_B]):
 			main_node._is_butchering = false

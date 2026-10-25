@@ -259,8 +259,9 @@ func process_burning_grass():
 		if fire_data.turns_remaining <= 0:
 			to_remove.append(pos)
 			# Convert to floor
-			main._map_data[pos.x][pos.y] = main.CellType.FLOOR
-			main._update_astar_tile(pos, false)
+			if not fire_data.get("temporary_floor", false):
+				main._map_data[pos.x][pos.y] = main.CellType.FLOOR
+				main._update_astar_tile(pos, false)
 	
 	# Remove burned out fires
 	for pos in to_remove:

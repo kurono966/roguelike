@@ -71,9 +71,20 @@ func refresh():
 		var option = options[index]
 		var button = Button.new()
 		button.text = "%d. %s — %s" % [index + 1, option.label, option.detail]
+		if not color_turn:
+			var current = int(player.get(option.key))
+			button.text += "  [%d → %d]" % [current, current + 1]
+			var stats = player._get_equipment_stats()
+			if option.key == "strength":
+				var hp_gain = int((player.strength + stats.strength + 1) / 3) - int((player.strength + stats.strength) / 3)
+				button.text += " 最大HP %d → %d" % [player.max_hp, player.max_hp + hp_gain]
+			elif option.key == "intelligence":
+				button.text += " 最大MP %d → %d" % [player.max_mp, player.max_mp + 2]
 		button.custom_minimum_size = Vector2(560, 46)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if color_turn:
+			button.text += "  [%d → %d]" % [player.get_connector_affinity(option.key), player.get_connector_affinity(option.key) + 1]
 			var palette = {"red": Color("ff756b"), "blue": Color("76b5ff"), "yellow": Color("ffe66b"), "purple": Color("d397ff")}
 			button.add_theme_color_override("font_color", palette[option.key])
 			button.add_theme_color_override("font_focus_color", palette[option.key])
