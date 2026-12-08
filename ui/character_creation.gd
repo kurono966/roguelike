@@ -17,6 +17,7 @@ const CUSTOM_MAX_STAT = 6
 const CUSTOM_STARTING_POINTS = 6
 
 var is_detailed_mode: bool = false
+var _leaving := false
 var custom_str: int = 2
 var custom_dex: int = 2
 var custom_int: int = 2
@@ -25,6 +26,8 @@ var growth_ids: Array[String] = ["balanced", "power", "agility", "magic", "survi
 var skill_ids: Array[String] = ["", "heal", "blank_shot", "fireball", "teleport", "freeze"]
 
 func _ready():
+	UiPalette.push_hud_hidden(get_tree())
+	_apply_style()
 	var gs = get_node_or_null("/root/GameState")
 	is_detailed_mode = gs.detailed_character_creation if gs else false
 	growth_option.hide()
@@ -60,7 +63,7 @@ func _update_ui():
 	if is_detailed_mode:
 		var remaining = _get_remaining_points()
 		_update_detail_value_labels()
-		var txt_custom = "[center][b]Custom Character[/b]\n\n"
+		var txt_custom = "[center][color=#8f8a82]CUSTOM CHARACTER[/color]\n\n"
 		txt_custom += "Points Left: %d\n\n" % remaining
 		txt_custom += "Strength: %d\n" % custom_str
 		txt_custom += "Dexterity: %d\n" % custom_dex
@@ -69,7 +72,7 @@ func _update_ui():
 		txt_custom += "Max HP: %d\n" % (10 + custom_hp_bonus + int(custom_str / 3))
 		txt_custom += "Max MP: %d\n" % (5 + custom_int * 2)
 		if swim_check.button_pressed:
-			txt_custom += "[color=cyan]Ability: Swimming[/color]\n"
+			txt_custom += "[color=#8fa3b8]Ability: Swimming[/color]\n"
 		txt_custom += "\nGrowth: Choose on each level up\n"
 		txt_custom += "Skill: %s\n" % _get_selected_skill_label()
 		txt_custom += "\n%s" % _get_build_summary()
@@ -77,7 +80,7 @@ func _update_ui():
 		stats_label.text = txt_custom
 		return
 	
-	var txt = "[center][b]Class Attributes[/b]\n\n"
+	var txt = "[center][color=#8f8a82]CLASS ATTRIBUTES[/color]\n\n"
 	txt += "Strength: %d\n" % gs.initial_str
 	txt += "Dexterity: %d\n" % gs.initial_dex
 	txt += "Intelligence: %d\n" % gs.initial_int
@@ -90,20 +93,20 @@ func _update_ui():
 		txt += "HP Bonus: 0\n"
 		
 	if gs.initial_can_swim:
-		txt += "[color=cyan]Ability: Swimming[/color]\n"
+		txt += "[color=#8fa3b8]Ability: Swimming[/color]\n"
 		
 	if gs.player_class == 0:
-		txt += "[color=cyan]Passive: 適応力（敵が視界内にいる時、異なる行動でMP+1）[/color]\n"
+		txt += "[color=#8fa3b8]Passive: 適応力（敵が視界内にいる時、異なる行動でMP+1）[/color]\n"
 	if gs.player_class == 2: # Rogue
-		txt += "[color=green]Ability: 草眼[/color]\n"
+		txt += "[color=#8cab8c]Ability: 草眼[/color]\n"
 	
 	if gs.player_class == 3: # Mage
-		txt += "[color=orange]Passive: 炎耐性 (炎ダメージ半減)[/color]\n"
+		txt += "[color=#c2a37a]Passive: 炎耐性 (炎ダメージ半減)[/color]\n"
 	elif gs.player_class == 1: # Warrior
-		txt += "[color=orange]Passive: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)[/color]\n"
+		txt += "[color=#c2a37a]Passive: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)[/color]\n"
 		
 	if gs.player_class == 99:
-		txt += "[color=magenta]Special: All Skills & God Stats[/color]\n"
+		txt += "[color=#a58fb0]Special: All Skills & God Stats[/color]\n"
 		
 	txt += "[/center]"
 	stats_label.text = txt
@@ -217,8 +220,73 @@ func _apply_custom_character():
 		)
 
 func _on_start_button_pressed():
+	if _leaving:
+		return
+	_leaving = true
 	if is_detailed_mode:
 		_apply_custom_character()
-	# Transition to the main game
-	if get_tree():
-		get_tree().change_scene_to_file("res://world/main.tscn")
+	# Transition to the main game after a short fade.
+	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func():
+		if get_tree():
+			get_tree().change_scene_to_file("res://world/main.tscn"))
+
+func _exit_tree():
+	UiPalette.pop_hud_hidden(get_tree())
+
+func _apply_style():
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = UiPalette.BG
+	$Panel.add_theme_stylebox_override("panel", bg)
+
+	var title: Label = $Panel/VBoxContainer/Title
+	title.text = "新しい冒険者"
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", UiPalette.TEXT)
+	var eyebrow := Label.new()
+	UiPalette.style_heading(eyebrow, "CHARACTER", 12)
+	eyebrow.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.get_parent().add_child(eyebrow)
+	title.get_parent().move_child(eyebrow, title.get_index())
+	var rule := ColorRect.new()
+	rule.color = UiPalette.ACCENT
+	rule.custom_minimum_size = Vector2(40, 1)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	title.get_parent().add_child(rule)
+	title.get_parent().move_child(rule, title.get_index() + 1)
+
+	# Class picker: toggle buttons sharing one group so the choice stays marked.
+	var group := ButtonGroup.new()
+	class_container.add_theme_constant_override("separation", 6)
+	for b in class_container.get_children():
+		if b is Button:
+			b.toggle_mode = true
+			b.button_group = group
+			b.custom_minimum_size = Vector2(84, 36)
+	$Panel/VBoxContainer/ClassContainer/BtnBalanced.button_pressed = true
+
+	stats_label.add_theme_color_override("default_color", UiPalette.TEXT)
+	stats_label.add_theme_constant_override("line_separation", 4)
+
+	var start: Button = $Panel/VBoxContainer/StartButton
+	start.text = "迷宮へ"
+	start.custom_minimum_size = Vector2(240, 52)
+	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start.add_theme_font_size_override("font_size", 22)
+	var start_normal := UiPalette.panel_style(0, true)
+	start_normal.border_color = Color(UiPalette.ACCENT, 0.55)
+	var start_hover := UiPalette.panel_style(0, true)
+	start_hover.border_color = UiPalette.ACCENT
+	start_hover.bg_color = Color(0.13, 0.12, 0.105, 0.97)
+	start.add_theme_stylebox_override("normal", start_normal)
+	start.add_theme_stylebox_override("hover", start_hover)
+	start.add_theme_stylebox_override("pressed", start_hover)
+	start.add_theme_stylebox_override("focus", start_hover)
+	start.add_theme_color_override("font_color", UiPalette.ACCENT)
+	start.add_theme_color_override("font_hover_color", UiPalette.TEXT)
+	start.add_theme_color_override("font_focus_color", UiPalette.TEXT)
+
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.5)

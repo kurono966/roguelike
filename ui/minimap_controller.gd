@@ -37,10 +37,10 @@ func _setup_minimap():
 	_minimap_panel.offset_top = MINIMAP_MARGIN + MINIMAP_TOP_OFFSET
 
 	var panel_style = StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.06, 0.06, 0.08, 0.85) # Very dark gray-blue, translucent
+	panel_style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Very dark gray-blue, translucent
 	panel_style.set_border_width_all(1)
-	panel_style.border_color = Color(0.25, 0.25, 0.28, 1.0) # Muted metallic
-	panel_style.set_corner_radius_all(4)
+	panel_style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
+	panel_style.set_corner_radius_all(2)
 	panel_style.set_content_margin_all(8)
 	_minimap_panel.add_theme_stylebox_override("panel", panel_style)
 	_minimap_layer.add_child(_minimap_panel)
@@ -55,8 +55,7 @@ func _setup_minimap():
 	vbox.add_child(header_hbox)
 
 	var map_title = Label.new()
-	map_title.text = ">> MAP"
-	map_title.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25)) # Dull Gold
+	UiPalette.style_heading(map_title, "MAP")
 	header_hbox.add_child(map_title)
 
 	var spacer = Control.new()
@@ -73,7 +72,7 @@ func _setup_minimap():
 	preload("res://ui/panel_drag.gd").attach(_minimap_panel, header_hbox)
 
 	var sep = ColorRect.new()
-	sep.color = Color(0.25, 0.25, 0.28, 0.4)
+	sep.color = Color(0.21, 0.2, 0.19, 0.6)
 	sep.custom_minimum_size = Vector2(0, 1)
 	vbox.add_child(sep)
 

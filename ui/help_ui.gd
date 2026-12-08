@@ -3,45 +3,48 @@ extends Control
 var panel: Panel
 var rich_label: RichTextLabel
 var close_button: Button
+var _dim: ColorRect
 
 func _ready():
 	# Make it cover the screen but with margins
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	
-	# Background Panel
+	_dim = ColorRect.new()
+	_dim.color = UiPalette.DIM
+	add_child(_dim)
+
+	# Background Panel (sized from the viewport in update_layout)
 	panel = Panel.new()
-	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.offset_left = 50
-	panel.offset_top = 50
-	panel.offset_right = -50
-	panel.offset_bottom = -50
-	
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.1, 0.1, 0.95)
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.border_color = Color(0.5, 0.5, 0.5)
-	style.set_corner_radius_all(8)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UiPalette.modal_style())
 	add_child(panel)
 	
 	# Title
 	var title = Label.new()
-	title.text = "ヘルプ / 操作方法"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiPalette.style_heading(title, "HELP — 操作方法")
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title.offset_top = 15
+	title.offset_top = 26
+	title.offset_left = 40
 	panel.add_child(title)
+	var rule := ColorRect.new()
+	rule.color = UiPalette.LINE_SOFT
+	rule.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	rule.offset_top = 56
+	rule.offset_bottom = 57
+	rule.offset_left = 40
+	rule.offset_right = -40
+	panel.add_child(rule)
 	
 	# Close Button
 	close_button = Button.new()
 	close_button.text = "閉じる (Esc)"
 	close_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	close_button.offset_bottom = -20
-	close_button.custom_minimum_size = Vector2(120, 30)
+	close_button.custom_minimum_size = Vector2(180, 40)
+	close_button.offset_left = -90
+	close_button.offset_right = 90
+	close_button.offset_top = -64
+	close_button.offset_bottom = -24
+	UiPalette.style_button(close_button)
 	close_button.pressed.connect(close)
 	panel.add_child(close_button)
 	
@@ -50,10 +53,11 @@ func _ready():
 	rich_label.bbcode_enabled = true
 	rich_label.scroll_active = true
 	rich_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	rich_label.offset_left = 30
-	rich_label.offset_top = 60
-	rich_label.offset_right = -30
-	rich_label.offset_bottom = -70
+	rich_label.offset_left = 40
+	rich_label.offset_top = 76
+	rich_label.offset_right = -40
+	rich_label.offset_bottom = -80
+	rich_label.add_theme_constant_override("line_separation", 6)
 	
 	var help_text = """
 [b]移動:[/b] 矢印キー, テンキー (斜め移動対応)
@@ -87,10 +91,25 @@ F5: セーブ
 F9: ロード
 F12: God Mode切替[/color]
 """
-	rich_label.text = help_text.strip_edges()
+	# Bold keys read as quiet accent labels rather than heavy bold text.
+	help_text = help_text.replace("[b]", "[color=#c2ad85]").replace("[/b]", "[/color]")
+	rich_label.text = UiPalette.mute_bbcode(help_text.strip_edges())
 	panel.add_child(rich_label)
+	get_viewport().size_changed.connect(update_layout)
+	update_layout()
+
+func update_layout():
+	var viewport_size = get_viewport_rect().size
+	_dim.position = Vector2.ZERO
+	_dim.size = viewport_size
+	panel.size = Vector2(
+		min(900.0, max(480.0, viewport_size.x - 80.0)),
+		min(680.0, max(360.0, viewport_size.y - 60.0))
+	)
+	panel.position = (viewport_size - panel.size) / 2
 
 func open():
+	update_layout()
 	visible = true
 	# Pause game? Ideally yes, but depends on game structure. 
 	# Since input is handled by InputHandler, we just overlay this.

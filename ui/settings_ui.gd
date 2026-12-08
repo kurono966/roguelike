@@ -25,7 +25,7 @@ func _ready():
 	panel = PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.position = Vector2.ZERO
-	panel.custom_minimum_size = Vector2(84, 52)
+	panel.custom_minimum_size = Vector2(300, 0)
 	panel.add_theme_stylebox_override("panel", _get_panel_style())
 	add_child(panel)
 	
@@ -33,14 +33,12 @@ func _ready():
 	call_deferred("_center_panel")
 	
 	var vbox = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
+	vbox.add_theme_constant_override("separation", 12)
 	panel.add_child(vbox)
 	
 	# Header
 	var header = Label.new()
-	header.text = "設定"
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25))
+	UiPalette.style_heading(header, "SETTINGS")
 	vbox.add_child(header)
 	
 	# Master Volume
@@ -50,7 +48,7 @@ func _ready():
 	
 	var master_label = Label.new()
 	master_label.text = "マスター"
-	master_label.add_theme_color_override("font_color", Color(0.9, 0.88, 0.85))
+	master_label.add_theme_color_override("font_color", UiPalette.TEXT)
 	master_vbox.add_child(master_label)
 	
 	var master_hbox = HBoxContainer.new()
@@ -62,13 +60,15 @@ func _ready():
 	master_volume_slider.max_value = 0
 	master_volume_slider.step = 1
 	master_volume_slider.custom_minimum_size = Vector2(90, 0)
+	master_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	master_volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	master_volume_slider.value_changed.connect(_on_master_volume_changed)
 	master_hbox.add_child(master_volume_slider)
 	
 	master_volume_label = Label.new()
 	master_volume_label.text = "0 dB"
 	master_volume_label.custom_minimum_size = Vector2(35, 0)
-	master_volume_label.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	master_volume_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	master_hbox.add_child(master_volume_label)
 	
 	# SFX Volume
@@ -78,7 +78,7 @@ func _ready():
 	
 	var sfx_label = Label.new()
 	sfx_label.text = "効果音"
-	sfx_label.add_theme_color_override("font_color", Color(0.9, 0.88, 0.85))
+	sfx_label.add_theme_color_override("font_color", UiPalette.TEXT)
 	sfx_vbox.add_child(sfx_label)
 	
 	var sfx_hbox = HBoxContainer.new()
@@ -90,13 +90,15 @@ func _ready():
 	sfx_volume_slider.max_value = 0
 	sfx_volume_slider.step = 1
 	sfx_volume_slider.custom_minimum_size = Vector2(90, 0)
+	sfx_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sfx_volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sfx_volume_slider.value_changed.connect(_on_sfx_volume_changed)
 	sfx_hbox.add_child(sfx_volume_slider)
 	
 	sfx_volume_label = Label.new()
 	sfx_volume_label.text = "0 dB"
 	sfx_volume_label.custom_minimum_size = Vector2(35, 0)
-	sfx_volume_label.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
+	sfx_volume_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	sfx_hbox.add_child(sfx_volume_label)
 	
 	# Initialize values
@@ -104,11 +106,11 @@ func _ready():
 
 func _get_panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08, 0.85)
+	style.bg_color = Color(0.066, 0.064, 0.062, 0.9)
 	style.set_border_width_all(1)
-	style.border_color = Color(0.25, 0.25, 0.28, 1.0)
-	style.set_corner_radius_all(4)
-	style.set_content_margin_all(8)
+	style.border_color = Color(0.21, 0.2, 0.19, 1.0)
+	style.set_corner_radius_all(2)
+	style.set_content_margin_all(20)
 	return style
 
 func _center_panel():
@@ -152,6 +154,7 @@ func open():
 	visible = true
 	is_visible = true
 	_load_volume_settings()
+	call_deferred("_center_panel")
 	ui_visibility_changed.emit()
 
 func close():

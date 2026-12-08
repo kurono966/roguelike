@@ -48,10 +48,10 @@ func setup(owner_main):
 	objective.custom_minimum_size.x = maxf(240, main.get_viewport_rect().size.x - 320)
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	objective.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	objective.add_theme_font_size_override("font_size", 20)
-	objective.add_theme_color_override("font_color", Color("fff0b3"))
-	objective.add_theme_color_override("font_outline_color", Color.BLACK)
-	objective.add_theme_constant_override("outline_size", 5)
+	objective.add_theme_font_size_override("font_size", 17)
+	objective.add_theme_color_override("font_color", Color(0.84, 0.8, 0.72))
+	objective.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	objective.add_theme_constant_override("outline_size", 4)
 	ui.add_child(objective)
 	world_overlay = preload("res://world/campaign_overlay.gd").new()
 	world_overlay.campaign = self
@@ -354,7 +354,7 @@ func show_journal():
 	modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(modal)
 	var shade = ColorRect.new()
-	shade.color = Color(0.015, 0.02, 0.035, 0.96)
+	shade.color = Color(UiPalette.BG, 0.94)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	modal.add_child(shade)
 	var center = CenterContainer.new()
@@ -364,21 +364,34 @@ func show_journal():
 	scroll.custom_minimum_size = Vector2(minf(680, main.get_viewport_rect().size.x - 40), 0)
 	scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	scroll.custom_minimum_size.y = minf(660, main.get_viewport_rect().size.y - 48)
-	center.add_child(scroll)
+	var frame = PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UiPalette.modal_style(28))
+	center.add_child(frame)
+	frame.add_child(scroll)
 	var column = VBoxContainer.new()
 	var initial_focus: Button
 	column.custom_minimum_size.x = scroll.custom_minimum_size.x - 30
 	column.add_theme_constant_override("separation", 10)
 	scroll.add_child(column)
-	_add_text(column, "里の灯を取り戻す" if not won else "VICTORY — 里の灯が戻った", 28, Color("fff0b3"))
+	var eyebrow = Label.new()
+	UiPalette.style_heading(eyebrow, "JOURNAL" if not won else "VICTORY", 12)
+	eyebrow.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	column.add_child(eyebrow)
+	_add_text(column, "里の灯を取り戻す" if not won else "里の灯が戻った", 28, UiPalette.TEXT)
+	var rule = ColorRect.new()
+	rule.color = UiPalette.ACCENT
+	rule.custom_minimum_size = Vector2(40, 1)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(rule)
 	if not won:
-		_add_text(column, "封印核3個 → 深層の炉 → 守護者撃破 → 炉を鎮めて帰還\n封印核は各迷宮4階の守護者から獲得。攻略先・順序は自由。\n初回は地上の洞窟入口や迷宮内の色付き階段を探そう。\n一度到達した入口だけ、里から再訪できる。", 18)
+		_add_text(column, "封印核3個 → 深層の炉 → 守護者撃破 → 炉を鎮めて帰還\n封印核は各迷宮4階の守護者から獲得。攻略先・順序は自由。\n初回は地上の洞窟入口や迷宮内の色付き階段を探そう。\n一度到達した入口だけ、里から再訪できる。", 16, UiPalette.TEXT_DIM)
 	else:
 		_add_text(column, "深層の炉は静まり、里に灯が戻った。\n帰還を迎える人々の声が、長い冒険の終わりを告げる。", 20)
 	for branch in DOMAINS:
 		if won: break
 		var domain = DOMAINS[branch]
-		_add_text(column, "%s %s：%s\n最終攻略の効果：%s" % ["✓" if cores.has(branch) else "○", domain.name, domain.core, domain.effect], 18)
+		_add_text(column, "%s %s：%s" % ["✓" if cores.has(branch) else "○", domain.name, domain.core], 18, UiPalette.ACCENT if cores.has(branch) else UiPalette.TEXT)
+		_add_text(column, "最終攻略の効果：%s" % domain.effect, 14, UiPalette.TEXT_DIM)
 		if in_home() and not won:
 			var visited = visited_destinations.has(str(branch))
 			var caption = "%sの記録した入口へ再訪" % domain.name if visited else "%s：未訪問（現地の入口から探索）" % domain.name
@@ -404,7 +417,7 @@ func show_journal():
 		if not initial_focus: initial_focus = close_button
 	if initial_focus: initial_focus.grab_focus()
 
-func _add_text(parent, text: String, size: int, color: Color = Color("f1f3fa")):
+func _add_text(parent, text: String, size: int, color: Color = UiPalette.TEXT):
 	var label = Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -417,7 +430,9 @@ func _add_button(parent, text: String, callback: Callable) -> Button:
 	var button = Button.new()
 	button.text = text
 	button.custom_minimum_size.y = 38
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_font_size_override("font_size", 16)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	UiPalette.style_button(button)
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button

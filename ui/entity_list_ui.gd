@@ -26,18 +26,18 @@ func _ready():
 	
 	# Get references from scene
 	panel = $Panel
-	panel.add_theme_font_size_override("font_size", 20)
-	panel.add_theme_color_override("font_outline_color", Color.BLACK)
-	panel.add_theme_constant_override("outline_size", 3)
+	panel.add_theme_font_size_override("font_size", 16)
+	UiPalette.style_heading($Panel/VBox/Header, "IN SIGHT")
+	$Panel/VBox/Header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	list_container = $Panel/VBox/ListContainer
 	preload("res://ui/panel_drag.gd").attach(panel, $Panel/VBox/Header)
 
 func _get_panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08, 0.85)
+	style.bg_color = Color(0.066, 0.064, 0.062, 0.9)
 	style.set_border_width_all(1)
-	style.border_color = Color(0.25, 0.25, 0.28, 1.0)
-	style.set_corner_radius_all(4)
+	style.border_color = Color(0.21, 0.2, 0.19, 1.0)
+	style.set_corner_radius_all(2)
 	style.set_content_margin_all(10)
 	return style
 
@@ -117,7 +117,7 @@ func refresh_list():
 		var empty_label = Label.new()
 		empty_label.text = "視界内にエンティティはいません"
 		empty_label.material = _text_material
-		empty_label.add_theme_color_override("font_color", Color("d9e0e8"))
+		empty_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 		list_container.add_child(empty_label)
 	else:
 		for ent_data in entities:
@@ -165,16 +165,16 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 	match ent_data.type:
 		"enemy":
 			type_label.text = "[E]"
-			type_label.add_theme_color_override("font_color", Color("ffaca6"))
+			type_label.add_theme_color_override("font_color", UiPalette.BAD)
 		"npc":
 			type_label.text = "[N]"
-			type_label.add_theme_color_override("font_color", Color("c4dfff"))
+			type_label.add_theme_color_override("font_color", UiPalette.INFO)
 		"ally":
 			type_label.text = "[A]"
-			type_label.add_theme_color_override("font_color", Color("c4ffcc"))
+			type_label.add_theme_color_override("font_color", UiPalette.GOOD)
 		"item":
 			type_label.text = "[I]"
-			type_label.add_theme_color_override("font_color", Color("fff0b3"))
+			type_label.add_theme_color_override("font_color", UiPalette.ACCENT)
 		_:
 			type_label.text = "?"
 	hbox.add_child(type_label)
@@ -184,7 +184,7 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 	name_label.text = ent_data.name
 	if _attention_rank(ent_data, player_grid) == 0:
 		name_label.text = "▶ " + name_label.text
-	name_label.add_theme_color_override("font_color", Color("fffaf2"))
+	name_label.add_theme_color_override("font_color", UiPalette.TEXT)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_child(name_label)
 	
@@ -193,15 +193,15 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 	var dist = player_grid.distance_to(ent_grid)
 	var dist_label = Label.new()
 	dist_label.text = "%.1fマス" % (roundf(dist * 10.0) / 10.0)
-	dist_label.add_theme_color_override("font_color", Color("d9e8f2"))
+	dist_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	hbox.add_child(dist_label)
 	
 	var entity = ent_data.entity
 	if ent_data.type == "enemy" and maxi(absi(ent_grid.x - player_grid.x), absi(ent_grid.y - player_grid.y)) <= 1:
 		var threat = Label.new()
 		threat.text = "隣接 · 近接攻撃に注意"
-		threat.add_theme_font_size_override("font_size", 18)
-		threat.add_theme_color_override("font_color", Color("fff0b3"))
+		threat.add_theme_font_size_override("font_size", 14)
+		threat.add_theme_color_override("font_color", UiPalette.BAD)
 		entry.add_child(threat)
 	if "weaknesses" in entity or "resistances" in entity:
 		var affinity_label = RichTextLabel.new()
@@ -210,10 +210,10 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 		affinity_label.scroll_active = false
 		affinity_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		affinity_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		affinity_label.add_theme_font_size_override("normal_font_size", 18)
+		affinity_label.add_theme_font_size_override("normal_font_size", 14)
 		var weak = _format_elements(entity.weaknesses if "weaknesses" in entity else [])
 		var resist = _format_elements(entity.resistances if "resistances" in entity else [])
-		affinity_label.text = "[color=#ffd1b0]弱:%s[/color]　[color=#c4eaff]耐:%s[/color]" % [weak, resist]
+		affinity_label.text = "[color=#c29a86]弱 %s[/color]　[color=#8fa3b8]耐 %s[/color]" % [weak, resist]
 		entry.add_child(affinity_label)
 	_apply_text_material(entry)
 	return entry

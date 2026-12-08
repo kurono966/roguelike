@@ -4,43 +4,44 @@ var panel: Panel
 var left_rich_label: RichTextLabel
 var right_rich_label: RichTextLabel
 var close_button: Button
+var _dim: ColorRect
 
 func _ready():
 	# Make it cover the screen but with margins
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	
+	_dim = ColorRect.new()
+	_dim.color = UiPalette.DIM
+	add_child(_dim)
+
 	# Background Panel
 	panel = Panel.new()
 	add_child(panel)
-	
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.08, 0.1, 0.96) # Harmonious dark slate
-	style.border_width_left = 3
-	style.border_width_top = 3
-	style.border_width_right = 3
-	style.border_width_bottom = 3
-	style.border_color = Color(0.4, 0.6, 0.8) # Sleek blue outline
-	style.set_corner_radius_all(10)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UiPalette.modal_style())
 	
 	# Title
 	var title = Label.new()
 	panel.add_child(title)
-	title.text = "= キャラクター詳細ステータス ="
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", Color(0.4, 0.8, 1.0))
-	title.add_theme_color_override("font_outline_color", Color.BLACK)
-	title.add_theme_constant_override("outline_size", 4)
+	UiPalette.style_heading(title, "CHARACTER STATUS")
 	title.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	title.offset_top = 20
+	title.offset_top = 26
+	title.offset_left = 48
+	var rule := ColorRect.new()
+	panel.add_child(rule)
+	rule.color = UiPalette.LINE_SOFT
+	rule.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	rule.offset_top = 56
+	rule.offset_bottom = 57
+	rule.offset_left = 48
+	rule.offset_right = -48
 	
 	# HBoxContainer for 2 columns
 	var hbox = HBoxContainer.new()
 	panel.add_child(hbox)
 	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hbox.offset_left = 48
-	hbox.offset_top = 90
+	hbox.offset_top = 76
 	hbox.offset_right = -48
 	hbox.offset_bottom = -100
 	hbox.add_theme_constant_override("separation", 60)
@@ -64,24 +65,12 @@ func _ready():
 	panel.add_child(close_button)
 	close_button.text = "閉じる (Esc)"
 	close_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	close_button.offset_bottom = -25
-	close_button.custom_minimum_size = Vector2(210, 50)
-	
-	# Style close button
-	var btn_style_normal = StyleBoxFlat.new()
-	btn_style_normal.bg_color = Color(0.15, 0.25, 0.35)
-	btn_style_normal.set_border_width_all(1)
-	btn_style_normal.border_color = Color(0.4, 0.6, 0.8)
-	btn_style_normal.set_corner_radius_all(6)
-	close_button.add_theme_stylebox_override("normal", btn_style_normal)
-	
-	var btn_style_hover = StyleBoxFlat.new()
-	btn_style_hover.bg_color = Color(0.2, 0.35, 0.5)
-	btn_style_hover.set_border_width_all(2)
-	btn_style_hover.border_color = Color(0.5, 0.8, 1.0)
-	btn_style_hover.set_corner_radius_all(6)
-	close_button.add_theme_stylebox_override("hover", btn_style_hover)
-	close_button.add_theme_stylebox_override("focus", btn_style_hover)
+	close_button.custom_minimum_size = Vector2(180, 40)
+	close_button.offset_left = -90
+	close_button.offset_right = 90
+	close_button.offset_top = -64
+	close_button.offset_bottom = -24
+	UiPalette.style_button(close_button)
 	
 	close_button.pressed.connect(close)
 	
@@ -95,6 +84,9 @@ func update_layout():
 		min(700.0, max(360.0, viewport_size.y - 40.0))
 	)
 	panel.position = (viewport_size - panel.size) / 2
+	if _dim:
+		_dim.position = Vector2.ZERO
+		_dim.size = viewport_size
 
 func open():
 	visible = true
@@ -233,7 +225,7 @@ func update_status_info():
 	left_text += player.get_nearby_skill_unlocks_text() + "\n"
 	left_text += "\n[b]すべての自然習得スキル[/b]\n不足合計が少ない順。同数なら必要レベル順。\n"
 	left_text += player.get_all_natural_skill_requirements_text() + "\n"
-	left_rich_label.text = left_text
+	left_rich_label.text = _quiet_headings(UiPalette.mute_bbcode(left_text))
 
 	# Right Column (Combat Stats and Equipment)
 	var right_text = ""
@@ -309,4 +301,10 @@ func update_status_info():
 		right_text += "[color=#ffe04d]黄 %d: 命中+%d%%[/color]\n" % [connector_bonus.yellow, roundi(connector_effects.hit_bonus * 100)]
 		right_text += "[color=#bd66ff]紫 %d: 会心+%d%%[/color]\n" % [connector_bonus.purple, roundi(connector_effects.crit_bonus * 100)]
 	
-	right_rich_label.text = right_text
+	right_rich_label.text = _quiet_headings(UiPalette.mute_bbcode(right_text))
+
+# Section titles become small accent text; remaining bold becomes brighter text
+# (the display font's faux-bold smears at these sizes).
+func _quiet_headings(text: String) -> String:
+	text = text.replace("[b][font_size=22]", "[color=#c2ad85][font_size=17]").replace("[/font_size][/b]", "[/font_size][/color]")
+	return text.replace("[b]", "[color=#ece7dd]").replace("[/b]", "[/color]")

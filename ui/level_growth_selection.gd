@@ -12,20 +12,21 @@ var _previous_paused = false
 var _owns_pause = false
 
 func _ready():
-	layer = 60
+	layer = 125 # Above the HUD layer (GameUI = 120) while this modal pauses play.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_previous_paused = get_tree().paused
 	_owns_pause = true
 	get_tree().paused = true
 	shade = ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.02, 0.02, 0.04, 0.88)
+	shade.color = UiPalette.DIM
 	add_child(shade)
 	content = CenterContainer.new()
 	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(content)
 	var panel = PanelContainer.new()
 	panel.theme = load("res://ui/themes/main_theme.tres")
+	panel.add_theme_stylebox_override("panel", UiPalette.modal_style(8))
 	content.add_child(panel)
 	var margin = MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -35,15 +36,18 @@ func _ready():
 	column.add_theme_constant_override("separation", 10)
 	margin.add_child(column)
 	title = Label.new()
-	title.add_theme_color_override("font_color", Color.GOLD)
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", UiPalette.ACCENT)
+	title.add_theme_font_size_override("font_size", 22)
 	column.add_child(title)
 	summary = Label.new()
+	summary.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	column.add_child(summary)
 	choices = VBoxContainer.new()
 	choices.add_theme_constant_override("separation", 8)
 	column.add_child(choices)
 	hint = Label.new()
+	hint.add_theme_color_override("font_color", UiPalette.TEXT_FAINT)
+	hint.add_theme_font_size_override("font_size", 14)
 	column.add_child(hint)
 	refresh()
 
@@ -56,7 +60,7 @@ func refresh():
 		shade.color.a = 0.2
 		content.hide()
 		return
-	shade.color.a = 0.88
+	shade.color.a = UiPalette.DIM.a
 	content.show()
 	var color_turn = player.is_connector_growth_turn()
 	var remaining_levels = maxi(player.pending_growth_choices, player.pending_connector_choices)
@@ -85,7 +89,7 @@ func refresh():
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if color_turn:
 			button.text += "  [%d → %d]" % [player.get_connector_affinity(option.key), player.get_connector_affinity(option.key) + 1]
-			var palette = {"red": Color("ff756b"), "blue": Color("76b5ff"), "yellow": Color("ffe66b"), "purple": Color("d397ff")}
+			var palette = UiPalette.CONNECTOR
 			button.add_theme_color_override("font_color", palette[option.key])
 			button.add_theme_color_override("font_focus_color", palette[option.key])
 			button.tooltip_text = "習得に関わるスキル（レベル・能力の条件も必要）\n" + player.get_skill_color_requirements_text(str(option.key))

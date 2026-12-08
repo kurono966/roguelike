@@ -77,11 +77,11 @@ func _ready():
 		
 		# スタイルで枠線を作成
 		var style = StyleBoxFlat.new()
-		style.bg_color = Color(1.0, 1.0, 0.0, 0.3)  # 半透明の黄色背景
-		style.border_color = Color(1.0, 1.0, 0.0, 1.0)  # 完全不透明の黄色枠線
-		style.set_border_width_all(3)
+		style.bg_color = Color(UiPalette.ACCENT, 0.14)
+		style.border_color = UiPalette.ACCENT
+		style.set_border_width_all(2)
 		# 枠線を外側に描画するためにexpand_marginを設定
-		style.set_expand_margin_all(3)
+		style.set_expand_margin_all(2)
 		style.draw_center = true
 		cursor_rect.add_theme_stylebox_override("panel", style)
 		
@@ -201,7 +201,8 @@ func _create_item_view(item: BaseItem) -> Control:
 	var r = (hash_code & 0xFF) / 255.0
 	var g = ((hash_code >> 8) & 0xFF) / 255.0
 	var b = ((hash_code >> 16) & 0xFF) / 255.0
-	var base_color = Color(r, g, b, 0.8)
+	# Hue comes from the item name; saturation/value stay low so items read as a set.
+	var base_color = Color.from_hsv(Color(r, g, b).h, 0.32, 0.4, 0.92)
 
 	for cell in item.shape:
 		var cell_node = ColorRect.new()
@@ -211,7 +212,7 @@ func _create_item_view(item: BaseItem) -> Control:
 		cell_node.mouse_filter = MOUSE_FILTER_IGNORE
 
 		var border = ReferenceRect.new()
-		border.border_color = Color.WHITE
+		border.border_color = Color(1, 1, 1, 0.1)
 		border.border_width = 1.0
 		border.size = cell_node.size
 		border.mouse_filter = MOUSE_FILTER_IGNORE
@@ -254,18 +255,10 @@ func _create_item_view(item: BaseItem) -> Control:
 
 func _add_connector_visuals(item_control: Control, item: BaseItem):
 	item.ensure_connectors()
-	var colors = {
-		"red": Color(1.0, 0.2, 0.15),
-		"blue": Color(0.2, 0.55, 1.0),
-		"yellow": Color(1.0, 0.85, 0.15),
-		"purple": Color(0.75, 0.3, 1.0)
-	}
-	var glow_colors = {
-		"red": Color(1.0, 0.4, 0.3),
-		"blue": Color(0.4, 0.7, 1.0),
-		"yellow": Color(1.0, 0.95, 0.4),
-		"purple": Color(0.9, 0.5, 1.0)
-	}
+	var colors = UiPalette.CONNECTOR
+	var glow_colors = {}
+	for key in colors:
+		glow_colors[key] = colors[key].lightened(0.2)
 	for connector in item.connectors:
 		var cell: Vector2i = connector.get("cell", Vector2i.ZERO)
 		var direction: Vector2i = connector.get("direction", Vector2i.UP)
@@ -594,7 +587,7 @@ func _can_drop_data(at_position, data):
 	# If moving within the same grid, ignore the item being moved
 	var ignore_item = item if (origin_grid == self) else null
 	var can_place = grid_data.can_place_item(item, grid_pos.x, grid_pos.y, ignore_item)
-	var preview_color = Color(0, 1, 0, 0.3) if can_place else Color(1, 0, 0, 0.3)
+	var preview_color = Color(UiPalette.GOOD, 0.3) if can_place else Color(UiPalette.BAD, 0.3)
 	
 	print("GridView: can_place=", can_place)
 	
@@ -667,10 +660,10 @@ func _draw():
 	var rect = Rect2(0, 0, grid_data.size.x * CELL_SIZE, grid_data.size.y * CELL_SIZE)
 	
 	# Draw Background
-	draw_rect(rect, Color(0.2, 0.2, 0.2, 0.8))
+	draw_rect(rect, Color(0.045, 0.044, 0.042, 0.95))
 	
 	# Draw Grid Lines
-	var col = Color(0.5, 0.5, 0.5, 0.5)
+	var col = Color(0.21, 0.2, 0.19, 0.7)
 	for x in range(grid_data.size.x + 1):
 		draw_line(Vector2(x * CELL_SIZE, 0), Vector2(x * CELL_SIZE, grid_data.size.y * CELL_SIZE), col)
 	for y in range(grid_data.size.y + 1):
@@ -678,7 +671,7 @@ func _draw():
 
 	# Draw Status Border
 	if border_color.a > 0:
-		draw_rect(rect, border_color, false, 4.0) # Stroke only, 4px width
+		draw_rect(rect, UiPalette.mute(border_color, 0.45, 0.72), false, 2.0) # Quiet status outline
 
 var border_color: Color = Color(0, 0, 0, 0)
 
@@ -802,10 +795,7 @@ func _create_group_overlay(group: Array) -> Control:
 	return container
 
 func _add_connection_bridges(container: Control, group: Array):
-	var colors = {
-		"red": Color(1.0, 0.3, 0.23), "blue": Color(0.3, 0.65, 1.0),
-		"yellow": Color(1.0, 0.9, 0.25), "purple": Color(0.85, 0.45, 1.0)
-	}
+	var colors = UiPalette.CONNECTOR
 	for item in group:
 		for connector in item.connectors:
 			var direction: Vector2i = connector.get("direction", Vector2i.ZERO)
@@ -821,14 +811,14 @@ func _add_connection_bridges(container: Control, group: Array):
 				link.z_index = 60 + layer
 				link.points = PackedVector2Array([seam - Vector2(direction) * 10, seam + Vector2(direction) * 10])
 				link.width = [9.0, 5.0, 1.5][layer]
-				link.default_color = [Color(0.03, 0.04, 0.06, 0.95), tint, Color.WHITE][layer]
+				link.default_color = [Color(0.03, 0.03, 0.03, 0.9), tint, Color(1, 1, 1, 0.6)][layer]
 				container.add_child(link)
 			var joint = Polygon2D.new()
 			joint.name = "ConnectedJoint"
 			joint.z_index = 63
 			joint.position = seam
 			joint.polygon = PackedVector2Array([Vector2(0, -4), Vector2(4, 0), Vector2(0, 4), Vector2(-4, 0)])
-			joint.color = Color.WHITE
+			joint.color = UiPalette.TEXT
 			container.add_child(joint)
 
 func _add_group_fill(container: Control, group: Array):
@@ -840,7 +830,7 @@ func _add_group_fill(container: Control, group: Array):
 			var fill = ColorRect.new()
 			fill.mouse_filter = MOUSE_FILTER_IGNORE
 			fill.z_index = 49  # Below outlines but above items
-			fill.color = Color(1.0, 0.8, 0.2, 0.07)  # Keep item names legible.
+			fill.color = Color(UiPalette.ACCENT, 0.06)  # Keep item names legible.
 			fill.position = Vector2(world_pos.x * CELL_SIZE, world_pos.y * CELL_SIZE)
 			fill.size = Vector2(CELL_SIZE, CELL_SIZE)
 			fill.set_meta("is_fill", true)
@@ -884,7 +874,7 @@ func _add_item_outline(container: Control, item: BaseItem, group: Array):
 		var line = ColorRect.new()
 		line.mouse_filter = MOUSE_FILTER_IGNORE
 		line.z_index = 50
-		line.color = Color(1.0, 0.85, 0.3, 0.95)  # Steady group boundary.
+		line.color = Color(UiPalette.ACCENT, 0.85)  # Steady group boundary.
 		
 		# Position and size based on edge direction
 		match edge:

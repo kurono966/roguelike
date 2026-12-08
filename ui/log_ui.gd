@@ -12,10 +12,10 @@ var display_mode: DisplayMode = DisplayMode.NORMAL
 
 func get_panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08, 0.85) # Dark translucent
+	style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Dark translucent
 	style.set_border_width_all(1)
-	style.border_color = Color(0.25, 0.25, 0.28, 1.0) # Muted metallic
-	style.set_corner_radius_all(4)
+	style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
+	style.set_corner_radius_all(2)
 	style.set_content_margin_all(8)
 	return style
 
@@ -40,7 +40,7 @@ func _ready():
 	mode_label = Label.new()
 	mode_label.position = Vector2(10, 5)
 	mode_label.add_theme_font_size_override("font_size", 12)
-	mode_label.add_theme_color_override("font_color", Color(0.65, 0.67, 0.72))
+	mode_label.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	log_panel.add_child(mode_label)
 	mode_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	mode_label.offset_left = 10
@@ -85,7 +85,7 @@ func add_log(message: String, color: Color = Color.WHITE):
 		elif color == Color.CYAN or color == Color.BLUE or color == Color(0.3, 0.6, 1.0):
 			final_color = Color(0.4, 0.55, 0.75) # Muted blue (system/info)
 		elif color == Color.GOLD or color == Color.YELLOW or color == Color(1.0, 0.8, 0.0):
-			final_color = Color(0.85, 0.68, 0.25) # Muted gold (important info)
+			final_color = Color(0.76, 0.68, 0.52) # Muted gold (important info)
 		elif color == Color.GRAY or color == Color.LIGHT_GRAY:
 			final_color = Color(0.55, 0.55, 0.55) # Dim gray
 		else:
@@ -102,7 +102,7 @@ func add_log(message: String, color: Color = Color.WHITE):
 				elif hue >= 0.45 and hue < 0.7: # Blue-ish
 					final_color = Color(0.4, 0.55, 0.75)
 				elif hue >= 0.12 and hue < 0.25: # Yellow/Gold
-					final_color = Color(0.85, 0.68, 0.25)
+					final_color = Color(0.76, 0.68, 0.52)
 				else: # Red/Orange/Purple
 					final_color = Color(0.75, 0.25, 0.25)
 					

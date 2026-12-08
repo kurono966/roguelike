@@ -44,6 +44,7 @@ func _ready() -> void:
 	
 	entity_list_ui = preload("res://ui/entity_list_ui.tscn").instantiate()
 	add_child(entity_list_ui)
+	move_child(entity_list_ui, 0) # Always beneath the modal screens in this layer
 	
 	settings_ui = preload("res://ui/settings_ui.gd").new()
 	add_child(settings_ui)
@@ -67,10 +68,10 @@ func _setup_tooltip():
 	add_child(tooltip_panel)
 	
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08, 0.85) # Very dark gray-blue, translucent
+	style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Very dark gray-blue, translucent
 	style.set_border_width_all(1)
-	style.border_color = Color(0.25, 0.25, 0.28, 1.0) # Muted metallic
-	style.set_corner_radius_all(4)
+	style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
+	style.set_corner_radius_all(2)
 	style.set_content_margin_all(8)
 	tooltip_panel.add_theme_stylebox_override("panel", style)
 	
@@ -80,7 +81,7 @@ func _setup_tooltip():
 	tooltip_panel.add_child(vbox)
 	
 	tooltip_title_label = Label.new()
-	tooltip_title_label.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25)) # Dull Gold
+	tooltip_title_label.add_theme_color_override("font_color", Color(0.76, 0.68, 0.52)) # Dull Gold
 	vbox.add_child(tooltip_title_label)
 	
 	tooltip_body_label = Label.new()
@@ -108,8 +109,12 @@ func _process(delta):
 		if tooltip_panel.position.y + tooltip_panel.size.y > vp_size.y:
 			tooltip_panel.position.y = base_pos.y - tooltip_panel.size.y - 4
 
+func _modal_open() -> bool:
+	return is_visible or is_skill_visible or is_status_visible or is_settings_visible 		or help_ui.visible or dialog_menu.visible
+
 func show_tooltip(text: String):
-	if text == "":
+	# Map hover tooltips never float above an open menu.
+	if text == "" or _modal_open():
 		hide_tooltip()
 		return
 	
@@ -123,7 +128,7 @@ func show_tooltip(text: String):
 		body = lines[1].strip_edges()
 		
 	if title != "":
-		tooltip_title_label.text = ">> " + title
+		tooltip_title_label.text = title
 		tooltip_title_label.visible = true
 	else:
 		tooltip_title_label.visible = false

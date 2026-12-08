@@ -87,15 +87,14 @@ func _ready():
 	
 	# Header
 	var header = Label.new()
-	header.text = ">> STATUS >>"
-	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25)) # Dull Gold
+	UiPalette.style_heading(header, "STATUS")
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	vbox.add_child(header)
 	preload("res://ui/panel_drag.gd").attach(status_panel, header)
 	
 	# Separator line
 	var sep1 = ColorRect.new()
-	sep1.color = Color(0.25, 0.25, 0.28, 0.4)
+	sep1.color = Color(0.21, 0.2, 0.19, 0.6)
 	sep1.custom_minimum_size = Vector2(0, 1)
 	vbox.add_child(sep1)
 	
@@ -105,7 +104,7 @@ func _ready():
 	var hp_lbl = Label.new()
 	hp_lbl.text = "HP"
 	hp_lbl.custom_minimum_size = Vector2(30, 0)
-	hp_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	hp_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	hp_hbox.add_child(hp_lbl)
 	
 	hp_bar = create_progress_bar(Color(0.48, 0.15, 0.15)) # Deep red-brown
@@ -122,7 +121,7 @@ func _ready():
 	var mp_lbl = Label.new()
 	mp_lbl.text = "MP"
 	mp_lbl.custom_minimum_size = Vector2(30, 0)
-	mp_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	mp_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	mp_hbox.add_child(mp_lbl)
 	
 	mp_bar = create_progress_bar(Color(0.18, 0.24, 0.45)) # Muted indigo
@@ -139,7 +138,7 @@ func _ready():
 	var exp_lbl = Label.new()
 	exp_lbl.text = "EXP"
 	exp_lbl.custom_minimum_size = Vector2(30, 0)
-	exp_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	exp_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	exp_hbox.add_child(exp_lbl)
 	
 	exp_bar = create_progress_bar(Color(0.2, 0.4, 0.4)) # Muted slate teal
@@ -152,7 +151,7 @@ func _ready():
 	
 	# Separator line 2
 	var sep2 = ColorRect.new()
-	sep2.color = Color(0.25, 0.25, 0.28, 0.4)
+	sep2.color = Color(0.21, 0.2, 0.19, 0.6)
 	sep2.custom_minimum_size = Vector2(0, 1)
 	vbox.add_child(sep2)
 	
@@ -167,7 +166,7 @@ func _ready():
 	var lv_hbox = HBoxContainer.new()
 	var lv_lbl = Label.new()
 	lv_lbl.text = "Lv: "
-	lv_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	lv_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	lv_hbox.add_child(lv_lbl)
 	level_val_label = Label.new()
 	level_val_label.text = "1"
@@ -179,7 +178,7 @@ func _ready():
 	var turn_hbox = HBoxContainer.new()
 	var turn_lbl = Label.new()
 	turn_lbl.text = "Turn: "
-	turn_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	turn_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	turn_hbox.add_child(turn_lbl)
 	turn_val_label = Label.new()
 	turn_val_label.text = "0"
@@ -191,11 +190,11 @@ func _ready():
 	var gold_hbox = HBoxContainer.new()
 	var gold_lbl = Label.new()
 	gold_lbl.text = "Gold: "
-	gold_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	gold_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	gold_hbox.add_child(gold_lbl)
 	gold_val_label = Label.new()
 	gold_val_label.text = "0"
-	gold_val_label.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25)) # Dull Gold
+	gold_val_label.add_theme_color_override("font_color", Color(0.76, 0.68, 0.52)) # Dull Gold
 	gold_hbox.add_child(gold_val_label)
 	grid.add_child(gold_hbox)
 	
@@ -203,7 +202,7 @@ func _ready():
 	var hunger_hbox = HBoxContainer.new()
 	var hunger_lbl = Label.new()
 	hunger_lbl.text = "Hunger: "
-	hunger_lbl.add_theme_color_override("font_color", Color(0.65, 0.65, 0.65))
+	hunger_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	hunger_hbox.add_child(hunger_lbl)
 	hunger_val_label = Label.new()
 	hunger_val_label.text = "100/100"
@@ -237,10 +236,10 @@ func _create_skill_bar_deferred():
 
 func get_panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08, 0.85) # Very dark gray-blue, translucent
+	style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Very dark gray-blue, translucent
 	style.set_border_width_all(1)
-	style.border_color = Color(0.25, 0.25, 0.28, 1.0) # Muted metallic
-	style.set_corner_radius_all(4)
+	style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
+	style.set_corner_radius_all(2)
 	style.set_content_margin_all(10)
 	return style
 
@@ -249,11 +248,11 @@ func get_slot_style(is_filled: bool, is_selected: bool) -> StyleBoxFlat:
 	if is_selected:
 		style.bg_color = Color(0.12, 0.12, 0.15, 0.9)
 		style.set_border_width_all(2)
-		style.border_color = Color(0.85, 0.68, 0.25, 1.0) # Gold highlight
+		style.border_color = Color(0.76, 0.68, 0.52, 1.0) # Gold highlight
 	elif is_filled:
 		style.bg_color = Color(0.08, 0.08, 0.1, 0.85)
 		style.set_border_width_all(1)
-		style.border_color = Color(0.25, 0.25, 0.28, 1.0) # Muted border
+		style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted border
 	else:
 		style.bg_color = Color(0.04, 0.04, 0.05, 0.3) # Dim background
 		style.set_border_width_all(1)
@@ -384,7 +383,7 @@ func create_ammo_label_if_needed():
 	ammo_label = Label.new()
 	ammo_label.name = "AmmoLabel"
 	ammo_label.text = "予備: --"
-	ammo_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.7))
+	ammo_label.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	_info_container.add_child(ammo_label)
 	_info_container.move_child(ammo_label, 0)
 
@@ -398,7 +397,7 @@ func create_weapon_label():
 	
 	weapon_label = Label.new()
 	weapon_label.name = "WeaponLabel"
-	weapon_label.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25)) # Dull Gold
+	weapon_label.add_theme_color_override("font_color", Color(0.76, 0.68, 0.52)) # Dull Gold
 	weapon_label.text = ""
 	_info_container.add_child(weapon_label)
 
@@ -442,10 +441,9 @@ func create_skill_bar():
 	var shortcut_vbox = VBoxContainer.new()
 	shortcut_panel.add_child(shortcut_vbox)
 	var drag_header = Label.new()
-	drag_header.text = "⋮⋮ ショートカット ⋮⋮"
-	drag_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	drag_header.add_theme_font_size_override("font_size", 12)
-	drag_header.add_theme_color_override("font_color", Color(0.65, 0.65, 0.7))
+	UiPalette.style_heading(drag_header, "SHORTCUTS", 12)
+	drag_header.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	drag_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	shortcut_vbox.add_child(drag_header)
 	shortcut_vbox.add_child(skill_bar_container)
 	preload("res://ui/panel_drag.gd").attach(shortcut_panel, drag_header)
@@ -516,14 +514,14 @@ func _create_skill_slot(key_num: int) -> Panel:
 	cd_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cd_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cd_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cd_label.add_theme_color_override("font_color", Color(0.85, 0.68, 0.25))
+	cd_label.add_theme_color_override("font_color", Color(0.76, 0.68, 0.52))
 	cd_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cd_overlay.add_child(cd_label)
 	
 	# Drop Highlight
 	var drop_highlight = ColorRect.new()
 	drop_highlight.name = "DropHighlight"
-	drop_highlight.color = Color(0.85, 0.68, 0.25, 0.0) # Subtle gold glow
+	drop_highlight.color = Color(0.76, 0.68, 0.52, 0.0) # Subtle gold glow
 	drop_highlight.set_anchors_preset(Control.PRESET_FULL_RECT)
 	drop_highlight.visible = true
 	drop_highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -638,7 +636,7 @@ func _create_drag_ghost(skill_id: String):
 	var ghost_style = StyleBoxFlat.new()
 	ghost_style.bg_color = Color(0.12, 0.12, 0.15, 0.85)
 	ghost_style.set_border_width_all(1)
-	ghost_style.border_color = Color(0.85, 0.68, 0.25, 1.0)
+	ghost_style.border_color = Color(0.76, 0.68, 0.52, 1.0)
 	ghost_style.set_corner_radius_all(3)
 	ghost.add_theme_stylebox_override("panel", ghost_style)
 	
@@ -718,7 +716,7 @@ func _clear_drop_highlights():
 	for slot in skill_bar_container.get_children():
 		var hl = slot.get_node_or_null("DropHighlight")
 		if hl:
-			hl.color = Color(0.85, 0.68, 0.25, 0.0)
+			hl.color = Color(0.76, 0.68, 0.52, 0.0)
 
 func _input(event: InputEvent):
 	if event is InputEventMouseMotion:
@@ -757,9 +755,9 @@ func _update_drop_highlights(mouse_pos: Vector2):
 		if not hl: continue
 		var slot_rect = Rect2(slot.global_position, slot.size)
 		if slot_rect.has_point(mouse_pos):
-			hl.color = Color(0.85, 0.68, 0.25, 0.35)
+			hl.color = Color(0.76, 0.68, 0.52, 0.35)
 		else:
-			hl.color = Color(0.85, 0.68, 0.25, 0.0)
+			hl.color = Color(0.76, 0.68, 0.52, 0.0)
 
 func _setup_slot_hover(slot: Panel):
 	slot.mouse_entered.connect(_on_slot_mouse_entered.bind(slot))
@@ -770,7 +768,7 @@ func _on_slot_mouse_entered(slot: Panel):
 	var style = slot.get_theme_stylebox("panel")
 	if style is StyleBoxFlat:
 		var hover_style = style.duplicate()
-		hover_style.border_color = Color(0.85, 0.68, 0.25, 0.8) # Dull gold hover
+		hover_style.border_color = Color(0.76, 0.68, 0.52, 0.8) # Dull gold hover
 		hover_style.set_border_width_all(1)
 		slot.add_theme_stylebox_override("panel", hover_style)
 

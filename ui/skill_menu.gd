@@ -20,12 +20,32 @@ var _drag_threshold: float = 8.0  # ドラッグと判定する最小移動距�
 
 func _ready():
 	visible = false
+	_apply_style()
 	use_button.pressed.connect(_on_use_button_pressed)
 	skill_list.item_selected.connect(_on_skill_selected)
 	visibility_changed.connect(_on_visibility_changed)
 	
 	# スキルリストのGUI入力を処理してドラッグを検出
 	skill_list.gui_input.connect(_on_skill_list_gui_input)
+
+func _apply_style():
+	var dim := ColorRect.new()
+	dim.color = UiPalette.DIM
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dim)
+	move_child(dim, 0)
+	$Panel.add_theme_stylebox_override("panel", UiPalette.modal_style())
+	var title: Label = $Panel/Label
+	UiPalette.style_heading(title, "SKILLS")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.offset_left = 30
+	mp_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	use_button.text = "使う"
+	use_button.custom_minimum_size = Vector2(0, 44)
+	UiPalette.style_button(use_button, true)
+	$Panel/HBoxContainer.add_theme_constant_override("separation", 28)
+
 
 func _on_visibility_changed():
 	if visible:
@@ -62,12 +82,12 @@ func _refresh_skill_list():
 			# Check logic for enabling/disabling visually?
 			# Maybe change color if not enough MP
 			if player_ref.mp < skill.mp_cost:
-				skill_list.set_item_custom_fg_color(index, Color.RED)
+				skill_list.set_item_custom_fg_color(index, UiPalette.BAD)
 			
 			# Check cooldown
 			if "skill_cooldowns" in player_ref and player_ref.skill_cooldowns.has(skill_id):
 				skill_list.set_item_text(index, skill.name + " (CD)")
-				skill_list.set_item_custom_fg_color(index, Color.GRAY)
+				skill_list.set_item_custom_fg_color(index, UiPalette.TEXT_FAINT)
 
 func _on_skill_selected(index: int):
 	selected_skill_id = skill_list.get_item_metadata(index)
@@ -115,7 +135,7 @@ func _on_skill_selected(index: int):
 	# ドラッグ操作の説明を追記
 	txt += "\n[color=gray][右下スキルバーにドラッグして並べ替え可能][/color]"
 		
-	description_label.text = txt
+	description_label.text = UiPalette.mute_bbcode(txt)
 	
 	# Check usability
 	var can_use = true
@@ -136,7 +156,7 @@ func _on_skill_selected(index: int):
 			can_use = false
 			status_msg += "[color=cyan]水中でのみ使用可能[/color]\n"
 		
-	cd_label.text = status_msg
+	cd_label.text = UiPalette.mute_bbcode(status_msg)
 	use_button.disabled = !can_use
 
 func _on_use_button_pressed():

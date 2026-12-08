@@ -23,6 +23,9 @@ var context_menu_source_view
 var current_menu # Can be Control (custom menu) or PopupMenu (Window)
 
 var player
+var _bag_panel: PanelContainer
+var _bag_label: Label
+var _bottom_row: HBoxContainer
 
 func _input(event):
 	if not visible:
@@ -80,13 +83,20 @@ func _input(event):
 					var grid_w = target_view.grid_data.size.x
 					
 					if dir.x < 0 and cursor.x == 0:
-						_switch_view(-1)
+						_switch_view_toward("left")
 					elif dir.x > 0 and cursor.x == grid_w - 1:
-						_switch_view(1)
+						_switch_view_toward("right")
 					else:
 						target_view.move_cursor(dir)
 				else:
-					target_view.move_cursor(dir)
+					var cursor_y = target_view.cursor_pos.y
+					var grid_h = target_view.grid_data.size.y
+					if dir.y < 0 and cursor_y == 0:
+						_switch_view_toward("up")
+					elif dir.y > 0 and cursor_y == grid_h - 1:
+						_switch_view_toward("down")
+					else:
+						target_view.move_cursor(dir)
 				get_viewport().set_input_as_handled()
 				return
 			
@@ -121,18 +131,20 @@ func _get_active_view() -> Control:
 		ActiveView.FLOOR: return floor_view
 	return null
 
-func _switch_view(direction: int):
-	# direction: -1 (Left), 1 (Right)
-	var current = int(active_view_mode)
-	var next = current + direction
-	
-	# Clamp or Wrap?
-	# Equipment(0) <-> Bag(1) <-> Floor(2)
-	if next < 0: next = 0
-	if next > 2: next = 2
-	
-	if next != current:
+# Edge navigation follows the two-row layout:
+#   EQUIPMENT  STATS
+#   FLOOR      BAG
+const VIEW_NEIGHBORS = {
+	ActiveView.EQUIPMENT: {"right": ActiveView.BAG, "down": ActiveView.BAG},
+	ActiveView.FLOOR: {"right": ActiveView.BAG, "up": ActiveView.EQUIPMENT},
+	ActiveView.BAG: {"left": ActiveView.FLOOR, "up": ActiveView.EQUIPMENT},
+}
+
+func _switch_view_toward(direction: String):
+	var next = VIEW_NEIGHBORS.get(active_view_mode, {}).get(direction, -1)
+	if next != -1 and next != active_view_mode:
 		_set_active_view(next)
+
 
 func _set_active_view(mode: int):
 	# Deactivate old cursor
@@ -150,7 +162,61 @@ func _set_active_view(mode: int):
 			new_view.set_cursor_pos(Vector2i(0, 0))
 
 
+func _apply_style():
+	var dim := StyleBoxFlat.new()
+	dim.bg_color = UiPalette.DIM
+	$Panel.add_theme_stylebox_override("panel", dim)
+	for panel_name in ["EquipmentPanel", "DetailedStatsPanel", "BagPanel"]:
+		var p: PanelContainer = $HBoxContainer.get_node(panel_name)
+		p.add_theme_stylebox_override("panel", UiPalette.modal_style(14))
+		p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	UiPalette.style_heading($HBoxContainer/EquipmentPanel/VBoxContainer/Label, "EQUIPMENT")
+	UiPalette.style_heading($HBoxContainer/DetailedStatsPanel/VBoxContainer/Label, "STATS")
+	UiPalette.style_heading($HBoxContainer/BagPanel/VBoxContainer/Label, "BAG")
+	for l in [$HBoxContainer/EquipmentPanel/VBoxContainer/Label, $HBoxContainer/DetailedStatsPanel/VBoxContainer/Label, $HBoxContainer/BagPanel/VBoxContainer/Label]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	attack_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	defense_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	$HBoxContainer/EquipmentPanel/VBoxContainer/StatsContainer.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_build_two_row_layout()
+	detailed_stats_label.fit_content = true
+	detailed_stats_label.add_theme_color_override("default_color", UiPalette.TEXT)
+
+
+## Two rows: equipment + stats on top, floor + bag below.
+func _build_two_row_layout():
+	var top_row: HBoxContainer = $HBoxContainer
+	_bag_panel = top_row.get_node("BagPanel")
+	_bag_label = _bag_panel.get_node("VBoxContainer/Label")
+
+	var layout := VBoxContainer.new()
+	layout.name = "Layout"
+	layout.add_theme_constant_override("separation", 12)
+	layout.set_anchors_preset(Control.PRESET_CENTER)
+	layout.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	layout.grow_vertical = Control.GROW_DIRECTION_BOTH
+	add_child(layout)
+
+	remove_child(top_row)
+	layout.add_child(top_row)
+	top_row.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	top_row.add_theme_constant_override("separation", 12)
+
+	_bottom_row = HBoxContainer.new()
+	_bottom_row.name = "BottomRow"
+	_bottom_row.add_theme_constant_override("separation", 12)
+	layout.add_child(_bottom_row)
+	top_row.remove_child(_bag_panel)
+	_bottom_row.add_child(_bag_panel)
+
+	# Equipment hugs its grid; stats takes the spare width of the top row.
+	top_row.get_node("EquipmentPanel").size_flags_horizontal = Control.SIZE_FILL
+	top_row.get_node("DetailedStatsPanel").size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bag_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
 func _ready():
+	_apply_style()
 	# Create views
 	equipment_view = GridViewScene.instantiate()
 	equipment_view.is_equipment_view = true
@@ -168,14 +234,16 @@ func _ready():
 	# Add Label
 	var vbox = VBoxContainer.new()
 	var label = Label.new()
-	label.text = "Floor (Feet)"
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiPalette.style_heading(label, "FLOOR")
+	floor_panel.add_theme_stylebox_override("panel", UiPalette.modal_style(14))
+	floor_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	vbox.add_child(label)
 	floor_panel.add_child(vbox)
 	
-	# Insert into HBoxContainer before DetailedStatsPanel (index 2 usually: Equim, Bag, [Here], Stats)
-	$HBoxContainer.add_child(floor_panel)
-	$HBoxContainer.move_child(floor_panel, 2)
+	# Bottom row: floor first, then bag.
+	floor_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bottom_row.add_child(floor_panel)
+	_bottom_row.move_child(floor_panel, 0)
 	
 	floor_view = GridViewScene.instantiate()
 	floor_view.is_floor_view = true
@@ -335,15 +403,15 @@ var is_throw_mode = false
 func set_throw_mode(enabled: bool):
 	is_throw_mode = enabled
 	# Optional: Visual indicator?
-	var label = $HBoxContainer/BagPanel/VBoxContainer/Label
+	var label = _bag_label
 	if not label: return
 
 	if is_throw_mode:
-		label.modulate = Color(1, 0.5, 0.5) # Reddish header
-		label.text = "Select Item to Throw"
+		label.text = "THROW — 投げるアイテムを選択"
+		label.add_theme_color_override("font_color", UiPalette.BAD)
 	else:
-		label.modulate = Color.WHITE
-		label.text = "Inventory (Bag)"
+		label.text = "BAG"
+		label.add_theme_color_override("font_color", UiPalette.ACCENT)
 
 func _on_view_item_clicked(item, button_index, source_view, is_equipped):
 	if button_index == MOUSE_BUTTON_LEFT:
