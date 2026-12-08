@@ -222,8 +222,8 @@ func _ready():
 		# Set skills based on class
 		base_known_skills = gs.initial_skills.duplicate()
 	
-	# Initialize skills
-	_check_skill_learning()
+	# Initialize skills (no announcement for what the character starts with)
+	_check_skill_learning(false)
 	_update_known_skills()
 
 	
@@ -452,7 +452,7 @@ func get_nearby_skill_unlocks_text() -> String:
 			skill.required_level, "（レベル不足）" if not skill.level_ready else "（レベル条件達成）"])
 	return "\n".join(lines) if not lines.is_empty() else "該当する未習得スキルはありません。"
 
-func _check_skill_learning():
+func _check_skill_learning(announce: bool = true):
 
 	var learned_any = false
 	for skill_id in SKILL_LEARNING_REQUIREMENTS.keys():
@@ -472,9 +472,21 @@ func _check_skill_learning():
 			
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("スキル「%s」を自然に習得した！" % skill_name, Color.CYAN)
+			if announce:
+				_announce_skill_learned(skill_name, str(skill_data.get("description", "")))
 				
 	if learned_any:
 		_update_known_skills()
+
+func _announce_skill_learned(skill_name: String, description: String):
+	if not is_inside_tree(): return
+	var root = get_tree().root
+	var notice = root.get_node_or_null("SkillLearnedNotice")
+	if notice == null:
+		notice = preload("res://ui/skill_learned_notice.gd").new()
+		notice.name = "SkillLearnedNotice"
+		root.add_child(notice)
+	notice.announce(skill_name, description, self)
 
 func _update_known_skills():
 	known_skills = base_known_skills.duplicate()
