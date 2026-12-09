@@ -120,6 +120,9 @@ var _jammed_doors: Dictionary = {} # { Vector2i: true } - Doors with broken lock
 var _elevation_map: Array = [] # 2D array of elevation values (0.0-1.0) for overworld maps
 
 var _turn_count: int = 0
+var _is_ice_sliding := false # True while resolving the extra step on ice.
+var _ice_slide_origin := Vector2i(-1, -1) # Ice tile the last slide started from.
+var _path_ice_reroutes := 0 # Guards click paths that ice keeps knocking off course.
 const WORLD_MAP_MOVE_TURN_COST: int = 10
 var _world_map_move_turn_cost_pending: bool = false
 var _swimmer_cooldown: bool = false # Tracks swimmer bonus action state
@@ -583,16 +586,15 @@ func _start_path_to(target_grid: Vector2i) -> bool:
 
 	# 経路計算前にパスファインディンググリッドを更新（凍結タイルなどの変更を反映）
 	_setup_pathfinding()
-	var path_grid = _astar_grid
-	if not _is_on_world_map and player and player.can_swim:
-		path_grid = _astar_grid_swim
-	var path = path_grid.get_id_path(player_grid, target_grid)
+	var path = _get_click_move_path(player_grid, target_grid)
 
 	if path.size() <= 1:
 		_log_move_denied()
 		return false
 
 	_enemies_at_path_start = _get_visible_enemies().size()
+	_path_ice_reroutes = 0
+	_ice_slide_origin = Vector2i(-1, -1)
 	# Always set full path. Safety stop is handled in _continue_path_following
 	_current_path = path
 	_path_index = 1
@@ -600,6 +602,15 @@ func _start_path_to(target_grid: Vector2i) -> bool:
 	_path_continue_after_attack = false
 	_is_path_following = true
 	return true
+
+# Numpad steps may cut past wall corners, so click routes may too;
+# otherwise pockets entered diagonally (e.g. some stairs) are unreachable.
+func _get_click_move_path(from: Vector2i, target: Vector2i) -> Array:
+	var grid = _astar_grid_swim if not _is_on_world_map and player.can_swim else _astar_grid
+	grid.allow_corner_cutting = true
+	var path = Array(grid.get_id_path(from, target))
+	grid.allow_corner_cutting = false
+	return path
 
 # 経路上のタイルに敵が残っているか（前進しなかった原因が攻撃かどうかの判定用）
 func _has_hostile_on_tile(grid_pos: Vector2i) -> bool:
@@ -838,7 +849,7 @@ func _try_move_character(character, direction: Vector2):
 	# Prevent moving while animating to avoid coordinate drift (Anti-Wall-Clip)
 	# BUT allow auto-moving to be fast (handled by move_to_grid fast tween)
 	var is_fast_move = _is_auto_moving or _is_path_following or _is_auto_exploring
-	if character == player and ("is_moving" in player and player.is_moving) and not is_fast_move:
+	if character == player and ("is_moving" in player and player.is_moving) and not is_fast_move and not _is_ice_sliding:
 		return false
 
 	# Manual grid calculation for consistent behavior across platforms (especially Web)
@@ -1158,7 +1169,11 @@ func _try_move_character(character, direction: Vector2):
 				else:
 					if has_node("/root/LogUI"):
 						get_node("/root/LogUI").add_log("鍵の解除に失敗した...", Color(0.9, 0.4, 0.4))
-				return false
+				# 失敗しても解錠を試みた分のターンは消費する。
+				# オート移動で同じ扉に毎ターン挑み続けないよう、ここで止める。
+				_is_auto_moving = false
+				player.set_pending_action("unlock_door")
+				return true
 		else:
 			# 敵は鍵のかかった扉を開けられない
 			return false
@@ -1322,12 +1337,48 @@ func _try_move_character(character, direction: Vector2):
 				else:
 					pass # Cooldown active
 	
-	# 影の行動記録（移動）
-	if shadow_clone_manager:
+	# 影の行動記録（移動）。氷で滑った分は同じ行動の一部なので記録しない。
+	if shadow_clone_manager and not _is_ice_sliding:
 		shadow_clone_manager.record(character, {"type": "move", "dir": Vector2i(direction)})
+
+	# 氷の上に乗ったら、同じ方向へもう1マス滑る（追加のターン消費なし）
+	if character == player and not _is_ice_sliding and new_cell_type == CellType.ICE and is_instance_valid(player) and player.hp > 0:
+		await _try_ice_slide(target_grid_pos, Vector2i(direction))
 
 	if character == player: player.set_pending_action("move")
 	return true
+
+# 滑った先に入れるか。壁・扉・水・溶岩・穴・他のキャラクターがあれば氷の上で止まる。
+func _can_ice_slide_to(from: Vector2i, to: Vector2i) -> bool:
+	if not _is_grid_in_bounds(to) or not can_step_height(from, to):
+		return false
+	var cell = _map_data[to.x][to.y]
+	if cell in [CellType.DOOR_CLOSED, CellType.DOOR_LOCKED]:
+		return false
+	if not MapController._can_path_through(cell, _frozen_tiles.has(to), false, false):
+		return false
+	for child in get_tree().get_nodes_in_group("entities"):
+		if child == player or not is_instance_valid(child) or child.is_queued_for_deletion():
+			continue
+		if not (child is Node2D) or child.is_in_group("items"):
+			continue
+		var child_center = child.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
+		if Vector2i(int(child_center.x / TILE_SIZE), int(child_center.y / TILE_SIZE)) == to:
+			return false
+	return true
+
+func _try_ice_slide(from: Vector2i, dir: Vector2i) -> void:
+	if dir == Vector2i.ZERO or ("is_flying" in player and player.is_flying):
+		return
+	if not _can_ice_slide_to(from, from + dir):
+		return
+	_is_ice_sliding = true
+	_ice_slide_origin = from
+	if has_node("/root/LogUI"):
+		get_node("/root/LogUI").add_log("氷の上で滑った！", Color(0.62, 0.84, 0.95))
+	await _try_move_character(player, Vector2(dir))
+	_is_ice_sliding = false
+
 
 func _process(delta):
 	_update_height_camera(delta)
@@ -1628,10 +1679,30 @@ func _continue_path_following():
 		return
 
 	var current_grid = tile_map.local_to_map(player.position)
-	
-	# Advance path index if we've reached the current waypoint
-	while _path_index < _current_path.size() and current_grid == Vector2i(_current_path[_path_index]):
-		_path_index += 1
+	var slid_from = _ice_slide_origin
+	_ice_slide_origin = Vector2i(-1, -1)
+
+	# Advance past every waypoint reached; ice can carry the player more than one.
+	var reached = _current_path.find(current_grid, _path_index)
+	if reached >= 0:
+		_path_index = reached + 1
+	elif _path_index > 0 and _path_index < _current_path.size() and current_grid != Vector2i(_current_path[_path_index - 1]):
+		# Slid off the planned route.
+		var goal_grid = Vector2i(_current_path[_current_path.size() - 1])
+		if slid_from == goal_grid:
+			_stop_path_following_state()
+			_is_processing_action = false
+			_log_path_stopped("氷で滑って目的地を通り過ぎました。")
+			return
+		_path_ice_reroutes += 1
+		var rerouted: Array = _get_click_move_path(current_grid, goal_grid) if _path_ice_reroutes <= 8 else []
+		if rerouted.size() <= 1:
+			_stop_path_following_state()
+			_is_processing_action = false
+			_log_path_stopped("氷で滑って目的地に止まれません。")
+			return
+		_current_path = rerouted
+		_path_index = 1
 		
 	if _path_index >= _current_path.size():
 		_stop_path_following_state()
@@ -1644,10 +1715,7 @@ func _continue_path_following():
 	# If the AStar path has a gap or we drifted out of sync, immediately rebuild to avoid wall clipping
 	if abs(diff.x) > 1 or abs(diff.y) > 1:
 		var goal_grid = Vector2i(_current_path[_current_path.size() - 1])
-		var path_grid = _astar_grid
-		if not _is_on_world_map and player and player.can_swim:
-			path_grid = _astar_grid_swim
-		var rebuilt: Array = Array(path_grid.get_id_path(current_grid, goal_grid))
+		var rebuilt: Array = _get_click_move_path(current_grid, goal_grid)
 		if rebuilt.size() > 1:
 			_current_path = rebuilt
 			_path_index = 1
@@ -1695,12 +1763,9 @@ func _continue_path_following():
 			return
 	else:
 		# Blocked - recalculate path if we're doing a long distance auto movement
-		var path_grid = _astar_grid
-		if not _is_on_world_map and player and player.can_swim:
-			path_grid = _astar_grid_swim
 		var goal_grid = Vector2i(_current_path[_current_path.size() - 1])
 
-		var rebuilt: Array = Array(path_grid.get_id_path(current_grid, goal_grid))
+		var rebuilt: Array = _get_click_move_path(current_grid, goal_grid)
 		if rebuilt.size() > 1 and Vector2i(rebuilt[1]) != current_grid + Vector2i(direction):
 			# Found an alternative route to avoid dynamic obstacle
 			_current_path = rebuilt
@@ -1954,7 +2019,7 @@ func _get_terrain_tooltip(cell_type: int) -> String:
 		CellType.DOOR_LOCKED:
 			return "扉（鍵付き）\n鍵がないと開けられません。"
 		CellType.ICE:
-			return "氷\n凍った地面です。\n滑って移動する可能性があります。"
+			return "氷\n凍った地面です。\n乗ると同じ方向へもう1マス滑ります。"
 		CellType.LAVA:
 			return "溶岩\n触れるとダメージを受けます。\n火耐性が必要です。"
 		CellType.ASH:

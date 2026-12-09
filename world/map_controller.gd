@@ -303,7 +303,11 @@ func find_path_to_nearest_stairs(start_grid: Vector2i) -> Array:
 	if nearest_stairs_pos == null:
 		return []
 
-	return astar_grid.get_id_path(start_grid, nearest_stairs_pos)
+	# Player route: allow the same corner steps the numpad allows.
+	astar_grid.allow_corner_cutting = true
+	var path = astar_grid.get_id_path(start_grid, nearest_stairs_pos)
+	astar_grid.allow_corner_cutting = false
+	return path
 
 func find_path_to_nearest_unexplored(start_grid: Vector2i) -> Array:
 	if start_grid.x < 0 or start_grid.x >= MAP_WIDTH or start_grid.y < 0 or start_grid.y >= MAP_HEIGHT:

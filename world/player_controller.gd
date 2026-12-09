@@ -209,7 +209,9 @@ func start_path_following(target_grid: Vector2i):
 	if not map_controller.is_on_world_map and player.can_swim:
 		path_grid = map_controller.astar_grid_swim
 	
+	path_grid.allow_corner_cutting = true # same corner rule as numpad steps
 	var path = path_grid.get_id_path(player_grid, target_grid)
+	path_grid.allow_corner_cutting = false
 	
 	if path.size() > 1:
 		var enemies_in_view = _get_visible_enemies()

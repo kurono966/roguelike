@@ -14,6 +14,9 @@ var cell_size = Vector2.ONE
 var diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 var jumping_enabled = false
 var heights: Array = []
+## Player click paths may slip diagonally past wall corners, exactly like a
+## numpad step does. AI keeps the stricter rule (default false).
+var allow_corner_cutting := false
 var _built_region = Rect2i()
 var _graph = HeightGraph.new()
 
@@ -53,7 +56,7 @@ func is_point_solid(pos: Vector2i) -> bool:
 func can_step(from: Vector2i, to: Vector2i) -> bool:
 	if is_point_solid(to) or not ElevationMap.can_step(heights, from, to): return false
 	var diff = to - from
-	if absi(diff.x) == 1 and absi(diff.y) == 1:
+	if not allow_corner_cutting and absi(diff.x) == 1 and absi(diff.y) == 1:
 		var side_x = from + Vector2i(diff.x, 0)
 		var side_y = from + Vector2i(0, diff.y)
 		if is_point_solid(side_x) or is_point_solid(side_y): return false

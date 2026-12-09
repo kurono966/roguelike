@@ -74,7 +74,9 @@ func refresh(target_override = null):
 	var grid = main._astar_grid_swim if main.player.can_swim else main._astar_grid
 	if not grid.region.has_point(start) or not grid.region.has_point(target): return
 	# Use exactly the gameplay path, but suppress it if any section is unseen.
+	grid.allow_corner_cutting = true # same corner rule as numpad steps
 	var cells = grid.get_id_path(start, target)
+	grid.allow_corner_cutting = false
 	for cell in cells:
 		if not known(cell):
 			cells = []

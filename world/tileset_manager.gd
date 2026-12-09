@@ -1092,7 +1092,7 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 	_blit_ascii_tile(combined_image, 36, specs["door_closed"])
 	_blit_ascii_tile(combined_image, 37, specs["door_open"])
 	_blit_ascii_tile(combined_image, 38, specs["door_locked"])
-	_blit_ascii_tile(combined_image, 39, specs["ice"])
+	combined_image.blit_rect(_make_ice_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(39 * TILE_SIZE, 0))
 	_blit_ascii_tile(combined_image, 40, specs["lava"])
 	# Skip indices 41 (ash) and 42 (volcanic_ash) - use procedural tiles instead
 	_blit_ascii_tile(combined_image, 43, specs["crystal"])
@@ -1121,6 +1121,43 @@ func _make_grass_tile() -> Image:
 	for blade in [[Vector2i(13, 19), Vector2i(9, 12)], [Vector2i(16, 19), Vector2i(15, 9)], [Vector2i(19, 19), Vector2i(23, 11)]]:
 		_paint_grass_line(image, blade[0] + Vector2i.ONE, blade[1] + Vector2i.ONE, Color(0.01, 0.04, 0.02), 3)
 		_paint_grass_line(image, blade[0], blade[1], Color(0.35, 0.80, 0.38), 2)
+	return image
+
+func _make_ice_tile() -> Image:
+	# Polished ice: a cool slab with a soft sheen, two glints and hairline
+	# cracks. Kept dim so it sits with the ASCII floor rather than glaring.
+	var image = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
+	var deep = Color(0.05, 0.11, 0.15)
+	var pale = Color(0.13, 0.23, 0.29)
+	for x in range(TILE_SIZE):
+		for y in range(TILE_SIZE):
+			# Diagonal gradient: lighter toward the top-left, like light on a slab.
+			var t = clampf((float(x) + float(y)) / (TILE_SIZE * 2.0 - 2.0), 0.0, 1.0)
+			image.set_pixel(x, y, pale.lerp(deep, t))
+	# Faint seam so adjacent ice tiles read as fitted slabs.
+	var seam = Color(0.03, 0.07, 0.10)
+	for i in range(TILE_SIZE):
+		image.set_pixel(i, TILE_SIZE - 1, seam)
+		image.set_pixel(TILE_SIZE - 1, i, seam)
+	# Sheen streaks (the "slippery" read).
+	var sheen = Color(0.62, 0.84, 0.95, 0.32)
+	for i in range(11):
+		_alpha_blend_pixel(image, 5 + i, 15 - i, sheen)
+		_alpha_blend_pixel(image, 6 + i, 15 - i, Color(sheen.r, sheen.g, sheen.b, 0.14))
+	for i in range(6):
+		_alpha_blend_pixel(image, 9 + i, 21 - i, Color(sheen.r, sheen.g, sheen.b, 0.2))
+	# A small sparkle near the highlight.
+	var glint = Color(0.86, 0.96, 1.0, 0.85)
+	_alpha_blend_pixel(image, 22, 8, glint)
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		_alpha_blend_pixel(image, 22 + d.x, 8 + d.y, Color(glint.r, glint.g, glint.b, 0.3))
+	# Hairline cracks.
+	var crack = Color(0.42, 0.62, 0.74, 0.45)
+	for seg in [[Vector2i(18, 31), Vector2i(21, 24)], [Vector2i(21, 24), Vector2i(27, 21)], [Vector2i(21, 24), Vector2i(19, 19)], [Vector2i(0, 26), Vector2i(5, 24)]]:
+		var steps = maxi(absi(seg[1].x - seg[0].x), absi(seg[1].y - seg[0].y))
+		for i in range(steps + 1):
+			var p = Vector2i(Vector2(seg[0]).lerp(Vector2(seg[1]), float(i) / maxi(1, steps)).round())
+			_alpha_blend_pixel(image, p.x, p.y, crack)
 	return image
 
 func _paint_grass_line(image: Image, from: Vector2i, to: Vector2i, color: Color, thickness: int):
