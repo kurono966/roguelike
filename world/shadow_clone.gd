@@ -82,16 +82,22 @@ func _copy_combat_stats() -> void:
 func _build_visual() -> void:
 	# 対象の姿を半透明で描画する。対象が敵なら敵スプライト、プレイヤーなら @ を模した配色。
 	var tex: Texture2D = null
+	var tex_scale := Vector2.ONE
 	if is_instance_valid(source):
 		var src_sprite = source.get_node_or_null("Sprite2D") if source is Node else null
 		if src_sprite and src_sprite is Sprite2D and src_sprite.texture:
 			tex = src_sprite.texture
+			# A hand-drawn player look may be finer than a tile; keep its on-map size.
+			if source.has_method("_load_class_sprite") and not source._base_scale.is_zero_approx():
+				tex_scale = source._base_scale
+			if sprite:
+				sprite.texture_filter = src_sprite.texture_filter
 	if tex == null:
 		tex = AsciiArtGenerator.create_ascii_sprite("@", Color(0.6, 0.6, 1.0), false)
 	if sprite:
 		sprite.texture = tex
 		sprite.position = Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
-		sprite.scale = Vector2(1.0, 1.0)
+		sprite.scale = tex_scale
 		# 半透明の青紫色にして「影」であることを表現
 		sprite.modulate = Color(0.55, 0.55, 1.0, 0.55)
 

@@ -10,6 +10,10 @@ const LAYER_DEBUG = 2
 enum TurnPhase { PLAYER_TURN, ENEMY_TURN, TARGETING }
 const BASE_CAMERA_ZOOM = 0.66
 const CAMERA_HEIGHT_ZOOM_STEP = 0.06
+const VIEW_ZOOM_MIN = 0.5
+const VIEW_ZOOM_MAX = 2.5
+const VIEW_ZOOM_STEP = 1.15
+var _view_zoom := 1.0 # Player-chosen magnification on top of the base camera zoom.
 var _floor_epoch: int = 0 # Invalidates action/turn continuations from an earlier floor.
 var _current_game_state = TurnPhase.PLAYER_TURN
 var _current_target_enemy = null  # 現在ターゲット中の敵
@@ -319,7 +323,7 @@ func _ready():
 		# カメラを設定
 		camera.position = player.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 		camera.make_current()
-		camera.zoom = Vector2.ONE * BASE_CAMERA_ZOOM
+		camera.zoom = Vector2.ONE * BASE_CAMERA_ZOOM * _view_zoom
 		camera.position_smoothing_speed = 5.0
 	
 	if current_floor == 0:
@@ -6499,15 +6503,30 @@ func _apply_chain_lightning(source, current_target, damage: int, chain_left: int
 	for neighbor in neighbors:
 		_apply_chain_lightning(source, neighbor, damage, chain_left - 1, hit_list, snapshot)
 
+# 飛び道具が当たる相手（そのマスにいるキャラクター）。アイテムと射手自身は除く。
+func _get_projectile_blocker_at(grid: Vector2i, attacker) -> Node2D:
+	for ent in get_tree().get_nodes_in_group("entities"):
+		if ent == attacker or not is_instance_valid(ent) or ent.is_queued_for_deletion():
+			continue
+		if not (ent is Node2D) or ent.is_in_group("items"):
+			continue
+		if tile_map.local_to_map(ent.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)) == grid:
+			return ent
+	return null
+
 func _handle_ranged_attack(attacker, target_grid: Vector2i, damage: int, type: String, is_reflected_depth: int = 0):
 	var action_floor_epoch = _floor_epoch
-	# Stop at solid walls, including walls which are currently burning.
+	# Stop at solid walls (including burning ones), or at the first creature in the way:
+	# arrows and fireballs hit whoever stands between the shooter and the target.
 	var shot_start = tile_map.local_to_map(attacker.position)
 	var height_obstacle = _get_height_occluder(shot_start, target_grid)
 	for point in _get_line_points(shot_start, target_grid).slice(1):
 		if not _is_grid_in_bounds(point):
 			return
 		if point == height_obstacle or _map_data[point.x][point.y] in [CellType.WALL, CellType.WOOD_WALL]:
+			target_grid = point
+			break
+		if _get_projectile_blocker_at(point, attacker) != null:
 			target_grid = point
 			break
 	# 影の行動記録（遠距離攻撃）
@@ -6586,11 +6605,7 @@ func _handle_ranged_attack(attacker, target_grid: Vector2i, damage: int, type: S
 		return
 	
 	# ターゲットへのダメージ適用（着弾時に即座に適用）
-	var target = null
-	for ent in get_tree().get_nodes_in_group("entities"):
-		if tile_map.local_to_map(ent.position) == target_grid:
-			target = ent
-			break
+	var target = _get_projectile_blocker_at(target_grid, attacker)
 			
 	# --- Crystal Floor Magic Reflection Check ---
 	var is_magic_projectile = (type in ["fire", "ice", "paralyze", "lightning", "magic"])
@@ -8354,8 +8369,24 @@ func _update_height_camera(delta: float):
 	if ElevationMap.ENABLED and not _is_on_world_map:
 		var pos = tile_map.local_to_map(player.position)
 		zoom_value += (clampf(get_surface_height(pos), 0.0, 2.0) - 1.0) * CAMERA_HEIGHT_ZOOM_STEP
-	var target_zoom = Vector2.ONE * zoom_value
-	camera.zoom = camera.zoom.lerp(target_zoom, 1.0 - exp(-5.0 * maxf(0.0, delta)))
+	var target_zoom = Vector2.ONE * zoom_value * _view_zoom
+	camera.zoom = camera.zoom.lerp(target_zoom, 1.0 - exp(-8.0 * maxf(0.0, delta)))
+
+# 画面の拡大縮小。factor > 1 で拡大、< 1 で縮小。0 を渡すと元のサイズに戻す。
+func change_view_zoom(factor: float) -> void:
+	var previous = _view_zoom
+	if factor <= 0.0:
+		_view_zoom = 1.0
+	else:
+		_view_zoom = clampf(_view_zoom * factor, VIEW_ZOOM_MIN, VIEW_ZOOM_MAX)
+		# Snap back to exactly 100% when a step lands next to it.
+		if absf(_view_zoom - 1.0) < 0.03:
+			_view_zoom = 1.0
+	if has_node("ActionPreview"):
+		var text = "表示倍率 %d%%" % roundi(_view_zoom * 100.0)
+		if is_equal_approx(previous, _view_zoom) and factor > 0.0:
+			text += "（これ以上は変えられません）"
+		get_node("ActionPreview").show_notice(text)
 
 # Eyes stand above the surface, so a ridge can hide a valley but a high
 # observer can see over lower ground. Solid walls remain opaque at every height.

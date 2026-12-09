@@ -85,6 +85,23 @@ func _get_upstairs_branch() -> int:
 	# Return to the branch we came from (stored in _previous_branch)
 	return main_node._previous_branch
 
+# 拡大: ホイール上 / テンキー+　縮小: ホイール下 / テンキー- / -
+# 元のサイズ: 0 / テンキー0 / ホイールクリック。該当しなければ -1。
+func _get_view_zoom_factor(event: InputEvent) -> float:
+	if event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP: return main_node.VIEW_ZOOM_STEP
+			MOUSE_BUTTON_WHEEL_DOWN: return 1.0 / main_node.VIEW_ZOOM_STEP
+			MOUSE_BUTTON_MIDDLE: return 0.0
+	elif event is InputEventKey and event.pressed and not event.ctrl_pressed and not event.alt_pressed:
+		if event.keycode in [KEY_KP_ADD, KEY_PLUS] or event.unicode == 43:
+			return main_node.VIEW_ZOOM_STEP
+		if event.keycode in [KEY_KP_SUBTRACT, KEY_MINUS]:
+			return 1.0 / main_node.VIEW_ZOOM_STEP
+		if event.keycode in [KEY_0, KEY_KP_0] and not event.is_echo():
+			return 0.0
+	return -1.0
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not main_node or not is_instance_valid(player):
 		return
@@ -102,6 +119,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if game_ui:
 		if game_ui.is_visible or game_ui.is_skill_visible or game_ui.is_status_visible or game_ui.help_ui.visible or game_ui.dialog_menu.visible:
 			return
+
+	# 画面の拡大縮小（ターンを消費しない。照準中や自動移動中も使える）
+	var zoom_factor = _get_view_zoom_factor(event)
+	if zoom_factor >= 0.0:
+		main_node.change_view_zoom(zoom_factor)
+		get_viewport().set_input_as_handled()
+		return
 
 	# キーボード操作時は保留中のクリック移動を取り消す
 	if event is InputEventKey and event.pressed and not event.is_echo():

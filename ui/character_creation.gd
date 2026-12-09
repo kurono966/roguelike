@@ -22,6 +22,8 @@ var custom_str: int = 2
 var custom_dex: int = 2
 var custom_int: int = 2
 var custom_hp_bonus: int = 1
+var _look_preview: TextureRect
+var _look_button: Button
 var growth_ids: Array[String] = ["balanced", "power", "agility", "magic", "survival"]
 var skill_ids: Array[String] = ["", "heal", "blank_shot", "fireball", "teleport", "freeze"]
 
@@ -288,5 +290,49 @@ func _apply_style():
 	start.add_theme_color_override("font_hover_color", UiPalette.TEXT)
 	start.add_theme_color_override("font_focus_color", UiPalette.TEXT)
 
+	_build_appearance_row(start)
+
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.5)
+
+# 見た目（ドット絵）の確認と編集。描いた絵は user:// に保存され、全キャラクターで共通。
+func _build_appearance_row(start: Button):
+	var row := HBoxContainer.new()
+	row.name = "AppearanceRow"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	var frame := PanelContainer.new()
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.02, 0.02, 0.025)
+	bg.border_color = UiPalette.LINE_SOFT
+	bg.set_border_width_all(1)
+	bg.set_content_margin_all(4)
+	frame.add_theme_stylebox_override("panel", bg)
+	_look_preview = TextureRect.new()
+	_look_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_look_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_look_preview.custom_minimum_size = Vector2(48, 48)
+	frame.add_child(_look_preview)
+	row.add_child(frame)
+	_look_button = Button.new()
+	_look_button.text = "見た目を描く"
+	_look_button.custom_minimum_size = Vector2(160, 40)
+	_look_button.pressed.connect(_open_appearance_editor)
+	row.add_child(_look_button)
+	start.get_parent().add_child(row)
+	start.get_parent().move_child(row, start.get_index())
+	_refresh_look_preview()
+
+func _refresh_look_preview():
+	var tex := PlayerAppearance.load_texture()
+	if tex == null:
+		tex = AsciiArtGenerator.create_ascii_sprite("@", Color(1.0, 0.95, 0.70), true)
+	_look_preview.texture = tex
+	_look_button.text = "見た目を描き直す" if PlayerAppearance.has_custom() else "見た目を描く"
+
+func _open_appearance_editor():
+	var editor := PixelSpriteEditor.new()
+	editor.closed.connect(func(_saved):
+		_refresh_look_preview()
+		_look_button.grab_focus())
+	add_child(editor)

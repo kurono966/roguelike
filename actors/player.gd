@@ -1470,9 +1470,19 @@ func _load_class_sprite():
 		_: hero_color = Color(1.0, 0.95, 0.70, 1.0)
 		
 	sprite.texture = AsciiArtGenerator.create_ascii_sprite("@", hero_color, true)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	# A look the player drew themselves replaces the "@".
+	var custom_look := PlayerAppearance.load_texture()
+	var look_scale := 1.0
+	if custom_look:
+		sprite.texture = custom_look
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		# Any resolution fills exactly one tile; finer drawings show detail when zoomed.
+		look_scale = PlayerAppearance.map_scale(custom_look)
 	sprite.modulate = Color.WHITE
 	sprite.position = sprite_offset
-	sprite.scale = Vector2.ONE
+	sprite.scale = Vector2.ONE * look_scale
+	_base_scale = sprite.scale # Walk squash/stretch is relative to this.
 	sprite.hframes = 1
 	sprite.vframes = 1
 	sprite.frame = 0
