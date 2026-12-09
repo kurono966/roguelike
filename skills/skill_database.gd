@@ -22,7 +22,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "meteor",
-			"name": "メテオ・ストライク",
+			"name": "星落とし",
 			"mp_cost": 15,
 			"type": SKILL_TYPE_POINT,
 			"range": 6,
@@ -47,7 +47,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "iceball",
-			"name": "アイス・ボール",
+			"name": "氷雪球",
 			"mp_cost": 3,
 			"type": SKILL_TYPE_DIRECTION,
 			"cooldown": 0,
@@ -132,7 +132,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "blank_shot",
-			"name": "ブランク・ショット",
+			"name": "空砲",
 			"mp_cost": 2,
 			"type": SKILL_TYPE_DIRECTION,
 			"range": 4,
@@ -170,7 +170,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "blood_beam",
-			"name": "ブラッド・ビーム",
+			"name": "血閃",
 			"mp_cost": 0,
 			"hp_cost": 5,
 			"type": SKILL_TYPE_DIRECTION,
@@ -207,7 +207,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "wall",
-			"name": "ウォール",
+			"name": "土壁",
 			"mp_cost": 5,
 			"type": SKILL_TYPE_POINT,
 			"range": 4,
@@ -269,7 +269,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "grass_snipe",
-			"name": "グラス・スナイプ",
+			"name": "草陰撃ち",
 			"mp_cost": 4,
 			"type": SKILL_TYPE_DIRECTION,
 			"range": 6,
@@ -281,7 +281,7 @@ static func get_all_skills() -> Array[Dictionary]:
 		},
 		{
 			"id": "water_gun",
-			"name": "みずでっぽう",
+			"name": "水鉄砲",
 			"mp_cost": 4,
 			"type": SKILL_TYPE_DIRECTION,
 			"range": 6,

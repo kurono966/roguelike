@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "trent"
-name = "トレント"
+name = "古木の精"
 hp = 80
 attack = 15
 defense = 12

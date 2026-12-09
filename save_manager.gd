@@ -39,6 +39,7 @@ func save_game(player: CharacterBody2D, main: Node2D, target_path: String = SAVE
 	config.set_value("player", "initial_mp_bonus", player.initial_mp_bonus if "initial_mp_bonus" in player else 0)
 	config.set_value("player", "base_can_swim", player._base_can_swim if "_base_can_swim" in player else false)
 	config.set_value("player", "turn_counter", player.turn_counter if "turn_counter" in player else 0)
+	config.set_value("player", "notoriety", player.notoriety if "notoriety" in player else 0)
 	config.set_value("player", "turns_since_damage", player.turns_since_damage if "turns_since_damage" in player else 0)
 	config.set_value("player", "status_effects", _make_safe(player.status_effects) if "status_effects" in player else {})
 	config.set_value("player", "skill_cooldowns", _make_safe(player.skill_cooldowns) if "skill_cooldowns" in player else {})

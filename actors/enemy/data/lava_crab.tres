@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://actors/enemy/enemy_data.gd" id="1_enemy_data"]
+
+[resource]
+script = ExtResource("1_enemy_data")
+id = "lava_crab"
+name = "熔岩蟹"
+hp = 24
+attack = 5
+defense = 6
+color = Color(0.85, 0.35, 0.15, 1)
+can_swim = false
+sprite = ""
+exp = 9
+penetration = 0.0
+intelligence = 0
+skill = ""
+range = 0
+cooldown = 0
+ai = 0
+knockback = false
+fire_immune = true
+grass_ignition_chance = 0.0
+is_npc = false
+loot = {"potion": 0.1, "zakomushi_shell": 0.1}
+on_hit = {"burn": {"chance": 0.3, "duration": 3, "damage": 1}}
+trade_items = []
+weak = ["water", "blunt"]
+resist = ["fire", "pierce"]

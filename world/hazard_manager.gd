@@ -498,8 +498,8 @@ func process_steam():
 				if "enemy_name" in entity:
 					entity_name = entity.enemy_name
 				elif entity == main.player:
-					entity_name = "Player"
-				main.get_node("/root/LogUI").add_log("%s is choking in the steam!" % entity_name, Color.LIGHT_GRAY)
+					entity_name = "あなた"
+				main.get_node("/root/LogUI").add_log("%s は蒸気にむせている！" % entity_name, Color.LIGHT_GRAY)
 	main._steam_exposure = current_exposure
 	
 	# Recalculate FOV if steam changed
@@ -719,7 +719,7 @@ func process_poison_gas():
 				if "enemy_name" in entity:
 					entity_name = entity.enemy_name
 				elif entity == main.player:
-					entity_name = "Player"
+					entity_name = "あなた"
 				main.get_node("/root/LogUI").add_log("%s は毒ガスでむせ返っている！" % entity_name, Color(0.6, 0.2, 0.8))
 			
 			# Apply poison status effect if it exists

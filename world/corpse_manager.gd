@@ -61,9 +61,17 @@ func find_butcher_target():
 			best_distance = distance
 	return target
 
+# A person is buried, never butchered; burying hides the evidence.
+func action_name(corpse) -> String:
+	return "埋葬" if is_instance_valid(corpse) and corpse.person else "解体"
+
 func finish_butchering(target, stats: Dictionary) -> bool:
 	if not is_instance_valid(target) or not corpses.has(target): return false
 	var log_ui = main.get_node_or_null("/root/LogUI")
+	if target.person:
+		if log_ui: log_ui.add_log("%s を埋葬した。" % target.enemy_name, Color(0.7, 0.7, 0.75))
+		remove_corpse(target)
+		return true
 	if rng.randf() >= stats.success:
 		if log_ui: log_ui.add_log("%s の解体に失敗し、死体を損なった。" % target.enemy_name, Color.GRAY)
 		remove_corpse(target)
@@ -94,7 +102,8 @@ func serialize() -> Array:
 		result.append({"enemy_id": corpse.enemy_id, "enemy_name": corpse.enemy_name,
 			"x": corpse.death_grid.x, "y": corpse.death_grid.y,
 			"death_x": corpse.death_position.x, "death_y": corpse.death_position.y,
-			"discovered": corpse.discovered})
+			"discovered": corpse.discovered,
+			"person": corpse.person, "murder_turn": corpse.murder_turn, "reported": corpse.reported})
 	return result
 
 func restore(entries: Array):
@@ -102,7 +111,11 @@ func restore(entries: Array):
 	for entry in entries:
 		var pos = Vector2(float(entry.get("death_x", int(entry.get("x", 0)) * 32)), float(entry.get("death_y", int(entry.get("y", 0)) * 32)))
 		var corpse = add_corpse(str(entry.get("enemy_id", "")), str(entry.get("enemy_name", "残骸")), pos)
-		if corpse: corpse.discovered = corpse.discovered or bool(entry.get("discovered", false))
+		if corpse:
+			corpse.discovered = corpse.discovered or bool(entry.get("discovered", false))
+			corpse.person = bool(entry.get("person", false))
+			corpse.murder_turn = int(entry.get("murder_turn", 0))
+			corpse.reported = bool(entry.get("reported", false))
 	refresh_visibility()
 
 func find_target(actor) -> Dictionary:

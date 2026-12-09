@@ -114,7 +114,7 @@ static func _can_path_through(cell: int, frozen: bool, swim: bool, fly: bool) ->
 	if frozen:
 		return true
 	match cell:
-		CellType.FLOOR, CellType.GRASS, CellType.ASH, CellType.VOLCANIC_ASH, CellType.CRYSTAL_FLOOR, CellType.ICE, CellType.DOOR_OPEN, CellType.DOOR_CLOSED, CellType.STAIRS, CellType.STAIRS_UP, CellType.STAIRS_BLUE, CellType.STAIRS_GREEN, CellType.STAIRS_RED, CellType.STAIRS_PURPLE, CellType.STAIRS_GOLD:
+		CellType.FLOOR, CellType.GRASS, CellType.ASH, CellType.VOLCANIC_ASH, CellType.CRYSTAL_FLOOR, CellType.PLANK_FLOOR, CellType.ICE, CellType.DOOR_OPEN, CellType.DOOR_CLOSED, CellType.STAIRS, CellType.STAIRS_UP, CellType.STAIRS_BLUE, CellType.STAIRS_GREEN, CellType.STAIRS_RED, CellType.STAIRS_PURPLE, CellType.STAIRS_GOLD:
 			return true
 	return false
 
@@ -201,7 +201,7 @@ func get_random_floor_position() -> Vector2:
 			continue
 		
 		var cell = map_data[x][y]
-		if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.ICE:
+		if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or cell == CellType.ICE:
 			var grid_pos = Vector2i(x, y)
 			
 			# Check if occupied
@@ -253,7 +253,7 @@ func _is_local_spawn_tile(pos: Vector2i) -> bool:
 				  cell == CellType.GRASS or \
 				  cell == CellType.ASH or \
 				  cell == CellType.VOLCANIC_ASH or \
-				  cell == CellType.CRYSTAL_FLOOR or \
+				  cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or \
 				  cell == CellType.ICE or \
 				  is_stairs_cell(cell) or \
 				  cell == CellType.DOOR_OPEN or \

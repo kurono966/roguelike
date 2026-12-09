@@ -163,6 +163,8 @@ func process_enemy_turns():
 			continue
 			
 		var enemy = child
+		# Residents notice bodies and wanted killers before anything else.
+		if enemy.is_npc and NpcCrime.on_resident_turn(main_node, enemy): continue
 		if enemy.enemy_id == "furnace_guardian" and main_node.campaign:
 			if main_node.campaign.act_guardian(enemy): continue
 		if enemy.enemy_id == "candle_eater":
@@ -315,6 +317,7 @@ func process_enemy_turns():
 				var directions = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, 
 								  Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]
 				directions.shuffle()
+				directions = VillageLife.homebound_directions(main_node, enemy, directions)
 				for random_dir in directions:
 					var wander_moved = await main_node._try_move_character(enemy, random_dir)
 					if floor_epoch != main_node._floor_epoch: return

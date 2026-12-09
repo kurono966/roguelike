@@ -39,13 +39,13 @@ func handle_attack(attacker, defender):
 	if "enemy_name" in attacker:
 		attacker_name = attacker.enemy_name
 	elif attacker == main_node.player:
-		attacker_name = "Player"
+		attacker_name = "あなた"
 		
 	var defender_name = defender.name
 	if "enemy_name" in defender:
 		defender_name = defender.enemy_name
 	elif defender == main_node.player:
-		defender_name = "Player"
+		defender_name = "あなた"
 
 	# Base Damage calculation
 	var damage = 1
@@ -166,6 +166,12 @@ func handle_attack(attacker, defender):
 				else:
 					print("ERROR: Player is missing 'apply_status_effect' method!")
 					_log("エラー: プレイヤーに効果適用メソッドがありません", Color.RED)
+		# Poison and burning bites (水蛇, 熔岩蟹 ...): same effects creatures suffer.
+		for dot_id in ["poison", "burn"]:
+			if attacker.on_hit_effects.has(dot_id) and main_node.player.has_method("apply_effect"):
+				var dot = attacker.on_hit_effects[dot_id]
+				if randf() < float(dot.get("chance", 0.0)):
+					main_node.player.apply_effect(dot_id, {"duration": int(dot.get("duration", 3)), "damage": int(dot.get("damage", 1))})
 
 	# Knockback Logic (Enemy -> Player)
 	if is_instance_valid(attacker) and "has_knockback" in attacker and attacker.has_knockback:

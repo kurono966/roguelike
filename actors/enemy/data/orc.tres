@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "orc"
-name = "オーク"
+name = "大鬼"
 hp = 30
 attack = 6
 defense = 4

@@ -99,6 +99,8 @@ func refresh_list():
 					var item_name = "アイテム"
 					if "item_data" in item and item.item_data and "name" in item.item_data:
 						item_name = item.item_data.name
+						if VillageLife.is_owned(item.item_data):
+							item_name += "（%sの持ち物）" % VillageLife.owner_name_of(item.item_data)
 					entities.append({"type": "item", "entity": item, "name": item_name})
 	
 	# Sort by distance

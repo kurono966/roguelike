@@ -145,6 +145,8 @@ func _setup_numpad_inputs():
 	InputMap.action_add_event(ACTION_DOWN_RIGHT, down_right2)
 	print("  - Mapped ", OS.get_keycode_string(KEY_PAGEDOWN), " to ", ACTION_DOWN_RIGHT)
 
+	_map_numpad_by_position()
+
 	# Fullscreen Toggle (F11)
 	if not InputMap.has_action("toggle_fullscreen"):
 		InputMap.add_action("toggle_fullscreen")
@@ -152,6 +154,29 @@ func _setup_numpad_inputs():
 	var f11_key = InputEventKey.new()
 	f11_key.keycode = KEY_F11
 	InputMap.action_add_event("toggle_fullscreen", f11_key)
+
+# The numpad works the same with NumLock on or off. With NumLock off Windows
+# and browsers report the keys as arrows / Home / PageUp / Insert ..., with it
+# on as KP digits; both share one physical key, so every direction action also
+# listens to the numpad by position.
+const NUMPAD_ACTIONS = {
+	"ui_up": KEY_KP_8, "ui_down": KEY_KP_2, "ui_left": KEY_KP_4, "ui_right": KEY_KP_6,
+	ACTION_UP_LEFT: KEY_KP_7, ACTION_UP_RIGHT: KEY_KP_9,
+	ACTION_DOWN_LEFT: KEY_KP_1, ACTION_DOWN_RIGHT: KEY_KP_3,
+}
+
+func _map_numpad_by_position():
+	for action in NUMPAD_ACTIONS:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		var ev = InputEventKey.new()
+		ev.physical_keycode = NUMPAD_ACTIONS[action]
+		var already = false
+		for existing in InputMap.action_get_events(action):
+			if existing is InputEventKey and existing.physical_keycode == ev.physical_keycode:
+				already = true
+		if not already:
+			InputMap.action_add_event(action, ev)
 
 func _input(event):
 	if event.is_action_pressed("toggle_fullscreen") or (event is InputEventKey and event.pressed and not event.is_echo() and event.keycode == KEY_F11):

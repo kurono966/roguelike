@@ -102,6 +102,8 @@ func _get_minimap_tile_color(cell_type: int, is_visible: bool) -> Color:
 			base = Color(0.48, 0.28, 0.12, 1.0)
 		CellType.FLOOR:
 			base = Color(0.48, 0.48, 0.48, 1.0)
+		CellType.PLANK_FLOOR:
+			base = Color(0.50, 0.36, 0.22, 1.0)
 		CellType.WATER:
 			base = Color(0.20, 0.35, 0.75, 1.0)
 		CellType.GRASS:

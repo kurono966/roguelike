@@ -388,6 +388,42 @@ const GLYPHS: Dictionary = {
 		" ##### ",
 		"  ###  ",
 		"   #   "
+	],
+	"c": [ # Lava Crab: raised pincers over a wide shell
+		"#     #",
+		"##   ##",
+		" #   # ",
+		" ##### ",
+		"#######",
+		" ##### ",
+		"# # # #"
+	],
+	"v": [ # Root Eater: a bulb with sprouting leaves and trailing roots
+		" #   # ",
+		"  # #  ",
+		"  ###  ",
+		" ##### ",
+		" ##### ",
+		"  # #  ",
+		" #   # "
+	],
+	"U": [ # Furnace Guardian: a squat furnace body with a glowing mouth and arms
+		" ##### ",
+		"#######",
+		"## # ##",
+		"#######",
+		"# ### #",
+		"#######",
+		" #   # "
+	],
+	"Y": [ # Seal Warden: a hooded keeper holding a tall staff
+		"  ##  #",
+		" #### #",
+		" #  # #",
+		" #### #",
+		"###### ",
+		" #### #",
+		" #  # #"
 	]
 }
 

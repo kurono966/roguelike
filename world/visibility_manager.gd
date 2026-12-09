@@ -256,6 +256,8 @@ func draw_map():
 						atlas_coords.x = 41
 					CellType.VOLCANIC_ASH:
 						atlas_coords.x = 42
+					CellType.PLANK_FLOOR:
+						atlas_coords.x = MapDefinitions.PLANK_ATLAS
 					CellType.CRYSTAL_FLOOR:
 						var crystal_mask = 0
 						if y > 0 and map_data[x][y-1] == CellType.CRYSTAL_FLOOR: crystal_mask |= 1

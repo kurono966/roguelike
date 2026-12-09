@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "spark_slime"
-name = "スパークスライム"
+name = "雷粘液"
 hp = 30
 attack = 5
 defense = 2

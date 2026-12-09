@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "crystal_golem"
-name = "クリスタルゴーレム"
+name = "水晶巨像"
 hp = 120
 attack = 15
 defense = 20

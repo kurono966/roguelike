@@ -149,7 +149,7 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 				var target = last_room_center + n
 				if target.x >= 0 and target.x < MAP_WIDTH and target.y >= 0 and target.y < MAP_HEIGHT:
 					var cell = map_data[target.x][target.y]
-					if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR:
+					if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR:
 						map_data[target.x][target.y] = special_stair_type
 						break
 					
@@ -208,14 +208,11 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 		for y in range(margin, MAP_HEIGHT - margin):
 			map_data[x][y] = CellType.FLOOR
 				
-	var pond_centers = []
-	for p in range(randi_range(2, 4)):
-		var px = randi_range(margin + 4, MAP_WIDTH - margin - 5)
-		var py = randi_range(margin + 4, MAP_HEIGHT - margin - 5)
-		pond_centers.append(Vector2i(px, py))
-		
-	for center in pond_centers:
-		var radius = randi_range(2, 4)
+	# Each village has a character (farm, market, fort, lakeside, forest).
+	var village_style = VillageBuilder.pick_style()
+	for pond in VillageBuilder.plan_ponds(village_style, margin):
+		var center: Vector2i = pond.center
+		var radius: int = pond.radius
 		for x in range(center.x - radius, center.x + radius + 1):
 			for y in range(center.y - radius, center.y + radius + 1):
 				if x >= margin and x < MAP_WIDTH - margin and y >= margin and y < MAP_HEIGHT - margin:
@@ -301,9 +298,9 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 			road_tiles.append(Vector2i(road_x, y))
 			road_tiles.append(Vector2i(road_x + 1, y))
 	
-	var square_w = 6
-	var square_h = 6
-	var square = Rect2i(road_x - 2, road_y - 2, square_w, square_h)
+	var square_w = VillageBuilder.square_size(village_style)
+	var square_h = square_w
+	var square = Rect2i(road_x - square_w / 2 + 1, road_y - square_h / 2 + 1, square_w, square_h)
 	for x in range(square.position.x, square.position.x + square.size.x):
 		for y in range(square.position.y, square.position.y + square.size.y):
 			if x >= margin and x < MAP_WIDTH - margin and y >= margin and y < MAP_HEIGHT - margin:
@@ -312,50 +309,9 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 					map_data[x][y] = CellType.ASH
 	
 	var rooms = [square]
-	var house_count = randi_range(3, 4)
-	var houses = []
+	var village = VillageBuilder.build(map_data, rooms, road_tiles, [cave_entrance], village_style, margin)
+
 	
-	for attempt in range(50):
-		if houses.size() >= house_count: break
-		var hw = randi_range(5, 7)
-		var hh = randi_range(5, 6)
-		var hx = randi_range(margin + 1, MAP_WIDTH - margin - hw - 1)
-		var hy = randi_range(margin + 1, MAP_HEIGHT - margin - hh - 1)
-		var house_rect = Rect2i(hx, hy, hw, hh)
-		
-		var overlap = false
-		for other in rooms:
-			if house_rect.intersects(other.grow(2)):
-				overlap = true
-				break
-				
-		if not overlap:
-			for x in range(house_rect.position.x, house_rect.position.x + house_rect.size.x):
-				for y in range(house_rect.position.y, house_rect.position.y + house_rect.size.y):
-					if Vector2i(x, y) in road_tiles:
-						overlap = true
-						break
-				if overlap: break
-				
-		if not overlap:
-			if house_rect.has_point(cave_entrance) or house_rect.grow(1).has_point(cave_entrance):
-				overlap = true
-				
-		if overlap: continue
-		
-		for x in range(house_rect.position.x, house_rect.position.x + house_rect.size.x):
-			for y in range(house_rect.position.y, house_rect.position.y + house_rect.size.y):
-				if x == house_rect.position.x or x == house_rect.position.x + house_rect.size.x - 1 \
-				or y == house_rect.position.y or y == house_rect.position.y + house_rect.size.y - 1:
-					map_data[x][y] = CellType.WALL
-				else:
-					map_data[x][y] = CellType.CRYSTAL_FLOOR
-					
-		var door_pos = Vector2i(house_rect.position.x + hw/2, house_rect.position.y + hh - 1)
-		map_data[door_pos.x][door_pos.y] = CellType.DOOR_CLOSED
-		rooms.append(house_rect)
-		houses.append(house_rect)
-		
 	# 階段のある Rect を rooms の最後に設定する（Mainの処理が rooms.back() を参照するため）
 	var exit_rect = Rect2i(cave_entrance.x, cave_entrance.y, 1, 1)
 	rooms.append(exit_rect)
@@ -365,7 +321,8 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 	
 	return {
 		"map_data": map_data,
-		"rooms": rooms
+		"rooms": rooms,
+		"village": village
 	}
 
 func _generate_village() -> Dictionary:
@@ -510,14 +467,14 @@ func _generate_village() -> Dictionary:
 		if overlap: continue
 		
 		# 家の生成
-		# 外周を WALL、内側を CRYSTAL_FLOOR にする
+		# 外周を WALL、内側を板張りの床にする
 		for x in range(house_rect.position.x, house_rect.position.x + house_rect.size.x):
 			for y in range(house_rect.position.y, house_rect.position.y + house_rect.size.y):
 				if x == house_rect.position.x or x == house_rect.position.x + house_rect.size.x - 1 \
 				or y == house_rect.position.y or y == house_rect.position.y + house_rect.size.y - 1:
 					map_data[x][y] = CellType.WALL
 				else:
-					map_data[x][y] = CellType.CRYSTAL_FLOOR
+					map_data[x][y] = CellType.PLANK_FLOOR
 					
 		# ドアの配置
 		# 道路に近い側の壁にドアを作る
@@ -1019,7 +976,7 @@ func _generate_pits(map_data: Array, rooms: Array, main_path: Array = []):
 					
 					if not pit_tiles.has(nxt) and pit_tiles.size() < max_size:
 						var cell = map_data[nxt.x][nxt.y]
-						if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR:
+						if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR:
 							pit_tiles.append(nxt)
 							queue.append(nxt)
 							
@@ -1833,33 +1790,43 @@ func _stamp_overworld_edge(map_data: Array, side: String, local_type: int, neigh
 						map_data[x][MAP_HEIGHT - 1 - i] = secondary_edge_cell
 
 	# This road logic is still a bit abrupt, but let's keep it for now
-	# to ensure connectivity is not broken.
+	# to ensure connectivity is not broken. In a village it paves around the
+	# buildings (their own 2-wide road through the centre is always kept clear).
 	if road_like:
 		match side:
 			"left":
 				for x in range(0, center_x + 1):
 					for y in range(center_y - road_half_width, center_y + road_half_width + 1):
 						var cur = map_data[x][y]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
+						if _edge_road_may_pave(cur, local_type):
 							map_data[x][y] = CellType.ASH
 			"right":
 				for x in range(center_x, MAP_WIDTH):
 					for y in range(center_y - road_half_width, center_y + road_half_width + 1):
 						var cur = map_data[x][y]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
+						if _edge_road_may_pave(cur, local_type):
 							map_data[x][y] = CellType.ASH
 			"up":
 				for y in range(0, center_y + 1):
 					for x in range(center_x - road_half_width, center_x + road_half_width + 1):
 						var cur = map_data[x][y]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
+						if _edge_road_may_pave(cur, local_type):
 							map_data[x][y] = CellType.ASH
 			"down":
 				for y in range(center_y, MAP_HEIGHT):
 					for x in range(center_x - road_half_width, center_x + road_half_width + 1):
 						var cur = map_data[x][y]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
+						if _edge_road_may_pave(cur, local_type):
 							map_data[x][y] = CellType.ASH
+
+# The connecting road never paves over stairs, nor over a village's houses,
+# fences or fields: it used to erase their walls and front doors.
+func _edge_road_may_pave(cur: int, local_type: int) -> bool:
+	if cur in [CellType.STAIRS, CellType.STAIRS_GOLD, CellType.STAIRS_UP, CellType.STAIRS_BLUE, CellType.STAIRS_GREEN, CellType.STAIRS_RED, CellType.STAIRS_PURPLE]:
+		return false
+	if local_type == WorldCell.VILLAGE:
+		return cur in [CellType.FLOOR, CellType.GRASS, CellType.ASH, CellType.TREE, CellType.ROCK]
+	return true
 
 func _edge_cell_for_neighbor(local_type: int, neighbor_type: int) -> int:
 	if neighbor_type == WorldCell.SEA:

@@ -5,6 +5,9 @@ var enemy_name: String
 var death_grid: Vector2i
 var death_position: Vector2
 var discovered = false
+var person = false      # a townsperson the player killed
+var murder_turn = 0
+var reported = false    # someone already found or saw it
 
 func _draw():
 	# A pale skull and crossed remains stay readable on both grass and stone.

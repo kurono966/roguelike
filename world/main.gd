@@ -66,6 +66,7 @@ var _starting_village_pos: Vector2i = Vector2i.ZERO
 var _dungeon_village_pos: Vector2i = Vector2i.ZERO
 var _floor_caches = {} # Caches for all floors: floor_key -> cache_dict
 var _overworld_preview_maps = {} # Terrain-only local overworld previews around the current area.
+var _village_data = {} # Buildings of the village just generated, waiting for their residents.
 var _visible_tiles = [] # Stores current visibility state
 var _explored_tiles = [] # Stores tiles the player has seen
 var _rooms = []
@@ -365,7 +366,7 @@ func get_random_floor_position() -> Vector2:
 		var x = randi_range(1, MAP_WIDTH - 2)
 		var y = randi_range(1, MAP_HEIGHT - 2)
 		var cell = _map_data[x][y]
-		if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.ICE:
+		if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or cell == CellType.ICE:
 			var grid_pos = Vector2i(x, y)
 			
 			# Check if occupied by player or other entities
@@ -416,7 +417,7 @@ func _is_local_spawn_tile(pos: Vector2i) -> bool:
 			cell == CellType.GRASS or \
 			cell == CellType.ASH or \
 			cell == CellType.VOLCANIC_ASH or \
-			cell == CellType.CRYSTAL_FLOOR or \
+			cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or \
 			cell == CellType.ICE or \
 			cell == CellType.STAIRS or \
 			cell == CellType.STAIRS_UP or \
@@ -1276,7 +1277,7 @@ func _try_move_character(character, direction: Vector2):
 	if character != player and "grass_ignition_chance" in character and character.grass_ignition_chance > 0.0:
 		_try_enemy_grass_ignition(character, target_grid_pos)
 		
-	if character != player and new_cell_type == CellType.WATER and "enemy_name" in character and character.enemy_name == "スパークスライム":
+	if character != player and new_cell_type == CellType.WATER and "enemy_id" in character and character.enemy_id == "spark_slime":
 		_electrify_water(target_grid_pos)
 	
 	if character == player and player.has_method("update_terrain_info"):
@@ -1307,6 +1308,10 @@ func _try_move_character(character, direction: Vector2):
 			if child_grid_pos == target_grid_pos:
 				if _is_auto_exploring and child.item_data and child.item_data.auto_pickup_ignored:
 					continue
+				if VillageLife.is_owned(child.item_data):
+					if has_node("/root/LogUI"):
+						get_node("/root/LogUI").add_log("%s がある（%s の持ち物。G で拾える）" % [child.item_data.name, VillageLife.owner_name_of(child.item_data)], Color(0.85, 0.8, 0.6))
+					break
 				# Attempt to pick up
 				if player.pickup_item(child.item_data):
 					child.queue_free()
@@ -1511,6 +1516,8 @@ func _update_tooltip():
 			if item_grid == grid_pos:
 				if "item_data" in child:
 					tooltip_text = child.item_data.name
+					if VillageLife.is_owned(child.item_data):
+						tooltip_text += "（%sの持ち物）" % VillageLife.owner_name_of(child.item_data)
 					break
 
 	if tooltip_text == "" and corpse_manager:
@@ -2030,6 +2037,8 @@ func _get_terrain_tooltip(cell_type: int) -> String:
 			return "街道\n舗装された道路です。\n通常の移動が可能です。"
 		CellType.VOLCANIC_ASH:
 			return "火山灰の道\n火山灰で覆われた道路です。\n通常の移動が可能です。"
+		CellType.PLANK_FLOOR:
+			return "板張りの床\n家屋の床です。"
 		CellType.CRYSTAL_FLOOR:
 			return "結晶床\n魔法の力が宿る地面です。\n魔法攻撃が強化される可能性があります。"
 		CellType.PIT:
@@ -2083,7 +2092,7 @@ func _find_path_to_nearest_stairs(start_grid: Vector2i) -> Array:
 			# DOOR_OPEN is treated as floor. DOOR_CLOSED is now walkable (will be opened automatically).
 			# DOOR_LOCKED is not walkable (requires lock picking).
 			# ICE is walkable (frozen water).
-			var is_walkable = (cell == CellType.FLOOR or cell == CellType.STAIRS or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE or cell == CellType.STAIRS_GOLD or cell == CellType.DOOR_OPEN or cell == CellType.DOOR_CLOSED or cell == CellType.ICE or _frozen_tiles.has(nxt))
+			var is_walkable = (cell == CellType.FLOOR or cell == CellType.STAIRS or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE or cell == CellType.STAIRS_GOLD or cell == CellType.DOOR_OPEN or cell == CellType.DOOR_CLOSED or cell == CellType.ICE or _frozen_tiles.has(nxt))
 			
 			if not is_walkable:
 				continue
@@ -2132,14 +2141,14 @@ func _start_auto_move_to_stairs():
 	if enemies_in_view.size() > 0:
 		var log_ui0 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui0 and log_ui0.has_method("add_log"):
-			log_ui0.add_log("Enemy in sight. Auto move to stairs canceled.", Color(1.0, 0.6, 0.3))
+			log_ui0.add_log("敵が見えているので、階段への自動移動をやめた。", Color(1.0, 0.6, 0.3))
 		return
 
 	var start_grid = tile_map.local_to_map(player.position)
 	if _is_stairs_cell(_map_data[start_grid.x][start_grid.y]):
 		var log_ui1 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui1 and log_ui1.has_method("add_log"):
-			log_ui1.add_log("Already on stairs.", Color(0.8, 0.8, 0.8))
+			log_ui1.add_log("もう階段の上にいる。", Color(0.8, 0.8, 0.8))
 		return
 
 	# 経路計算前にパスファインディンググリッドを更新（凍結タイルなどの変更を反映）
@@ -2149,7 +2158,7 @@ func _start_auto_move_to_stairs():
 	if path.size() <= 1:
 		var log_ui2 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui2 and log_ui2.has_method("add_log"):
-			log_ui2.add_log("No reachable mapped normal stairs found.", Color(0.8, 0.8, 0.8))
+			log_ui2.add_log("たどり着ける既知の下り階段がない。", Color(0.8, 0.8, 0.8))
 		return
 
 	_enemies_at_path_start = 0
@@ -2168,7 +2177,7 @@ func _start_auto_move_to_stairs():
 
 	var log_ui3 = get_tree().root.get_node_or_null("LogUI")
 	if log_ui3 and log_ui3.has_method("add_log"):
-		log_ui3.add_log("Auto moving to stairs... (path length: %d)" % path.size(), Color(0.7, 0.9, 1.0))
+		log_ui3.add_log("階段へ向かう（%d歩）" % (path.size() - 1), Color(0.7, 0.9, 1.0))
 
 func _find_path_to_nearest_unexplored(start_grid: Vector2i) -> Array:
 	if not _is_auto_explore_walkable(start_grid):
@@ -2323,7 +2332,7 @@ func _handle_attack(attacker, defender):
 			get_node("/root/LogUI").add_log("Error: CombatManager not initialized", Color.RED)
 		
 	# Spark Slime Water Electrification on attack
-	if is_instance_valid(attacker) and "enemy_name" in attacker and attacker.enemy_name == "スパークスライム":
+	if is_instance_valid(attacker) and "enemy_id" in attacker and attacker.enemy_id == "spark_slime":
 		var att_grid = tile_map.local_to_map(attacker.position)
 		if _map_data[att_grid.x][att_grid.y] == CellType.WATER:
 			_electrify_water(att_grid)
@@ -2345,7 +2354,10 @@ func _handle_butcher():
 	var origin = player.position
 	var log_ui = get_node_or_null("/root/LogUI")
 	if log_ui:
-		log_ui.add_log("解体開始：%dターン、成功率%d%%、特別入手率%d%%（成功時）。Escで中断" % [stats.turns, roundi(stats.success * 100), roundi(stats.special * 100)], Color(0.8, 0.65, 0.45))
+		if corpse.person:
+			log_ui.add_log("埋葬開始：%dターン。Escで中断" % stats.turns, Color(0.7, 0.7, 0.75))
+		else:
+			log_ui.add_log("解体開始：%dターン、成功率%d%%、特別入手率%d%%（成功時）。Escで中断" % [stats.turns, roundi(stats.success * 100), roundi(stats.special * 100)], Color(0.8, 0.65, 0.45))
 	_is_butchering = true
 	_is_processing_action = true
 	var completed = 0
@@ -2367,7 +2379,7 @@ func _handle_butcher():
 	if _is_butchering and completed == stats.turns:
 		corpse_manager.finish_butchering(corpse, stats)
 	elif log_ui:
-		log_ui.add_log("解体を中断した。", Color.GRAY)
+		log_ui.add_log("%sを中断した。" % corpse_manager.action_name(corpse), Color.GRAY)
 	_is_butchering = false
 	_is_processing_action = false
 	if is_instance_valid(player) and player.hp > 0:
@@ -2398,7 +2410,7 @@ func _spawn_ally_near_player(data: Dictionary):
 							  cell == CellType.GRASS or \
 							  cell == CellType.ASH or \
 							  cell == CellType.VOLCANIC_ASH or \
-							  cell == CellType.CRYSTAL_FLOOR or \
+							  cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or \
 							  cell == CellType.ICE or \
 							  cell == CellType.DOOR_OPEN or \
 								  cell == CellType.STAIRS or \
@@ -2504,12 +2516,16 @@ func _spawn_village_npcs():
 	var npc_types = EnemyDatabase.get_npc_definitions(current_floor)
 	if npc_types.is_empty(): return
 	
-	var npc_count = randi_range(3, 8)
+	# Residents first: each building's owner and their belongings.
+	var village = _village_data
+	_village_data = {}
+	var residents = VillageLife.populate(self, village)
+	var npc_count = randi_range(1, 3) if residents > 0 else randi_range(3, 8)
 	var spawned = 0
 	
 	# 通行可能タイルの定義
 	var is_walkable = func(cell: int) -> bool:
-		return cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR
+		return cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR
 
 	# 村全体の通行可能エリアからランダムに位置を選んでスポーン
 	for i in range(npc_count):
@@ -2537,9 +2553,10 @@ func _spawn_village_npcs():
 			print("Village NPC Spawn: Failed to find valid position for NPC #", i)
 	
 	if has_node("/root/LogUI"):
-		get_node("/root/LogUI").add_log("平穏な里に辿り着いた。", Color(0.1, 1.0, 0.5))
+		var arrival = "%sに辿り着いた。" % village["name"] if village.has("name") else "平穏な里に辿り着いた。"
+		get_node("/root/LogUI").add_log(arrival, Color(0.1, 1.0, 0.5))
 
-func _spawn_single_npc(type: Dictionary, pos: Vector2):
+func _spawn_single_npc(type: Dictionary, pos: Vector2) -> Node:
 	var npc = EnemyScene.instantiate()
 	npc.enemy_name = type.name
 	npc.enemy_id = type.get("id", type.name)
@@ -2564,6 +2581,7 @@ func _spawn_single_npc(type: Dictionary, pos: Vector2):
 	add_child(npc)
 	npc.visible = false
 	print("NPC Spawned: ", npc.enemy_name, " at ", pos)
+	return npc
 
 func _generate_map(local_type: int = -1):
 	if corpse_manager: corpse_manager.clear_all()
@@ -2574,6 +2592,7 @@ func _generate_map(local_type: int = -1):
 		_map_data = preview["map_data"].duplicate(true)
 		_height_data = ElevationMap.normalize(preview.get("height_data", []), MAP_WIDTH, MAP_HEIGHT)
 		_rooms = preview["rooms"].duplicate(true)
+		_village_data = preview.get("village", {}).duplicate(true)
 		_overworld_preview_maps.erase(preview_key)
 		_visible_tiles.resize(MAP_WIDTH)
 		_explored_tiles.resize(MAP_WIDTH)
@@ -2596,6 +2615,7 @@ func _generate_map(local_type: int = -1):
 			is_dungeon = true
 			
 	var result = map_controller.generate_map(current_floor, _current_branch, local_type, is_starting, is_dungeon)
+	_village_data = result.get("village", {})
 	_map_data = map_controller.map_data
 	_height_data = ElevationMap.generate(_map_data)
 	_rooms = map_controller.rooms
@@ -2657,6 +2677,8 @@ func _get_map_cell_atlas_coords(map_data: Array, x: int, y: int) -> Vector2i:
 			atlas_coords.x = 41
 		CellType.VOLCANIC_ASH:
 			atlas_coords.x = 42
+		CellType.PLANK_FLOOR:
+			atlas_coords.x = MapDefinitions.PLANK_ATLAS
 		CellType.CRYSTAL_FLOOR:
 			var mask = 0
 			if y > 0 and map_data[x][y-1] == CellType.CRYSTAL_FLOOR: mask |= 1
@@ -2717,7 +2739,8 @@ func _get_overworld_preview_map(chunk_pos: Vector2i) -> Dictionary:
 	_overworld_preview_maps[cache_key] = {
 		"map_data": result["map_data"].duplicate(true),
 		"rooms": result["rooms"].duplicate(true),
-		"height_data": ElevationMap.generate(result["map_data"])
+		"height_data": ElevationMap.generate(result["map_data"]),
+		"village": result.get("village", {}).duplicate(true)
 	}
 	return _overworld_preview_maps[cache_key]
 
@@ -2859,6 +2882,8 @@ func _draw_map():
 						atlas_coords.x = 41
 					CellType.VOLCANIC_ASH:
 						atlas_coords.x = 42
+					CellType.PLANK_FLOOR:
+						atlas_coords.x = MapDefinitions.PLANK_ATLAS
 					CellType.CRYSTAL_FLOOR:
 						# Calculate neighbor bitmask for connecting crystal floor
 						var mask = 0
@@ -3255,7 +3280,11 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 				"affection": npc.affection if "affection" in npc else 0,
 				"trade_items": npc.trade_items.duplicate(true) if "trade_items" in npc else [],
 				"inventory_items": npc.inventory_items.duplicate(true) if "inventory_items" in npc else [],
-				"inventory_initialized": npc._inventory_initialized if "_inventory_initialized" in npc else false
+				"inventory_initialized": npc._inventory_initialized if "_inventory_initialized" in npc else false,
+				"owner_tag": npc.owner_tag if "owner_tag" in npc else "",
+				"theft_anger": npc.theft_anger if "theft_anger" in npc else 0.5,
+				"home_rect": npc.home_rect if "home_rect" in npc else Rect2i(),
+				"thefts_seen": int(npc.get_meta("thefts_seen", 0))
 			})
 			
 	_floor_caches[floor_key] = {
@@ -3337,7 +3366,11 @@ func _save_current_floor_to_cache():
 				"affection": npc.affection if "affection" in npc else 0,
 				"trade_items": npc.trade_items.duplicate(true) if "trade_items" in npc else [],
 				"inventory_items": npc.inventory_items.duplicate(true) if "inventory_items" in npc else [],
-				"inventory_initialized": npc._inventory_initialized if "_inventory_initialized" in npc else false
+				"inventory_initialized": npc._inventory_initialized if "_inventory_initialized" in npc else false,
+				"owner_tag": npc.owner_tag if "owner_tag" in npc else "",
+				"theft_anger": npc.theft_anger if "theft_anger" in npc else 0.5,
+				"home_rect": npc.home_rect if "home_rect" in npc else Rect2i(),
+				"thefts_seen": int(npc.get_meta("thefts_seen", 0))
 			})
 			
 	_floor_caches[floor_key] = {
@@ -3547,6 +3580,11 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		npc_node.trade_items = ndata["trade_items"]
 		npc_node.inventory_items.assign(ndata.get("inventory_items", []))
 		npc_node._inventory_initialized = ndata.get("inventory_initialized", false)
+		npc_node.owner_tag = str(ndata.get("owner_tag", ""))
+		npc_node.theft_anger = float(ndata.get("theft_anger", 0.5))
+		npc_node.home_rect = ndata.get("home_rect", Rect2i())
+		if int(ndata.get("thefts_seen", 0)) > 0:
+			npc_node.set_meta("thefts_seen", int(ndata.get("thefts_seen", 0)))
 		npc_node.position = Vector2(ndata["grid_pos"]) * TILE_SIZE
 		npc_node.add_to_group("npcs")
 		npc_node.add_to_group("entities")
@@ -3644,10 +3682,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 		elif target_branch == 4: color = Color(1.0, 0.25, 0.05) # Volcanic
 		elif target_branch == 5: color = Color(0.65, 0.25, 1.0) # Crystal
 		
-		if is_pit or is_upward:
-			get_node("/root/LogUI").add_log("%s 階層 %d へ" % [msg, current_floor], color)
-		else:
-			get_node("/root/LogUI").add_log("%s 階層 %d へ (Branch %d)" % [msg, current_floor, target_branch], color)
+		get_node("/root/LogUI").add_log("%s %sへ" % [msg, MapDefinitions.floor_label(current_floor, target_branch)], color)
 	
 	if PlayerUi:
 		PlayerUi.update_floor(current_floor, _current_branch)
@@ -4534,6 +4569,9 @@ func _execute_talk_at(target_grid: Vector2i):
 				"guard", "村の守備隊": greeting = "「ここは村の境界だ。警戒を怠るわけにはいかん。」"
 				_: greeting = "「何か用かね？」"
 				
+		var cold = NpcCrime.greeting_override(self, target_entity)
+		if cold != "" and not is_weakened:
+			greeting = cold
 		# Build options array
 		var options = []
 		if is_weakened:
@@ -4593,8 +4631,8 @@ func _handle_dialog_choice(option: String):
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("ゴールドが足りません！", Color.RED)
 			await _end_player_turn(action_floor_epoch, "talk")
-	elif option == "エーテルを渡す":
-		_recruit_with_item(npc, "ether", "エーテル")
+	elif option == "霊水を渡す":
+		_recruit_with_item(npc, "ether", "霊水")
 	elif option == "銀のグミを渡す":
 		_recruit_with_item(npc, "silver_gummy", "銀のグミ")
 	elif option == "ポーションを渡す":
@@ -4626,14 +4664,21 @@ func _show_recruitment_demand(npc):
 	
 	var demand_text = ""
 	var options = []
+	var refusal = NpcCrime.recruit_refusal(self, npc)
+	if refusal != "":
+		var refuse_ui = get_node_or_null("/root/GameUI")
+		if refuse_ui and refuse_ui.has_method("show_dialog_menu"):
+			refuse_ui.show_dialog_menu("[%s]
+%s" % [entity_name, refusal], ["キャンセル"])
+		return
 	
 	match npc_id:
 		"wanderer_swordsman", "放浪 of 剣士", "放浪の剣士":
 			demand_text = "「私を雇うには 100 ゴールドが必要だが、払えるかい？」"
 			options = ["100G払う", "キャンセル"]
 		"stray_mage", "はぐれ魔道士":
-			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「エーテル」を1個譲ってほしいね。」"
-			options = ["80G払う", "エーテルを渡す", "キャンセル"]
+			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「霊水」を1個譲ってほしいね。」"
+			options = ["80G払う", "霊水を渡す", "キャンセル"]
 		"villager", "村人":
 			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀のグミ」をいただけないでしょうか？」"
 			options = ["30G払う", "銀のグミを渡す", "キャンセル"]
@@ -5832,6 +5877,7 @@ func _deserialize_player(p, data: Dictionary):
 	p.initial_mp_bonus = data.get("initial_mp_bonus", 0)
 	p._base_can_swim = data.get("base_can_swim", false)
 	p.turn_counter = data.get("turn_counter", 0)
+	p.notoriety = int(data.get("notoriety", 0))
 	p.turns_since_damage = data.get("turns_since_damage", 0)
 	p.status_effects = data.get("status_effects", {}).duplicate(true)
 	p.skill_cooldowns = data.get("skill_cooldowns", {}).duplicate(true)
@@ -6639,7 +6685,7 @@ func _handle_ranged_attack(attacker, target_grid: Vector2i, damage: int, type: S
 			if has_node("/root/LogUI"):
 				var t_name = target.name
 				if "enemy_name" in target: t_name = target.enemy_name
-				elif target == player: t_name = "Player"
+				elif target == player: t_name = "あなた"
 				get_node("/root/LogUI").add_log("%s に命中！ (%d)" % [t_name, damage], Color.WHITE)
 			target.take_damage(damage, attacker, elements)
 		if type == "web" and target.has_method("apply_effect"):
@@ -6889,7 +6935,7 @@ func _execute_wall_skill(target_grid: Vector2i, _targeting_skill: Dictionary):
 						
 					var is_walkable = false
 					var cell = _map_data[nxt.x][nxt.y]
-					if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.STAIRS or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE or cell == CellType.STAIRS_GOLD or cell == CellType.DOOR_OPEN or cell == CellType.ICE or _frozen_tiles.has(nxt):
+					if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or cell == CellType.STAIRS or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE or cell == CellType.STAIRS_GOLD or cell == CellType.DOOR_OPEN or cell == CellType.ICE or _frozen_tiles.has(nxt):
 						is_walkable = true
 						
 					if is_walkable:
@@ -7905,6 +7951,7 @@ func _init_world_map():
 	_map_data = result["map_data"]
 	_height_data = ElevationMap.generate(_map_data)
 	_rooms = result["rooms"]
+	_village_data = result.get("village", {})
 	generator.free()
 	
 	_visible_tiles.resize(MAP_WIDTH)

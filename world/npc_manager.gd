@@ -27,7 +27,7 @@ func spawn_village_npcs():
 	
 	# Walkable tiles definition
 	var is_walkable = func(cell: int) -> bool:
-		return cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR
+		return cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR
 	
 	# Randomly select positions from walkable area of the village
 	for i in range(npc_count):
@@ -110,7 +110,7 @@ func spawn_ally_near_player(data: Dictionary):
 								  cell == CellType.GRASS or \
 								  cell == CellType.ASH or \
 								  cell == CellType.VOLCANIC_ASH or \
-								  cell == CellType.CRYSTAL_FLOOR or \
+								  cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or \
 								  cell == CellType.ICE or \
 								  cell == CellType.DOOR_OPEN or \
 								  cell == CellType.STAIRS or \
@@ -352,8 +352,8 @@ func handle_dialog_choice(option: String):
 			if main_node.has_node("/root/LogUI"):
 				main_node.get_node("/root/LogUI").add_log("ゴールドが足りません！", Color.RED)
 			await main_node._end_player_turn()
-	elif option == "エーテルを渡す":
-		_recruit_with_item(npc, "ether", "エーテル")
+	elif option == "霊水を渡す":
+		_recruit_with_item(npc, "ether", "霊水")
 	elif option == "銀のグミを渡す":
 		_recruit_with_item(npc, "silver_gummy", "銀のグミ")
 	elif option == "ポーションを渡す":
@@ -391,8 +391,8 @@ func _show_recruitment_demand(npc):
 			demand_text = "「私を雇うには 100 ゴールドが必要だが、払えるかい？」"
 			options = ["100G払う", "キャンセル"]
 		"stray_mage", "はぐれ魔道士":
-			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「エーテル」を1個譲ってほしいね。」"
-			options = ["80G払う", "エーテルを渡す", "キャンセル"]
+			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「霊水」を1個譲ってほしいね。」"
+			options = ["80G払う", "霊水を渡す", "キャンセル"]
 		"villager", "村人":
 			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀のグミ」をいただけないでしょうか？」"
 			options = ["30G払う", "銀のグミを渡す", "キャンセル"]

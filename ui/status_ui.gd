@@ -207,6 +207,10 @@ func update_status_info():
 	left_text += "[color=#aaaaaa]レベル:[/color] [color=yellow][b]%d[/b][/color]\n" % player.level
 	left_text += "[color=#aaaaaa]経験値:[/color] %d / %d\n" % [player.exp, player.exp_to_next_level]
 	left_text += "[color=#aaaaaa]所持金:[/color] [color=gold][b]%d Gold[/b][/color]\n" % player.gold
+	var infamy = player.notoriety if "notoriety" in player else 0
+	if infamy > 0:
+		var infamy_note = "お尋ね者" if infamy >= NpcCrime.WANTED_AT else "噂が広まっている"
+		left_text += "[color=#aaaaaa]悪名:[/color] [color=#ff6650][b]%d[/b][/color] （%s）\n" % [infamy, infamy_note]
 	left_text += "\n"
 	left_text += "[b][font_size=22]バイタル[/font_size][/b]\n"
 	left_text += "[color=#aaaaaa]ＨＰ:[/color] [color=red][b]%d[/b][/color] / [color=red]%d[/color]\n" % [player.hp, player.max_hp]

@@ -98,7 +98,8 @@ func _get_view_zoom_factor(event: InputEvent) -> float:
 			return main_node.VIEW_ZOOM_STEP
 		if event.keycode in [KEY_KP_SUBTRACT, KEY_MINUS]:
 			return 1.0 / main_node.VIEW_ZOOM_STEP
-		if event.keycode in [KEY_0, KEY_KP_0] and not event.is_echo():
+		# Numpad 0 arrives as Insert with NumLock off; its position is the same.
+		if (event.keycode in [KEY_0, KEY_KP_0] or event.physical_keycode == KEY_KP_0) and not event.is_echo():
 			return 0.0
 	return -1.0
 

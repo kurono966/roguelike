@@ -100,6 +100,7 @@ var turns_since_damage: int = 0  # ダメージを受けてからのターン数
 const REGEN_TURN_THRESHOLD: int = 10  # 回復開始までのターン数
 const MP_REGEN_TURN: int = 20 # MP自然回復に必要なターン数
 var turn_counter: int = 0
+var notoriety: int = 0 # known killings of townsfolk; see NpcCrime
 
 # 装備関連
 @onready var equipment_component: Node = $EquipmentComponent
@@ -279,7 +280,7 @@ func add_initial_equipment():
 						equipment_component.equip_item(item)
 						break
 			1: # Warrior
-				# プレートアーマーを装備
+				# 鋼の板金鎧を装備
 				for item in items:
 					if item.id == "plate_armor":
 						equipment_component.equip_item(item)
@@ -290,7 +291,7 @@ func add_initial_equipment():
 					if item.id == "wooden_bow":
 						equipment_component.equip_item(item)
 						break
-				# また、盗賊のマントも装備
+				# また、盗賊の外套も装備
 				for item in items:
 					if item.id == "thief_cloak":
 						equipment_component.equip_item(item)
@@ -302,13 +303,13 @@ func add_initial_equipment():
 						equipment_component.equip_item(item)
 						break
 			4: # Swimmer
-				# 競泳水着を装備
+				# 水練着を装備
 				for item in items:
 					if item.id == "swimsuit":
 						equipment_component.equip_item(item)
 						break
 			99: # Debug
-				# マグナム
+				# 大口短筒
 				for item in items:
 					if item.id == "magnum":
 						equipment_component.equip_item(item)
@@ -1000,6 +1001,7 @@ func apply_effect(effect_id: String, params: Dictionary = {}):
 		var effect_name = effect_id
 		if effect_id == "paralysis": effect_name = "麻痺"
 		elif effect_id == "burn": effect_name = "炎上"
+		elif effect_id == "poison": effect_name = "毒"
 		elif effect_id == "sleep": effect_name = "睡眠"
 		elif effect_id == "rooted": effect_name = "根付き"
 		get_node("/root/LogUI").add_log("%s 状態になった！" % effect_name, Color.YELLOW)
@@ -1018,6 +1020,16 @@ func is_paralyzed() -> bool:
 	return has_status_effect("paralysis")
 
 func process_status_effects():
+	# Burning and poison hurt the player each turn, as they do every creature.
+	# Stepping into water puts the flames out.
+	if status_effects.has("burn") and is_on_water:
+		status_effects.erase("burn")
+		if has_node("/root/LogUI"):
+			get_node("/root/LogUI").add_log("水に浸かって火が消えた。", Color(0.5, 0.8, 1.0))
+	for dot_id in ["burn", "poison"]:
+		if status_effects.has(dot_id) and hp > 0:
+			var dot_damage = maxi(1, int(status_effects[dot_id].get("damage", 1)))
+			take_damage(dot_damage, null, ["fire"] if dot_id == "burn" else ["poison"])
 	var keys_to_remove = []
 	for effect_id in status_effects:
 		var effect = status_effects[effect_id]
@@ -1031,6 +1043,8 @@ func process_status_effects():
 		if has_node("/root/LogUI"):
 			var effect_name = k
 			if k == "paralysis": effect_name = "麻痺"
+			elif k == "burn": effect_name = "炎上"
+			elif k == "poison": effect_name = "毒"
 			elif k == "sleep": effect_name = "睡眠"
 			elif k == "rooted": effect_name = "根付き"
 			get_node("/root/LogUI").add_log("%s が治った！" % effect_name, Color.GREEN)
@@ -1199,6 +1213,9 @@ func pickup_item(item_data: BaseItem) -> bool:
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("%s を拾った" % item_data.name, Color(0.5, 1.0, 1.0))
 		play_pickup_sound()
+		# A villager's belongings: the owner may see the theft.
+		if VillageLife.is_owned(item_data):
+			VillageLife.on_item_taken(get_parent(), item_data)
 		return true
 	else:
 		item_data.auto_pickup_ignored = true
@@ -1643,7 +1660,7 @@ func use_skill(skill_id: String):
 			get_node("/root/LogUI").add_log("これ以上HPがない！御衰えだ。", Color.RED)
 		return
 
-	# Water-only skill gate (e.g. みずでっぽう)
+	# Water-only skill gate (e.g. 水鉄砲)
 	if skill.get("requires_water", false) and not is_on_water:
 		print("Skill requires water: ", skill_id)
 		if has_node("/root/LogUI"):

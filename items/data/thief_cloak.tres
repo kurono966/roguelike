@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_base_item")
 id = "thief_cloak"
-display_name = "盗賊のマント"
+display_name = "盗賊の外套"
 equipment_type = 1
 attack = 0
 defense = 1

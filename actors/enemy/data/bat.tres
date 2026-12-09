@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "bat"
-name = "ワイルド・コウモリ"
+name = "大コウモリ"
 hp = 8
 attack = 2
 defense = 0
@@ -13,7 +13,7 @@ color = Color(0.5, 0, 0.5, 1)
 can_swim = true
 sprite = "res://assets/bat.png"
 exp = 2
-penetration = 1
+penetration = 0.3
 intelligence = 0
 skill = ""
 range = 0

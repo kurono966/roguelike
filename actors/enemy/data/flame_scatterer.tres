@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "flame_scatterer"
-name = "フレイムスキャッター"
+name = "火撒き"
 hp = 16
 attack = 3
 defense = 2

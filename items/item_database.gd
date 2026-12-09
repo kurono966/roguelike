@@ -99,7 +99,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "potion", "name": "癒やしの霊薬", "type": -1, "w": 1, "h": 1, "desc": "傷ついた体を癒やす神秘の薬。\nHPを回復する。", "heal": 10, "restore_hunger": 3}))
 	
 	# Ether (MP recovery)
-	items.append(create_item({"id": "ether", "name": "エーテル", "type": -1, "w": 1, "h": 1, "desc": "魔力を回復する青い霊薬。\nMPを回復する。", "restore_mp": 10, "restore_hunger": 3}))
+	items.append(create_item({"id": "ether", "name": "霊水", "type": -1, "w": 1, "h": 1, "desc": "魔力を回復する青い霊薬。\nMPを回復する。", "restore_mp": 10, "restore_hunger": 3}))
 	
 	# Berry (Hunger recovery from trees)
 	items.append(create_item({"id": "berry", "name": "木の実", "type": -1, "w": 1, "h": 1, "desc": "森の木々から採れた小さな実。\nほんのり甘く、空腹を満たす。", "restore_hunger": 20}))
@@ -176,7 +176,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "high_potion", "name": "上級霊薬", "type": -1, "w": 1, "h": 1, "desc": "高度な調合で作られた霊薬。\nHPを大きく回復する。", "heal": 30, "restore_hunger": 3}))
 	
 	# High Ether (Large MP recovery)
-	items.append(create_item({"id": "high_ether", "name": "ハイエーテル", "type": -1, "w": 1, "h": 1, "desc": "高純度の魔力を含む霊薬。\nMPを大きく回復する。", "restore_mp": 30, "restore_hunger": 3}))
+	items.append(create_item({"id": "high_ether", "name": "上級霊水", "type": -1, "w": 1, "h": 1, "desc": "高純度の魔力を含む霊薬。\nMPを大きく回復する。", "restore_mp": 30, "restore_hunger": 3}))
 	
 	# Scroll of Teleportation
 	items.append(create_item({"id": "scroll_teleport", "name": "転移の巻物", "type": -1, "w": 1, "h": 1, "desc": "空間を歪める魔力が込められた巻物。\nランダムな場所へ転移する。"}))
@@ -198,7 +198,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Slime Leg (Allows Swimming)
 	items.append(create_item({
 		"id": "slime_leg",
-		"name": "スライムの足形",
+		"name": "粘液の欠片",
 		"type": -1,
 		"w": 2,
 		"h": 1,
@@ -263,7 +263,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": -1,
 		"w": 1,
 		"h": 1,
-		"desc": "[核] 電気を帯びたスライムの核。\n雷耐性を得る。\n水の上で攻撃すると周囲 of 敵に雷が連鎖する。\n付与スキル: 紫電",
+		"desc": "[核] 電気を帯びた粘液の核。\n雷耐性を得る。\n水の上で攻撃すると周囲の敵に雷が連鎖する。\n付与スキル: 紫電",
 		"effects": { "electric_resist": true, "spark_core_effect": true },
 		"granted_skills": ["lightning"]
 	}))
@@ -284,7 +284,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Pistol (Full Reload)
 	items.append(create_item({
 		"id": "pistol",
-		"name": "ピストル",
+		"name": "短筒",
 		"type": -1,
 		"w": 1,
 		"h": 1,
@@ -296,7 +296,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Magnum Gun
 	items.append(create_item({
 		"id": "magnum",
-		"name": "マグナム",
+		"name": "大口短筒",
 		"type": -1,
 		"w": 2,
 		"h": 1,
@@ -309,7 +309,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Plate Armor (Warrior)
 	items.append(create_item({
 		"id": "plate_armor",
-		"name": "プレートアーマー",
+		"name": "鋼の板金鎧",
 		"type": -1,
 		"w": 2,
 		"h": 3,
@@ -321,11 +321,11 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Mage Robe
 	items.append(create_item({
 		"id": "mage_robe",
-		"name": "魔法のローブ",
+		"name": "魔導の法衣",
 		"type": -1,
 		"w": 2,
 		"h": 3,
-		"desc": "[防具] 魔力を高めるローブ。\nメイジの初期装備。"
+		"desc": "[防具] 魔力を高める法衣。\nメイジの初期装備。"
 	}))
 	items.back().defense = 1  # 2 -> 1
 	items.back().intelligence = 2  # 3 -> 2
@@ -334,7 +334,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Swimsuit (Swimmer)
 	items.append(create_item({
 		"id": "swimsuit",
-		"name": "競泳水着",
+		"name": "水練着",
 		"type": -1,
 		"w": 2,
 		"h": 2,
@@ -347,7 +347,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Thief Cloak (Rogue)
 	items.append(create_item({
 		"id": "thief_cloak",
-		"name": "盗賊のマント",
+		"name": "盗賊の外套",
 		"type": -1,
 		"w": 2,
 		"h": 2,

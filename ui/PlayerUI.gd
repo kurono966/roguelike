@@ -345,16 +345,7 @@ func update_floor(floor_val: Variant, branch: int = 0):
 	elif floor_val == 0:
 		floor_str = "地上"
 	else:
-		var dungeon_name = "通常のダンジョン"
-		match branch:
-			90: dungeon_name = "深層の炉"
-			1: dungeon_name = "通常のダンジョン（危険地帯）"
-			2: dungeon_name = "通常のダンジョン（水域）"
-			3: dungeon_name = "通常のダンジョン（草原）"
-			4: dungeon_name = "通常のダンジョン（火山）"
-			5: dungeon_name = "通常のダンジョン（水晶）"
-			10: dungeon_name = "始まりのダンジョン"
-		floor_str = "%s B%dF" % [dungeon_name, floor_val]
+		floor_str = MapDefinitions.floor_label(int(floor_val), branch)
 		
 	var main_node = get_tree().get_first_node_in_group("main")
 	if main_node and main_node.get("minimap_controller"):

@@ -30,6 +30,11 @@ var is_npc: bool = false
 var is_hostile_to_player_only: bool = false
 var fear: int = 0
 var affection: int = 0
+# Village residents: the tag their belongings carry, how likely they are to turn
+# on a thief they catch (0..1), and the building they keep to.
+var owner_tag: String = ""
+var theft_anger: float = 0.5
+var home_rect: Rect2i = Rect2i()
 var weaknesses: Array = []
 var resistances: Array = []
 var fire_immune: bool = false
@@ -223,30 +228,30 @@ func _load_enemy_sprite():
 	elif not is_npc:
 		var unique_colors = {
 			"zakomushi": Color(0.0, 1.0, 0.0),
-			"bat": Color(0.5, 0.0, 0.5),
+			"bat": Color(0.7, 0.35, 0.8),
 			"hitodama": Color(0.0, 1.0, 1.0),
 			"goblin": Color(0.5, 0.5, 0.0),
-			"orc": Color(0.0, 0.4, 0.0),
+			"orc": Color(0.3, 0.6, 0.25),
 			"poison_mushroom": Color(0.8, 0.4, 0.9),
 			"giant_mantis": Color(0.6, 1.0, 0.0),
 			"skeleton": Color(0.8, 0.8, 0.8),
 			"skeleton_archer": Color(0.7, 0.75, 0.8),
 			"slime_giant": Color(0.0, 0.7, 0.7),
-			"spider": Color(0.1, 0.1, 0.1),
+			"spider": Color(0.6, 0.45, 0.3), # 土蜘蛛: earthen brown, readable on dark floors
 			"prankster_imp": Color(1.0, 1.0, 0.0),
 			"minotaur": Color(0.6, 0.3, 0.1),
 			"animated_armor": Color(0.4, 0.45, 0.5),
-			"dragon": Color(0.5, 0.0, 0.0),
+			"dragon": Color(0.85, 0.2, 0.15),
 			"red_orc": Color(1.0, 0.3, 0.0),
 			"shadow": Color(0.3, 0.3, 0.8),
 			"armored_skeleton": Color(0.35, 0.35, 0.35),
 			"kuragen_giant": Color(0.0, 0.5, 1.0),
-			"grim_reaper": Color(0.15, 0.15, 0.15),
+			"grim_reaper": Color(0.55, 0.5, 0.72),
 			"crystal_golem": Color(0.5, 0.8, 0.9),
 			"merman": Color(0.0, 0.5, 0.5),
 			"water_snake": Color(0.4, 0.8, 0.7),
 			"kuragen": Color(0.2, 0.6, 1.0),
-			"squid_deep": Color(0.0, 0.0, 0.5),
+			"squid_deep": Color(0.3, 0.35, 0.85),
 			"ice_spirit": Color(0.6, 0.8, 0.95),
 			"spark_slime": Color(0.9, 0.9, 0.2),
 			"forest_zakomushi": Color(0.2, 0.7, 0.2),
@@ -256,12 +261,13 @@ func _load_enemy_sprite():
 			"leaf_slime": Color(0.2, 0.8, 0.2),
 			"ember_lizard": Color(0.9, 0.3, 0.05),
 			"crystal_shard": Color(0.7, 0.7, 0.95),
+			"lava_crab": Color(0.9, 0.4, 0.15),
 		}
 		if unique_colors.has(id):
 			base_color = unique_colors[id]
 	
 	var ascii_char = _get_ascii_char()
-	var has_glow = id in ["hitodama", "crystal_golem", "ice_spirit", "spark_slime", "flame_scatterer", "ember_lizard", "crystal_shard", "dragon", "grim_reaper"]
+	var has_glow = id in ["lava_crab", "hitodama", "crystal_golem", "ice_spirit", "spark_slime", "flame_scatterer", "ember_lizard", "crystal_shard", "dragon", "grim_reaper"]
 	sprite.texture = AsciiArtGenerator.create_ascii_sprite(ascii_char, base_color.lightened(0.25), has_glow)
 	if id == "gravekeeper" and not is_npc and not is_hostile_to_player_only:
 		sprite.texture = AsciiArtGenerator.create_gravekeeper_sprite()
@@ -369,8 +375,8 @@ func _draw():
 			draw_rect(Rect2(bar_x, bar_y, fill_width, 1), Color(1,1,1,0.3))
 
 func _get_ascii_char() -> String:
-	if enemy_id.begins_with("seal_warden_"): return "W"
-	if enemy_id == "furnace_guardian": return "F"
+	if enemy_id.begins_with("seal_warden_"): return "Y"
+	if enemy_id == "furnace_guardian": return "U"
 	if is_hostile_to_player_only:
 		return "hostile_npc"
 	if is_npc:
@@ -407,7 +413,7 @@ func _get_ascii_char() -> String:
 		"ice_spirit": "E",
 		"spark_slime": "P",
 		"forest_zakomushi": "F",
-		"root_eater": "r",
+		"root_eater": "v",
 		"candle_eater": "C",
 		"gravekeeper": "G",
 		"flame_scatterer": "L",
@@ -416,6 +422,7 @@ func _get_ascii_char() -> String:
 		"leaf_slime": "l",
 		"ember_lizard": "e",
 		"crystal_shard": "C",
+		"lava_crab": "c",
 	}
 	
 	if char_map.has(id):
@@ -619,8 +626,9 @@ func die():
 		main.campaign.on_enemy_defeated(self)
 	if enemy_id == "candle_eater" and main and main.has_method("_ignite_grass"):
 		preload("res://actors/enemy/candle_eater.gd").release_fire(self, main)
+	var corpse = null
 	if main and "corpse_manager" in main and main.corpse_manager:
-		main.corpse_manager.add_corpse(enemy_id, enemy_name, position)
+		corpse = main.corpse_manager.add_corpse(enemy_id, enemy_name, position)
 	print("Enemy defeated!")
 	
 	if get_node_or_null("/root/LogUI"):
@@ -652,6 +660,8 @@ func die():
 				killer_is_player = true
 			if killer_is_player and player.has_method("gain_exp"):
 				player.gain_exp(exp_reward)
+			if killer_is_player and NpcCrime.is_person(self) and main and "turn_manager" in main and main.turn_manager:
+				NpcCrime.on_person_killed(main, self, corpse)
 	
 	# --- Loot Drop Logic ---
 	if not loot_table.is_empty():
@@ -698,6 +708,7 @@ func die():
 
 func _make_hostile():
 	if not is_npc: return
+	set_meta("townsfolk", true)
 	is_hostile_to_player_only = true
 	is_npc = false
 	if is_in_group("npcs"):

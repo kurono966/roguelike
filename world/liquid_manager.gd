@@ -3,7 +3,7 @@ extends RefCounted
 const C = MapDefinitions.CellType
 const CAPACITY = 4
 const DIRECTIONS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-const FLOODABLE = [C.FLOOR, C.GRASS, C.ASH, C.VOLCANIC_ASH, C.CRYSTAL_FLOOR, C.DOOR_OPEN]
+const FLOODABLE = [C.FLOOR, C.GRASS, C.ASH, C.VOLCANIC_ASH, C.CRYSTAL_FLOOR, C.PLANK_FLOOR, C.DOOR_OPEN]
 
 var main
 

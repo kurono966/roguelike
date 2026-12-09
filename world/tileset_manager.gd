@@ -591,6 +591,7 @@ func create_tileset():
 	wood_image.fill(Color(0.16, 0.08, 0.03))
 	_draw_ascii_char(wood_image, "#", Color(0.75, 0.46, 0.20))
 	combined_image.blit_rect(wood_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(90 * TILE_SIZE, 0))
+	combined_image.blit_rect(_make_plank_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(MapDefinitions.PLANK_ATLAS * TILE_SIZE, 0))
 	
 	# Store references for water animation
 	_combined_image = combined_image
@@ -1108,6 +1109,26 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 	_blit_ascii_tile(combined_image, 80, specs["tree"])
 	_blit_ascii_tile(combined_image, 81, specs["tree_fruit"])
 	_blit_ascii_tile(combined_image, 82, specs["rock"])
+
+# Indoor floorboards: dim warm boards with dark seams, static (no sparkle).
+func _make_plank_tile() -> Image:
+	var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.085, 0.055, 0.035))
+	var seam = Color(0.035, 0.022, 0.014)
+	var grain = Color(0.12, 0.08, 0.05)
+	for y in range(TILE_SIZE):
+		if y % 8 == 7:
+			for x in range(TILE_SIZE):
+				img.set_pixel(x, y, seam)
+	# Board ends staggered per row; a faint grain line in each board.
+	for row in range(4):
+		var end_x = [9, 23, 4, 17][row]
+		for y in range(row * 8, row * 8 + 7):
+			img.set_pixel(end_x, y, seam)
+		for x in range(2, TILE_SIZE - 2, 5):
+			img.set_pixel(x, row * 8 + 3, grain)
+	_draw_ascii_char(img, ".", Color(0.42, 0.32, 0.22))
+	return img
 
 func _make_grass_tile() -> Image:
 	# Shared by local terrain, explored terrain, and neighboring chunk previews.

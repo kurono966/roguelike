@@ -117,7 +117,8 @@ func _input(event):
 	if is_instance_valid(modal):
 		if event.keycode in [KEY_ESCAPE, KEY_J] and not won: close_journal()
 		# Buttons retain arrows/Enter; other game shortcuts are consumed here.
-		if event.keycode not in [KEY_UP, KEY_DOWN, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		var is_nav = event.is_action("ui_up") or event.is_action("ui_down")  # arrows and numpad 8/2, NumLock on or off
+		if event.keycode not in [KEY_UP, KEY_DOWN, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not is_nav:
 			get_viewport().set_input_as_handled()
 		return
 	if get_tree().paused or not is_instance_valid(main.player) or main.player.hp <= 0: return

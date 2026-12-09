@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_base_item")
 id = "magnum"
-display_name = "マグナム"
+display_name = "大口短筒"
 equipment_type = 0
 attack = 5
 defense = 0

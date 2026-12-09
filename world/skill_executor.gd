@@ -278,7 +278,7 @@ func _execute_iceball_skill(direction: Vector2i, skill_data: Dictionary):
 			main_node.tileset_manager.update_tile(check_pos.x, check_pos.y, CellType.WATER)
 	
 	if main_node.has_node("/root/LogUI"):
-		main_node.get_node("/root/LogUI").add_log("アイス・ボールを放った", Color.CYAN)
+		main_node.get_node("/root/LogUI").add_log("氷雪球を放った", Color.CYAN)
 	
 	main_node.target_manager.cancel_targeting()
 	await main_node._end_player_turn()
@@ -367,7 +367,7 @@ func _execute_blank_shot_skill(direction: Vector2i, skill_data: Dictionary):
 				break
 	
 	if main_node.has_node("/root/LogUI"):
-		main_node.get_node("/root/LogUI").add_log("ブランク・ショットを放った", Color.WHITE)
+		main_node.get_node("/root/LogUI").add_log("空砲を放った", Color.WHITE)
 	
 	main_node.target_manager.cancel_targeting()
 	await main_node._end_player_turn()
@@ -498,7 +498,7 @@ func _execute_grass_snipe_skill(target_pos: Vector2, skill_data: Dictionary):
 			break
 	
 	if main_node.has_node("/root/LogUI"):
-		main_node.get_node("/root/LogUI").add_log("グラス・スナイプを放った", Color.GREEN)
+		main_node.get_node("/root/LogUI").add_log("草陰撃ちを放った", Color.GREEN)
 	
 	main_node.target_manager.cancel_targeting()
 	await main_node._end_player_turn()
@@ -551,7 +551,7 @@ func _execute_blood_beam_skill(direction: Vector2i, skill_data: Dictionary):
 					target_enemy.apply_effect(effect_id, player.status_effects[effect_id].duplicate())
 	
 	if main_node.has_node("/root/LogUI"):
-		main_node.get_node("/root/LogUI").add_log("ブラッド・ビームを放った", Color.RED)
+		main_node.get_node("/root/LogUI").add_log("血閃を放った", Color.RED)
 	
 	main_node.target_manager.cancel_targeting()
 	await main_node._end_player_turn()
@@ -710,7 +710,7 @@ func _execute_meteor_skill(target_grid: Vector2i, skill_data: Dictionary):
 					main_node._handle_attack(player, enemy)
 	
 	if main_node.has_node("/root/LogUI"):
-		main_node.get_node("/root/LogUI").add_log("メテオ・ストライクを放った", Color.RED)
+		main_node.get_node("/root/LogUI").add_log("星落としを放った", Color.RED)
 	
 	main_node.target_manager.cancel_targeting()
 	await main_node._end_player_turn()
@@ -823,7 +823,7 @@ func _execute_wall_skill(target_grid: Vector2i, skill_data: Dictionary):
 	main_node.tileset_manager.update_tile(target_grid.x, target_grid.y, cell)
 	
 	if main_node.has_node("/root/LogUI"):
-		main_node.get_node("/root/LogUI").add_log("ウォールを生成した", Color.GRAY)
+		main_node.get_node("/root/LogUI").add_log("土壁を生成した", Color.GRAY)
 	
 	main_node.target_manager.cancel_targeting()
 	await main_node._end_player_turn()

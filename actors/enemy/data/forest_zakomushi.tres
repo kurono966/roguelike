@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_enemy_data")
 id = "forest_zakomushi"
-name = "森 of 雑魚虫"
+name = "森の雑魚虫"
 hp = 10
 attack = 4
 defense = 1

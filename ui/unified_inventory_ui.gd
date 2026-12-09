@@ -491,6 +491,9 @@ func _remove_world_item_of(item: BaseItem):
 		var wi = item.get_meta("world_item_ref")
 		if is_instance_valid(wi):
 			wi.queue_free()
+	# Taking a villager's belongings from the floor may be seen by them.
+	if player and VillageLife.is_owned(item):
+		VillageLife.on_item_taken(player.get_parent(), item)
 
 func _update_stats():
 	if player:
