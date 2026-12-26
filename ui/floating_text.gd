@@ -12,14 +12,14 @@ func set_text(text: String, color: Color = Color.WHITE, is_crit: bool = false):
 	$Label.modulate = color
 	is_critical = is_crit
 	
-	# Apply font size for critical vs normal hits
-	$Label.add_theme_font_size_override("font_size", 18 if is_critical else 14)
+	# Apply font size for critical vs normal hits (sized for the zoomed-out view)
+	$Label.add_theme_font_size_override("font_size", 24 if is_critical else 22)
 	
 	if is_critical:
-		# Juicy golden outline for critical hits
-		$Label.add_theme_color_override("font_outline_color", Color(1.0, 0.75, 0.0))
+		# A deep ember outline: weightier than a normal hit without a neon edge
+		$Label.add_theme_color_override("font_outline_color", Color(0.22, 0.09, 0.02))
 		$Label.add_theme_constant_override("outline_size", 6)
-		original_scale = Vector2(1.5, 1.5)
+		original_scale = Vector2(1.35, 1.35)
 	else:
 		# Clean thick black outline for normal hits/healing
 		$Label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
@@ -27,6 +27,12 @@ func set_text(text: String, color: Color = Color.WHITE, is_crit: bool = false):
 		original_scale = Vector2(1.0, 1.0)
 
 func _ready():
+	# Numbers are read, not lit: keep them clear of the darkness (CanvasModulate)
+	# so a hit out at the edge of the torchlight is as legible as one up close.
+	var unshaded = CanvasItemMaterial.new()
+	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = unshaded
+	$Label.use_parent_material = true
 	# Launch in a compact upward arc (closer to the character's head)
 	var angle = randf_range(-1.2, -0.6) # Up-right
 	if randf() < 0.5:

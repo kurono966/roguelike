@@ -42,18 +42,18 @@ func setup(main: Node2D):
 	dungeon_generator = DungeonGenerator.new()
 	add_child(dungeon_generator)
 
-func generate_map(floor: int, branch: int, local_type: int = -1, is_starting_village: bool = false, is_dungeon_village: bool = false) -> Dictionary:
+func generate_map(floor: int, branch: int, local_type: int = -1, is_starting_village: bool = false) -> Dictionary:
 	current_floor = floor
 	current_branch = branch
 	
 	if floor == 0:
-		var res = dungeon_generator.generate_map(floor, branch, local_type, main_node, is_starting_village, is_dungeon_village)
+		var res = dungeon_generator.generate_map(floor, branch, local_type, main_node, is_starting_village)
 		map_data = res["map_data"]
 		rooms = res["rooms"]
 		is_on_world_map = true
 		return res
 	else:
-		var res = dungeon_generator.generate_map(floor, branch, -1, main_node, false, false)
+		var res = dungeon_generator.generate_map(floor, branch, -1, main_node)
 		map_data = res["map_data"]
 		rooms = res["rooms"]
 		is_on_world_map = false
@@ -168,24 +168,6 @@ func is_stairs_cell(cell_type: int) -> bool:
 		   cell_type == CellType.STAIRS_RED or \
 		   cell_type == CellType.STAIRS_PURPLE or \
 		   cell_type == CellType.STAIRS_GOLD
-
-func get_stairs_tooltip(cell_type: int) -> String:
-	match cell_type:
-		CellType.STAIRS:
-			return "通常の階段\n次の通常階層へ降ります。"
-		CellType.STAIRS_UP:
-			return "上りの階段\n前の階層へ戻ります。"
-		CellType.STAIRS_BLUE:
-			return "青の階段\n水のダンジョンへ降ります。"
-		CellType.STAIRS_GREEN:
-			return "緑の階段\n森のダンジョンへ降ります。"
-		CellType.STAIRS_RED:
-			return "赤の階段\n火山のダンジョンへ降ります。"
-		CellType.STAIRS_PURPLE:
-			return "紫の階段\n結晶のダンジョンへ降ります。"
-		CellType.STAIRS_GOLD:
-			return "金色の階段\n始まりのダンジョンへ降ります。"
-	return "階段\n次の階層へ降ります。"
 
 func get_random_floor_position() -> Vector2:
 	# Guard against uninitialized or malformed map_data

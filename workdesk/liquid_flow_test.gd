@@ -29,6 +29,12 @@ func volume() -> int:
 	return total
 
 func _run():
+	# Elevation (and the liquid flow built on it) is switched off; elevation_disabled_test
+	# covers that state. These checks run again once ElevationMap.ENABLED is true.
+	if not ElevationMap.ENABLED:
+		print("LIQUID_FLOW_TEST SKIPPED: ElevationMap.ENABLED is false")
+		get_tree().quit(0)
+		return
 	main = load("res://world/main.tscn").instantiate()
 	add_child(main)
 	main.set_process(false)

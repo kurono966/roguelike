@@ -65,50 +65,50 @@ func _update_ui():
 	if is_detailed_mode:
 		var remaining = _get_remaining_points()
 		_update_detail_value_labels()
-		var txt_custom = "[center][color=#8f8a82]CUSTOM CHARACTER[/color]\n\n"
-		txt_custom += "Points Left: %d\n\n" % remaining
-		txt_custom += "Strength: %d\n" % custom_str
-		txt_custom += "Dexterity: %d\n" % custom_dex
-		txt_custom += "Intelligence: %d\n" % custom_int
-		txt_custom += "HP Bonus: %d\n" % custom_hp_bonus
-		txt_custom += "Max HP: %d\n" % (10 + custom_hp_bonus + int(custom_str / 3))
-		txt_custom += "Max MP: %d\n" % (5 + custom_int * 2)
+		var txt_custom = "[center][color=#8f8a82]自由に作る[/color]\n\n"
+		txt_custom += "残りポイント: %d\n\n" % remaining
+		txt_custom += "力: %d\n" % custom_str
+		txt_custom += "技: %d\n" % custom_dex
+		txt_custom += "知力: %d\n" % custom_int
+		txt_custom += "HP補正: %d\n" % custom_hp_bonus
+		txt_custom += "最大HP: %d\n" % (10 + custom_hp_bonus + int(custom_str / 3))
+		txt_custom += "最大MP: %d\n" % (5 + custom_int * 2)
 		if swim_check.button_pressed:
-			txt_custom += "[color=#8fa3b8]Ability: Swimming[/color]\n"
-		txt_custom += "\nGrowth: Choose on each level up\n"
-		txt_custom += "Skill: %s\n" % _get_selected_skill_label()
+			txt_custom += "[color=#8fa3b8]能力: 泳ぎ[/color]\n"
+		txt_custom += "\n成長: レベルアップごとに選ぶ\n"
+		txt_custom += "スキル: %s\n" % _get_selected_skill_label()
 		txt_custom += "\n%s" % _get_build_summary()
 		txt_custom += "[/center]"
 		stats_label.text = txt_custom
 		return
 	
-	var txt = "[center][color=#8f8a82]CLASS ATTRIBUTES[/color]\n\n"
-	txt += "Strength: %d\n" % gs.initial_str
-	txt += "Dexterity: %d\n" % gs.initial_dex
-	txt += "Intelligence: %d\n" % gs.initial_int
+	var txt = "[center][color=#8f8a82]%s の素質[/color]\n\n" % gs.CLASS_NAMES.get(gs.player_class, "冒険者")
+	txt += "力: %d\n" % gs.initial_str
+	txt += "技: %d\n" % gs.initial_dex
+	txt += "知力: %d\n" % gs.initial_int
 	
 	if gs.initial_hp_bonus > 0:
-		txt += "HP Bonus: +%d\n" % gs.initial_hp_bonus
+		txt += "HP補正: +%d\n" % gs.initial_hp_bonus
 	elif gs.initial_hp_bonus < 0:
-		txt += "HP Penalty: %d\n" % gs.initial_hp_bonus
+		txt += "HP補正: %d\n" % gs.initial_hp_bonus
 	else:
-		txt += "HP Bonus: 0\n"
+		txt += "HP補正: 0\n"
 		
 	if gs.initial_can_swim:
-		txt += "[color=#8fa3b8]Ability: Swimming[/color]\n"
+		txt += "[color=#8fa3b8]能力: 泳ぎ[/color]\n"
 		
 	if gs.player_class == 0:
-		txt += "[color=#8fa3b8]Passive: 適応力（敵が視界内にいる時、異なる行動でMP+1）[/color]\n"
+		txt += "[color=#8fa3b8]特性: 適応力（敵が視界内にいる時、異なる行動でMP+1）[/color]\n"
 	if gs.player_class == 2: # Rogue
-		txt += "[color=#8cab8c]Ability: 草眼[/color]\n"
+		txt += "[color=#8cab8c]能力: 草眼[/color]\n"
 	
 	if gs.player_class == 3: # Mage
-		txt += "[color=#c2a37a]Passive: 炎耐性 (炎ダメージ半減)[/color]\n"
+		txt += "[color=#c2a37a]特性: 炎耐性 (炎ダメージ半減)[/color]\n"
 	elif gs.player_class == 1: # Warrior
-		txt += "[color=#c2a37a]Passive: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)[/color]\n"
+		txt += "[color=#c2a37a]特性: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)[/color]\n"
 		
 	if gs.player_class == 99:
-		txt += "[color=#a58fb0]Special: All Skills & God Stats[/color]\n"
+		txt += "[color=#a58fb0]特別: 全スキルと最大能力[/color]\n"
 		
 	txt += "[/center]"
 	stats_label.text = txt
@@ -161,18 +161,18 @@ func _on_name_changed(_new_text: String):
 
 func _setup_detail_options():
 	if growth_option.item_count == 0:
-		growth_option.add_item("Balanced Growth")
-		growth_option.add_item("Power Growth")
-		growth_option.add_item("Agility Growth")
-		growth_option.add_item("Magic Growth")
-		growth_option.add_item("Survival Growth")
+		growth_option.add_item("均等に伸びる")
+		growth_option.add_item("力が伸びる")
+		growth_option.add_item("技が伸びる")
+		growth_option.add_item("知力が伸びる")
+		growth_option.add_item("体力が伸びる")
 	if skill_option.item_count == 0:
-		skill_option.add_item("No starting skill")
-		skill_option.add_item("Heal")
-		skill_option.add_item("Blank Shot")
-		skill_option.add_item("Fireball")
-		skill_option.add_item("Teleport")
-		skill_option.add_item("Freeze")
+		skill_option.add_item("なし")
+		skill_option.add_item("癒やしの光")
+		skill_option.add_item("空砲")
+		skill_option.add_item("火炎球")
+		skill_option.add_item("瞬間移動")
+		skill_option.add_item("氷結")
 
 func _update_detail_value_labels():
 	str_value_label.text = str(custom_str)
@@ -187,17 +187,17 @@ func _get_selected_skill_id() -> String:
 	return skill_ids[skill_option.selected] if skill_option and skill_option.selected >= 0 else ""
 
 func _get_selected_growth_label() -> String:
-	return growth_option.get_item_text(growth_option.selected) if growth_option and growth_option.selected >= 0 else "Balanced Growth"
+	return growth_option.get_item_text(growth_option.selected) if growth_option and growth_option.selected >= 0 else "均等に伸びる"
 
 func _get_selected_skill_label() -> String:
-	return skill_option.get_item_text(skill_option.selected) if skill_option and skill_option.selected >= 0 else "No starting skill"
+	return skill_option.get_item_text(skill_option.selected) if skill_option and skill_option.selected >= 0 else "なし"
 
 func _get_build_summary() -> String:
 	if custom_str >= custom_dex and custom_str >= custom_int:
-		return "Style: Melee damage and sturdy gear."
+		return "傾向: 近接の打撃と頑丈な装備。"
 	if custom_dex >= custom_str and custom_dex >= custom_int:
-		return "Style: Accuracy, crits, and evasive play."
-	return "Style: MP scaling and skill damage."
+		return "傾向: 命中と会心、身軽な立ち回り。"
+	return "傾向: MPとスキルの威力。"
 
 func _on_growth_selected(_index: int):
 	_apply_custom_character()
@@ -211,7 +211,7 @@ func _apply_custom_character():
 	var gs = get_node_or_null("/root/GameState")
 	if gs:
 		gs.set_custom_character(
-			name_edit.text if name_edit else "Hero",
+			name_edit.text if name_edit else "旅人",
 			custom_str,
 			custom_dex,
 			custom_int,
@@ -227,6 +227,8 @@ func _on_start_button_pressed():
 	_leaving = true
 	if is_detailed_mode:
 		_apply_custom_character()
+	var saver = get_node_or_null("/root/SaveManager")
+	if saver: saver.begin_journey()
 	# Transition to the main game after a short fade.
 	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "modulate:a", 0.0, 0.3)
@@ -267,6 +269,10 @@ func _apply_style():
 			b.toggle_mode = true
 			b.button_group = group
 			b.custom_minimum_size = Vector2(84, 36)
+	# The debug class is a developer's tool; an exported game does not offer it.
+	var debug_button = class_container.get_node_or_null("BtnDebug")
+	if debug_button and not OS.is_debug_build():
+		debug_button.hide()
 	$Panel/VBoxContainer/ClassContainer/BtnBalanced.button_pressed = true
 
 	stats_label.add_theme_color_override("default_color", UiPalette.TEXT)

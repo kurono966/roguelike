@@ -17,6 +17,10 @@ var _leaving := false
 var _cursor_player: AudioStreamPlayer
 var _ready_for_sound := false
 var _glow: GradientTexture2D
+var _records: Array = [] # what can be gone on from, the latest first
+var _continue: Button
+var _detail: Label # says which record 「つづきから」 would open
+var _picker: VBoxContainer
 
 
 func _glow_texture() -> GradientTexture2D:
@@ -37,6 +41,7 @@ func _glow_texture() -> GradientTexture2D:
 
 func _ready():
 	UiPalette.push_hud_hidden(get_tree())
+	_add_continue()
 	_style_text()
 	_style_buttons()
 	_cursor_player = AudioStreamPlayer.new()
@@ -129,7 +134,82 @@ func _style_text():
 	footer.add_theme_font_size_override("font_size", 13)
 
 
+# 「つづきから」 comes first when there is something to go on with.
+func _add_continue():
+	var saver = get_node_or_null("/root/SaveManager")
+	_records = saver.records() if saver else []
+	if _records.is_empty(): return
+	_continue = Button.new()
+	_continue.text = "つづきから"
+	_continue.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_continue.custom_minimum_size = buttons[0].custom_minimum_size
+	_continue.pressed.connect(_on_continue_pressed)
+	menu.add_child(_continue)
+	menu.move_child(_continue, 0)
+	_detail = Label.new()
+	_detail.add_theme_font_size_override("font_size", 13)
+	_detail.add_theme_color_override("font_color", UiPalette.TEXT_FAINT)
+	_detail.text = "　 %s" % saver.describe(_records[0])[0]
+	menu.add_child(_detail)
+	menu.move_child(_detail, 1)
+	buttons.push_front(_continue)
+
+
+func _on_continue_pressed():
+	if _records.size() == 1: _resume(_records[0].path)
+	else: _show_records()
+
+
+func _show_records():
+	if _leaving or _picker: return
+	menu.hide()
+	_picker = VBoxContainer.new()
+	_picker.add_theme_constant_override("separation", 6)
+	content.add_child(_picker)
+	var added: Array[Button] = []
+	for record in _records:
+		var lines = get_node("/root/SaveManager").describe(record)
+		var b := Button.new()
+		b.text = "%s\n%s" % lines
+		b.pressed.connect(_resume.bind(record.path))
+		added.append(b)
+	var back := Button.new()
+	back.text = "戻る"
+	back.pressed.connect(_hide_records)
+	added.append(back)
+	for b in added:
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_picker.add_child(b)
+		_dress(b, 16)
+	added[0].grab_focus()
+
+
+func _hide_records():
+	if _picker == null: return
+	_picker.queue_free()
+	_picker = null
+	menu.show()
+	_continue.grab_focus()
+
+
+func _unhandled_input(event):
+	if _picker and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_hide_records()
+
+
+func _resume(path: String):
+	_leave(func():
+		get_node("/root/GameState").resume_path = path
+		get_node("/root/SaveManager").begin_journey()
+		get_tree().change_scene_to_file("res://world/main.tscn"))
+
+
 func _style_buttons():
+	for b in buttons: _dress(b, 22)
+
+
+func _dress(b: Button, size: int):
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color(0, 0, 0, 0)
 	normal.content_margin_left = 16
@@ -142,21 +222,20 @@ func _style_buttons():
 	active.content_margin_right = 16
 	var empty := StyleBoxEmpty.new()
 
-	for b in buttons:
-		b.add_theme_stylebox_override("normal", normal)
-		b.add_theme_stylebox_override("hover", active)
-		b.add_theme_stylebox_override("pressed", active)
-		b.add_theme_stylebox_override("hover_pressed", active)
-		b.add_theme_stylebox_override("focus", empty)
-		b.add_theme_font_size_override("font_size", 22)
-		b.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
-		b.add_theme_color_override("font_hover_color", UiPalette.TEXT)
-		b.add_theme_color_override("font_focus_color", UiPalette.TEXT)
-		b.add_theme_color_override("font_pressed_color", UiPalette.ACCENT)
-		b.add_theme_color_override("font_hover_pressed_color", UiPalette.ACCENT)
-		b.mouse_entered.connect(b.grab_focus)
-		b.focus_entered.connect(_on_button_focus.bind(b))
-		b.focus_exited.connect(_on_button_unfocus.bind(b))
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", active)
+	b.add_theme_stylebox_override("pressed", active)
+	b.add_theme_stylebox_override("hover_pressed", active)
+	b.add_theme_stylebox_override("focus", empty)
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	b.add_theme_color_override("font_hover_color", UiPalette.TEXT)
+	b.add_theme_color_override("font_focus_color", UiPalette.TEXT)
+	b.add_theme_color_override("font_pressed_color", UiPalette.ACCENT)
+	b.add_theme_color_override("font_hover_pressed_color", UiPalette.ACCENT)
+	b.mouse_entered.connect(b.grab_focus)
+	b.focus_entered.connect(_on_button_focus.bind(b))
+	b.focus_exited.connect(_on_button_unfocus.bind(b))
 
 
 func _on_button_focus(b: Button):

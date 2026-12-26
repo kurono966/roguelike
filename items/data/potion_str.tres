@@ -15,8 +15,9 @@ strength = 0
 dexterity = 0
 intelligence = 0
 value = 0
-description = "飲むと筋肉が隆起する薬。\n力が永続的に上昇する。"
+description = "飲むと20ターンの間、怪力になる薬。\n力+5。押した敵は3マス飛び、重い敵も動かせる。\n投げると、当たった相手が怪力になる。"
 shape = [Vector2i(0, 0)]
 effects = {}
 granted_skills = []
+restore_hunger = 3
 

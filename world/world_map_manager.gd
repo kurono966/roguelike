@@ -44,69 +44,10 @@ func init_world_map():
 	main_node._is_on_world_map = false
 	main_node._world_map_data = world_map_data
 	
-	# Find other villages to assign the dungeon village
-	var other_villages = []
-	for x in range(MAP_WIDTH):
-		for y in range(MAP_HEIGHT):
-			if world_map_data[x][y] == WorldCell.VILLAGE and Vector2i(x, y) != start_pos:
-				other_villages.append(Vector2i(x, y))
-	
-	if not other_villages.is_empty():
-		main_node._dungeon_village_pos = other_villages.pick_random()
-	else:
-		# If no other villages, place dungeon village randomly but far from start
-		var placed = false
-		for _i in range(100):
-			var x = randi_range(5, MAP_WIDTH - 6)
-			var y = randi_range(5, MAP_HEIGHT - 6)
-			var pos = Vector2i(x, y)
-			if pos.distance_to(start_pos) > 15:
-				main_node._dungeon_village_pos = pos
-				world_map_data[x][y] = WorldCell.VILLAGE
-				placed = true
-				break
-		if not placed:
-			main_node._dungeon_village_pos = Vector2i(MAP_WIDTH - 5, MAP_HEIGHT - 5)
-
-	# Place the dungeon entrance on the world map
-	var dungeon_placed = false
-	var attempts = 200
-	while not dungeon_placed and attempts > 0:
-		var x = randi_range(1, MAP_WIDTH - 2)
-		var y = randi_range(1, MAP_HEIGHT - 2)
-		var pos = Vector2i(x, y)
-		var cell = world_map_data[x][y]
-
-		# Place on walkable biomes, but not too close to important villages
-		var biome_data = BiomeDefinitions.get_biome_data(cell)
-		var is_walkable = biome_data.is_empty() or biome_data.get("walkable", true)
-		if is_walkable and cell != WorldCell.VILLAGE and pos.distance_to(main_node._starting_village_pos) > 10 and \
-		(main_node._dungeon_village_pos == Vector2i.ZERO or pos.distance_to(main_node._dungeon_village_pos) > 10):
-			world_map_data[x][y] = WorldCell.DUNGEON
-			dungeon_placed = true
-			print("Dungeon placed at: ", pos)
-
-		attempts -= 1
-
-	if not dungeon_placed:
-		print("Warning: Failed to place dungeon on the world map. Placing fallback.")
-		for x in range(MAP_WIDTH -1, 0, -1):
-			var found = false
-			for y in range(MAP_HEIGHT -1, 0, -1):
-				var pos = Vector2i(x,y)
-				var cell = world_map_data[x][y]
-				var biome_data = BiomeDefinitions.get_biome_data(cell)
-				var is_walkable = biome_data.is_empty() or biome_data.get("walkable", true)
-				if is_walkable and cell != WorldCell.VILLAGE:
-					world_map_data[x][y] = WorldCell.DUNGEON
-					found = true
-					print("Fallback Dungeon placed at: ", pos)
-					break
-			if found:
-				break
+	main_node._dungeon_sites = DungeonSites.settle(world_map_data, start_pos)
 
 	# Generate local overworld for the starting village
-	var result = main_node.map_controller.generate_map(0, 0, WorldCell.VILLAGE, true, false)
+	var result = main_node.map_controller.generate_map(0, 0, WorldCell.VILLAGE, true)
 	main_node._map_data = result["map_data"]
 	main_node._rooms = result["rooms"]
 	
@@ -421,14 +362,14 @@ func get_overworld_preview_map(chunk_pos: Vector2i) -> Dictionary:
 	var cell = main_node._world_map_data[chunk_pos.x][chunk_pos.y]
 	var generator = DungeonGenerator.new()
 	var is_starting = cell == WorldCell.VILLAGE and chunk_pos == main_node._starting_village_pos
-	var is_dungeon = cell == WorldCell.VILLAGE and chunk_pos == main_node._dungeon_village_pos
-	var result = generator.generate_map(0, main_node._current_branch, cell, main_node, is_starting, is_dungeon)
+	var result = generator.generate_map(0, main_node._current_branch, cell, main_node, is_starting)
 	generator.free()
 	main_node._world_player_pos = previous_world_pos
 	
 	main_node._overworld_preview_maps[cache_key] = {
 		"map_data": result["map_data"].duplicate(true),
-		"rooms": result["rooms"].duplicate(true)
+		"rooms": result["rooms"].duplicate(true),
+		"world_objects": result.get("world_objects", []).duplicate(true)
 	}
 	return main_node._overworld_preview_maps[cache_key]
 

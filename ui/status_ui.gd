@@ -1,4 +1,5 @@
 ﻿extends Control
+const InputManager = preload("res://autoloads/input_manager.gd")
 
 var panel: Panel
 var left_rich_label: RichTextLabel
@@ -63,7 +64,7 @@ func _ready():
 	# Close Button
 	close_button = Button.new()
 	panel.add_child(close_button)
-	close_button.text = "閉じる (Esc)"
+	close_button.text = "閉じる (%s)" % InputManager.cancel_key()
 	close_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	close_button.custom_minimum_size = Vector2(180, 40)
 	close_button.offset_left = -90
@@ -123,17 +124,11 @@ func update_status_info():
 	var gs = get_node_or_null("/root/GameState")
 	
 	# Class translation
-	var class_name_str = "Balanced"
+	var class_name_str = "冒険者"
 	if gs:
-		match gs.player_class:
-			0: class_name_str = "Balanced (バランス)"
-			1: class_name_str = "Warrior (戦士)"
-			2: class_name_str = "Rogue (盗賊)"
-			3: class_name_str = "Mage (魔法使い)"
-			4: class_name_str = "Swimmer (水泳選手)"
-			99: class_name_str = "DEBUG (デバッグ)"
+		class_name_str = gs.CLASS_NAMES.get(gs.player_class, class_name_str)
 			
-	var player_name_str = gs.player_name if gs else "Hero"
+	var player_name_str = gs.player_name if gs else "旅人"
 	
 	# Equipment Stats
 	var eq = {
@@ -156,6 +151,8 @@ func update_status_info():
 	var str_text = "%d" % player.strength
 	if eq.strength != 0:
 		str_text += " [color=green](%+d)[/color]" % eq.strength
+	if Might.of(player) > 0:
+		str_text += " [color=gold](怪力%+d)[/color]" % Might.of(player)
 		
 	var dex_text = "%d" % player.dexterity
 	if eq.dexterity != 0:
@@ -167,18 +164,13 @@ func update_status_info():
 
 	# Active Status Effects
 	var effects_text = ""
-	if player.status_effects.is_empty():
-		effects_text = "[color=#888888]なし[/color]"
-	else:
-		var list = []
-		for eff_id in player.status_effects:
-			var eff_name = eff_id
-			var duration = player.status_effects[eff_id].get("duration", 0)
-			if eff_id == "paralysis": eff_name = "麻痺"
-			elif eff_id == "burn": eff_name = "炎上"
-			elif eff_id == "sleep": eff_name = "睡眠"
-			list.append("[color=yellow]%s[/color] (残り %d ターン)" % [eff_name, duration])
-		effects_text = "\n".join(list)
+	var effect_lines = []
+	for condition in Conditions.list(player, player.get_parent()):
+		if condition.id in ["tidy", "messy"]: continue # has its own line above (整頓補正)
+		var line = "[color=#%s]%s[/color] %s" % [Conditions.color_of(condition.kind).to_html(false), condition.name, condition.short]
+		if condition.turns >= 0: line += "（あと%dターン）" % condition.turns
+		effect_lines.append(line)
+	effects_text = "\n".join(effect_lines) if not effect_lines.is_empty() else "[color=#888888]なし[/color]"
 
 	# Special traits
 	var traits = []
@@ -206,7 +198,7 @@ func update_status_info():
 	left_text += "[color=#aaaaaa]クラス:[/color] %s\n" % class_name_str
 	left_text += "[color=#aaaaaa]レベル:[/color] [color=yellow][b]%d[/b][/color]\n" % player.level
 	left_text += "[color=#aaaaaa]経験値:[/color] %d / %d\n" % [player.exp, player.exp_to_next_level]
-	left_text += "[color=#aaaaaa]所持金:[/color] [color=gold][b]%d Gold[/b][/color]\n" % player.gold
+	left_text += "[color=#aaaaaa]所持金:[/color] [color=gold][b]%dG[/b][/color]\n" % player.gold
 	var infamy = player.notoriety if "notoriety" in player else 0
 	if infamy > 0:
 		var infamy_note = "お尋ね者" if infamy >= NpcCrime.WANTED_AT else "噂が広まっている"
@@ -219,16 +211,16 @@ func update_status_info():
 	left_text += "\n"
 	left_text += "[b][font_size=22]基礎能力値[/font_size][/b]\n"
 	left_text += "[color=#aaaaaa]力 (STR):[/color] %s (合計: [b]%d[/b])\n" % [str_text, str_total]
-	left_text += "[color=#aaaaaa]器用さ (DEX):[/color] %s (合計: [b]%d[/b])\n" % [dex_text, dex_total]
+	left_text += "[color=#aaaaaa]技 (DEX):[/color] %s (合計: [b]%d[/b])\n" % [dex_text, dex_total]
 	left_text += "[color=#aaaaaa]知力 (INT):[/color] %s (合計: [b]%d[/b])\n" % [int_text, int_total]
 	
 	left_text += "\n[b]コネクタ適性[/b]\n"
 	left_text += "[color=#ff4d40]赤 %d[/color] / [color=#5599ff]青 %d[/color] / [color=#ffe04d]黄 %d[/color] / [color=#bd66ff]紫 %d[/color]\n" % [player.get_connector_affinity("red"), player.get_connector_affinity("blue"), player.get_connector_affinity("yellow"), player.get_connector_affinity("purple")]
 	left_text += "接続1辺あたり：赤は攻撃、青は防御、黄は命中、紫は会心を強化。\n"
+	left_text += "同じ色の接続2本で共鳴Ⅰ、4本で共鳴Ⅱ。四色すべて接続すると調和。\n"
 	left_text += "\n[b]習得間近のスキル（不足合計5以下）[/b]\n力・技・知力と4色の不足分を合計。レベルは別判定。\n"
 	left_text += player.get_nearby_skill_unlocks_text() + "\n"
-	left_text += "\n[b]すべての自然習得スキル[/b]\n不足合計が少ない順。同数なら必要レベル順。\n"
-	left_text += player.get_all_natural_skill_requirements_text() + "\n"
+	left_text += "\n[color=#aaaaaa]すべてのスキルと、覚えるまでの道のりは K の「覚える」で図になっている。[/color]\n"
 	left_rich_label.text = _quiet_headings(UiPalette.mute_bbcode(left_text))
 
 	# Right Column (Combat Stats and Equipment)
@@ -259,8 +251,8 @@ func update_status_info():
 		right_text += "[color=#aaaaaa]整頓補正:[/color]%s\n" % bonus_info.message
 	
 	right_text += "\n"
-	right_text += "[b][font_size=22]状態異常 / 特性[/font_size][/b]\n"
-	right_text += "[color=#aaaaaa]状態異常:[/color]\n%s\n" % effects_text
+	right_text += "[b][font_size=22]かかっている効果 / 特性[/font_size][/b]\n"
+	right_text += "[color=#aaaaaa]効果:[/color]\n%s\n" % effects_text
 	right_text += "[color=#aaaaaa]特殊特性:[/color]\n%s\n" % traits_text
 	right_text += "\n"
 	
@@ -298,14 +290,36 @@ func update_status_info():
 	right_text += equipped_items_text
 	if player.equipment_component:
 		var connector_bonus = player.equipment_component.get_connector_bonus()
-		var connector_effects = player.equipment_component.get_connector_effects()
+		var affinity = player.equipment_component.get_connector_affinities()
+		var hex = {"red": "#ff4d40", "blue": "#5599ff", "yellow": "#ffe04d", "purple": "#bd66ff"}
 		right_text += "\n[color=#8fdcff]接続辺[/color]\n"
-		right_text += "[color=#ff4d40]赤 %d: 攻撃+%d[/color]\n" % [connector_bonus.red, connector_effects.attack]
-		right_text += "[color=#5599ff]青 %d: 防御+%d[/color]\n" % [connector_bonus.blue, connector_effects.defense]
-		right_text += "[color=#ffe04d]黄 %d: 命中+%d%%[/color]\n" % [connector_bonus.yellow, roundi(connector_effects.hit_bonus * 100)]
-		right_text += "[color=#bd66ff]紫 %d: 会心+%d%%[/color]\n" % [connector_bonus.purple, roundi(connector_effects.crit_bonus * 100)]
+		for color in ConnectorRules.COLORS:
+			var n = int(connector_bonus.get(color, 0))
+			var effect = ConnectorRules.format_stats(ConnectorRules.effects({color: n}, affinity))
+			var tier = ConnectorRules.resonance_tier(n)
+			var tier_text = "（%s）" % ConnectorRules.resonance_name(color, tier) if tier > 0 else ""
+			right_text += "[color=%s]%s %d: %s%s[/color]\n" % [hex[color], ConnectorRules.NAMES[color], n, effect if effect != "" else "効果なし", tier_text]
+		if ConnectorRules.has_harmony(connector_bonus):
+			right_text += "[color=gold]四色調和: %s[/color]\n" % ConnectorRules.format_stats(ConnectorRules.HARMONY)
+		right_text += _reaction_record(player)
 	
 	right_rich_label.text = _quiet_headings(UiPalette.mute_bbcode(right_text))
+
+# Every link reaction: what the known ones do and half the recipe of the rest.
+func _reaction_record(player) -> String:
+	var known: Array = player.discovered_reactions
+	var active: Array = player.equipment_component.get_link_reaction_ids()
+	var ids = LinkReactions.all_ids()
+	var text = "\n[b][font_size=22]接続反応の記録 %d/%d[/font_size][/b]\n" % [known.size(), ids.size()]
+	text += "[color=#888888]装備の性質は、持ち物にマウスを合わせると分かる。[/color]\n"
+	for id in ids:
+		if not known.has(id): continue
+		var entry = LinkReactions.info(id)
+		var mark = "[color=gold]◆%s（発動中）[/color]" % entry.name if active.has(id) else "◆%s" % entry.name
+		text += "%s [color=#8fdcff]%s[/color]\n　[color=#aaaaaa]%s[/color]\n" % [mark, LinkReactions.recipe_text(id), entry.effect]
+	for id in ids:
+		if not known.has(id): text += "[color=#888888]◇未発見　%s[/color]\n" % LinkReactions.hint_text(id)
+	return text
 
 # Section titles become small accent text; remaining bold becomes brighter text
 # (the display font's faux-bold smears at these sizes).

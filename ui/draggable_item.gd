@@ -9,41 +9,38 @@ const LONG_PRESS_THRESHOLD = 300 # ms (Slightly shorter than 500 for better feel
 
 const CELL_SIZE = 32
 
-func _get_drag_data(at_position):
-	if not item: 
-		print("DraggableItem: No item set!")
-		return null
-	
-	_is_dragging = true
-	print("DraggableItem: Starting drag for ", item.name)
-	
-	# Create a custom preview that matches the item's shape
-	var preview = Control.new()
-	var hash_code = item.name.hash()
-	var r = (hash_code & 0xFF) / 255.0
-	var g = ((hash_code >> 8) & 0xFF) / 255.0
-	var b = ((hash_code >> 16) & 0xFF) / 255.0
-	var base_color = Color(r, g, b, 0.5)
-	
-	for cell in item.shape:
-		var cell_preview = ColorRect.new()
-		cell_preview.color = base_color
-		cell_preview.size = Vector2(CELL_SIZE, CELL_SIZE)
-		cell_preview.position = Vector2(cell.x * CELL_SIZE, cell.y * CELL_SIZE)
-		preview.add_child(cell_preview)
+const DragPreview = preload("res://ui/item_drag_preview.gd")
 
-	# No offset needed – preview will be positioned by the drag system
+var cell_size := CELL_SIZE
+var _menu_cell := Vector2i.ZERO # of its shape, where the menu was called up
+var linked_ports := {} # ports of this item that are part of a link (equipment only)
+
+func _get_drag_data(at_position):
+	if not item:
+		return null
+	_is_dragging = true
+	# The preview shows the item itself and can be turned with R / the wheel.
+	var preview = DragPreview.new()
+	var cell = Vector2i((at_position / cell_size).floor())
+	var held = maxi(0, item.shape.find(cell))
+	preview.setup(item, cell_size, held)
 	set_drag_preview(preview)
-	
-	# Return drag data with zero offset
 	return {
 		"item": item,
 		"origin_grid": parent_grid,
-		"click_grid_offset": Vector2i.ZERO
+		"click_grid_offset": Vector2i.ZERO,
+		"held": held, # which cell of its shape the mouse has hold of
+		"rotation": 0,
+		"preview": preview,
 	}
 
+func _draw():
+	if not item: return
+	ItemArt.draw_body(self, item, cell_size)
+	if not item.connectors.is_empty():
+		ItemArt.draw_ports(self, item, cell_size, linked_ports, item.grid_position)
+
 func _can_drop_data(at_position, data):
-	print("DraggableItem: _can_drop_data - forwarding to parent_grid")
 	if not parent_grid:
 		return false
 	# Convert to parent grid's local position
@@ -54,7 +51,6 @@ func _can_drop_data(at_position, data):
 	return parent_grid._can_drop_data(parent_local_pos, data)
 
 func _drop_data(at_position, data):
-	print("DraggableItem: _drop_data - forwarding to parent_grid")
 	if not parent_grid:
 		return
 	# Convert to parent grid's local position
@@ -65,8 +61,8 @@ func _drop_data(at_position, data):
 func _has_point(point: Vector2) -> bool:
 	if not item: return false
 	
-	var grid_x = int(floor(point.x / CELL_SIZE))
-	var grid_y = int(floor(point.y / CELL_SIZE))
+	var grid_x = int(floor(point.x / cell_size))
+	var grid_y = int(floor(point.y / cell_size))
 	
 	for cell in item.shape:
 		if cell.x == grid_x and cell.y == grid_y:
@@ -74,8 +70,16 @@ func _has_point(point: Vector2) -> bool:
 	return false
 
 func _gui_input(event):
+	# Only real movement: a grid redrawn under a resting mouse is not a choice.
+	if event is InputEventMouseMotion and event.relative != Vector2.ZERO and parent_grid:
+		parent_grid.item_hovered.emit(item, Vector2i((event.position / cell_size).floor()))
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and event.double_click and parent_grid and item.is_equippable():
+		accept_event()
+		parent_grid.item_quick.emit(item)
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			_menu_cell = Vector2i((event.position / cell_size).floor())
 			_show_context_menu()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
@@ -126,6 +130,8 @@ func _on_context_action(action: String, action_item: BaseItem):
 		print("ContextMenu: ", action, " ", item.name)
 		if parent_grid and parent_grid.has_method("on_item_right_click"):
 			parent_grid.on_item_right_click(item)
+	elif action == "turn":
+		if parent_grid: parent_grid.item_turn.emit(item, item.grid_position + _menu_cell)
 	elif action == "pickup":
 		print("ContextMenu: Pickup ", item.name)
 		if parent_grid and parent_grid.has_method("on_item_pickup_request"):

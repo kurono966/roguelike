@@ -38,6 +38,15 @@ func reachable(main, start: Vector2i, corner_cut: bool) -> Dictionary:
 	return seen
 
 func check_floor(main, label: String):
+	# This test is about corner-cutting parity. Traps add random noise: click paths
+	# deliberately avoid a revealed one, and a hidden one (or poison carried from an
+	# earlier floor) hurts the player, which correctly stops the walk. Same for hazards.
+	main._traps.clear()
+	main._hazards.clear()
+	main._burning_grass.clear()
+	main._steam_tiles.clear()
+	main.player.status_effects.clear()
+	main.player.hp = main.player.max_hp
 	var start: Vector2i = main.tile_map.local_to_map(main.player.position)
 	var numpad = reachable(main, start, true)
 	var strict = reachable(main, start, false)
@@ -56,12 +65,15 @@ func check_floor(main, label: String):
 		var target: Vector2i = corner_only[0]
 		for e in get_nodes_in_group("enemies"): e.queue_free()
 		await process_frame
+		# A periodic spawn mid-walk would (correctly) stop it; keep the floor empty.
+		main._turn_count = 1
 		main.request_move_to_tile(target)
-		var t = 0.0
-		while t < 15.0 and main.tile_map.local_to_map(main.player.position) != target:
+		# Real time, not frames: headless frames are uncapped, while steps animate in real time.
+		var started = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - started < 20000 and main.tile_map.local_to_map(main.player.position) != target:
 			await process_frame
-			t += 1.0 / 60.0
-			if t > 1.0 and not main._is_path_following and not main._has_pending_path_target: break
+			for e in get_nodes_in_group("enemies"): e.queue_free()
+			if Time.get_ticks_msec() - started > 1000 and not main._is_path_following and not main._has_pending_path_target: break
 		var ok = main.tile_map.local_to_map(main.player.position) == target
 		print("  click-walk into corner pocket %s: %s" % [target, "reached" if ok else "FAILED at %s" % main.tile_map.local_to_map(main.player.position)])
 		if not ok: failures += 1

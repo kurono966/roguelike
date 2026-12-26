@@ -9,6 +9,14 @@ signal skill_selected(skill_id: String)
 @onready var cd_label = $Panel/HBoxContainer/DescriptionContainer/CDLabel
 
 const SkillDatabase = preload("res://skills/skill_database.gd")
+const GrowthView = preload("res://ui/skill_growth_view.gd")
+
+enum Page { USE, LEARN }
+const PAGE_NAMES = ["使う", "覚える"]
+const OBJECTIVE_H := 50.0 # the campaign's objective line at the top of the screen
+var page := Page.USE
+var growth_view: Control
+var _tabs: Array[Button] = []
 
 var selected_skill_id: String = ""
 var player_ref = null
@@ -27,6 +35,63 @@ func _ready():
 	
 	# スキルリストのGUI入力を処理してドラッグを検出
 	skill_list.gui_input.connect(_on_skill_list_gui_input)
+	_add_pages()
+	get_viewport().size_changed.connect(_fit_panel)
+
+func _add_pages():
+	growth_view = GrowthView.new()
+	$Panel.add_child(growth_view)
+	growth_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	growth_view.offset_left = 26
+	growth_view.offset_top = 58
+	growth_view.offset_right = -26
+	growth_view.offset_bottom = -14
+	for i in PAGE_NAMES.size():
+		var tab := Button.new()
+		tab.text = PAGE_NAMES[i]
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.size = Vector2(110, 32)
+		tab.position = Vector2(120 + i * 118, 14)
+		tab.pressed.connect(show_page.bind(i))
+		$Panel.add_child(tab)
+		_tabs.append(tab)
+	var hint := Label.new()
+	hint.text = "Tab か ←→ で切り替え"
+	hint.position = Vector2(120 + PAGE_NAMES.size() * 118 + 6, 18)
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", UiPalette.TEXT_FAINT)
+	$Panel.add_child(hint)
+	show_page(page)
+
+func show_page(which: int):
+	page = which as Page
+	$Panel/HBoxContainer.visible = page == Page.USE
+	growth_view.visible = page == Page.LEARN
+	for i in _tabs.size(): UiPalette.style_button(_tabs[i], i == page)
+	_fit_panel()
+	if not visible: return
+	if page == Page.LEARN:
+		growth_view.show_for(player_ref)
+		growth_view.grab_focus()
+	else:
+		skill_list.grab_focus()
+
+func _fit_panel():
+	var view = get_viewport_rect().size
+	var wanted = Vector2(750, 450)
+	# The learning page takes what there is, below the objective line.
+	if page == Page.LEARN: wanted = Vector2(clampf(view.x - 40, 480, 1160), clampf(view.y - OBJECTIVE_H - 10, 360, 700))
+	var top = maxf(OBJECTIVE_H, (view.y - wanted.y) * 0.5) - view.y * 0.5
+	$Panel.offset_left = -wanted.x * 0.5
+	$Panel.offset_right = wanted.x * 0.5
+	$Panel.offset_top = top
+	$Panel.offset_bottom = top + wanted.y
+
+func _input(event):
+	if not visible or not event is InputEventKey or not event.pressed: return
+	if event.keycode == KEY_TAB or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		show_page((page + 1) % PAGE_NAMES.size())
+		get_viewport().set_input_as_handled()
 
 func _apply_style():
 	var dim := ColorRect.new()
@@ -56,10 +121,12 @@ func _on_visibility_changed():
 			skill_list.grab_focus()
 			skill_list.select(0)
 			_on_skill_selected(0)
+		show_page(page)
 
 func initialize(player):
 	player_ref = player
 	_refresh_skill_list()
+	show_page(page)
 
 func _refresh_skill_list():
 	skill_list.clear()
@@ -81,7 +148,7 @@ func _refresh_skill_list():
 			
 			# Check logic for enabling/disabling visually?
 			# Maybe change color if not enough MP
-			if player_ref.mp < skill.mp_cost:
+			if LinkEffects.blood_price(player_ref, skill.mp_cost, skill.get("hp_cost", 0)) < 0:
 				skill_list.set_item_custom_fg_color(index, UiPalette.BAD)
 			
 			# Check cooldown
@@ -106,7 +173,7 @@ func _on_skill_selected(index: int):
 	if player_ref:
 		if skill.get("damage", 0.0) > 0.0:
 			if skill.get("is_magic", false):
-				var dmg = int(skill.damage) + player_ref.intelligence
+				var dmg = int(skill.damage) + preload("res://world/spell_focus.gd").power(player_ref, skill)
 				txt += "威力: %d [color=cyan](知力補正込)[/color]\n" % dmg
 			else:
 				var pct = int(skill.damage * 100)
@@ -141,14 +208,21 @@ func _on_skill_selected(index: int):
 	var can_use = true
 	var status_msg = ""
 	
-	if player_ref.mp < skill.mp_cost:
+	var blood = LinkEffects.blood_price(player_ref, skill.mp_cost, skill.get("hp_cost", 0))
+	if blood < 0:
 		can_use = false
 		status_msg += "[color=red]MPが足りません[/color]\n"
+	elif blood > 0:
+		status_msg += "[color=orange]血の触媒: 不足分をHP%dで補う[/color]\n" % blood
 	
 	if "skill_cooldowns" in player_ref and player_ref.skill_cooldowns.has(selected_skill_id):
 		can_use = false
 		var turns = player_ref.skill_cooldowns[selected_skill_id]
 		status_msg += "[color=gray]クールダウン中 (あと%dターン)[/color]\n" % turns
+
+	if skill.type == "passive":
+		can_use = false
+		status_msg += "[color=gray]使わなくても、いつも働いている[/color]\n"
 
 	if skill.get("requires_water", false):
 		var on_water: bool = player_ref.get("is_on_water") == true
@@ -205,7 +279,7 @@ func _unhandled_input(event):
 			return
 		
 		# Use skill with Enter key
-		if event.is_action_pressed("ui_accept") or (event is InputEventKey and event.pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER)):
+		if page == Page.USE and event.is_action_pressed("ui_accept") or (page == Page.USE and event is InputEventKey and event.pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER)):
 			if selected_skill_id != "" and player_ref and not use_button.disabled:
 				_on_use_button_pressed()
 				get_viewport().set_input_as_handled()

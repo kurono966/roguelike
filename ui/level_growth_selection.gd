@@ -1,5 +1,8 @@
 extends CanvasLayer
 
+const SkillPath = preload("res://skills/skill_path.gd")
+const GrowthHint = preload("res://ui/growth_hint.gd")
+
 var player
 var title: Label
 var summary: Label
@@ -70,7 +73,13 @@ func refresh():
 		choices.remove_child(child)
 		child.queue_free()
 	buttons.clear()
+	var goal = SkillPath.goal(player)
+	if goal != "":
+		var lack = SkillPath.missing(player, goal)
+		var parts = lack.keys().filter(func(key): return key != "level").map(func(key): return "%s+%d" % [SkillPath.LABELS[key], lack[key]])
+		summary.text += "\n目標：%s　%s" % [SkillDatabase.get_skill_by_id(goal).name, "残り %s" % "・".join(parts) if not parts.is_empty() else "あとはレベルだけ"]
 	var options = player.get_growth_options()
+	var aimed: Button = null
 	for index in range(options.size()):
 		var option = options[index]
 		var button = Button.new()
@@ -84,7 +93,7 @@ func refresh():
 				button.text += " 最大HP %d → %d" % [player.max_hp, player.max_hp + hp_gain]
 			elif option.key == "intelligence":
 				button.text += " 最大MP %d → %d" % [player.max_mp, player.max_mp + 2]
-		button.custom_minimum_size = Vector2(560, 46)
+		button.custom_minimum_size = Vector2(560 + GrowthHint.WIDTH, 70)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if color_turn:
@@ -96,8 +105,28 @@ func refresh():
 		button.pressed.connect(_choose.bind(str(option.key)))
 		choices.add_child(button)
 		buttons.append(button)
+		if _add_growth_hint(button, str(option.key)): aimed = button
 	hint.text = "1～%dキー、または↑↓とEnterで選択。選択中はゲームが停止します。" % options.size()
-	buttons.front().grab_focus()
+	hint.text += "\n右は近づくスキル：白いマスが今回増える分、「あと」は習得までのレベル数。"
+	hint.text += "◆ が目標です。" if goal != "" else "K の「覚える」で目標を決めると ◆ が付きます。"
+	(aimed if aimed else buttons.front()).grab_focus()
+
+# Shows on the button which skills the choice brings closer; true if the goal needs it.
+func _add_growth_hint(button: Button, key: String) -> bool:
+	var stat = SkillPath.STAT_NAMES.find_key(key)
+	var parameter = stat if stat else key
+	for state in ["normal", "hover", "pressed"]:
+		var box = button.get_theme_stylebox(state).duplicate()
+		box.content_margin_right = GrowthHint.WIDTH + 12
+		button.add_theme_stylebox_override(state, box)
+	var chart = GrowthHint.new()
+	button.add_child(chart)
+	chart.setup(player, parameter)
+	var half = chart.custom_minimum_size.y * 0.5
+	for side in [[SIDE_RIGHT, 1.0, -6], [SIDE_LEFT, 1.0, -GrowthHint.WIDTH - 6], [SIDE_BOTTOM, 0.5, half], [SIDE_TOP, 0.5, -half]]:
+		chart.set_anchor_and_offset(side[0], side[1], side[2])
+	var goal = SkillPath.goal(player)
+	return goal != "" and SkillPath.missing(player, goal).has(parameter)
 
 func _choose(key: String):
 	if not _owns_pause or player.is_level_up_sound_playing(): return

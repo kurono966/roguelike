@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BaseItem" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://items/base_item.gd" id="1_base_item"]
+
+[resource]
+script = ExtResource("1_base_item")
+id = "thunder_staff"
+display_name = "雷の杖"
+equipment_type = 0
+attack = 1
+defense = 0
+max_hp = 0
+max_mp = 2
+strength = 0
+dexterity = 0
+intelligence = 4
+value = 0
+description = "[杖] 落雷で裂けた枝の杖。\n雷の魔法に知力が1.5倍乗り、2マス先の敵まで跳び移る。自分の雷に巻き込まれない。\n付与スキル: 紫電"
+shape = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 2)]
+effects = {"thunder_focus": true}
+granted_skills = ["lightning"]
+

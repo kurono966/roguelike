@@ -10,8 +10,13 @@ const ACTION_TOGGLE_INVENTORY = "toggle_inventory"
 const ACTION_TOGGLE_LOG = "toggle_log"
 const ACTION_TOGGLE_SKILLS = "toggle_skills"
 
+# Browsers keep Esc for themselves (it leaves the full screen), so Backspace does
+# everything Esc does. This is how the key is called on screen.
+static func cancel_key() -> String: return "Backspace" if OS.has_feature("web") else "Esc"
+
 func _ready():
 	print("InputManager: _ready() called")
+	get_window().window_input.connect(_let_backspace_cancel)
 	# 既存のアクションをクリア
 	_clear_all_actions()
 	
@@ -177,6 +182,21 @@ func _map_numpad_by_position():
 				already = true
 		if not already:
 			InputMap.action_add_event(action, ev)
+
+# Comes before anything in the game sees the key, menus that pop up included.
+func _let_backspace_cancel(event: InputEvent):
+	if not event is InputEventKey or event.keycode != KEY_BACKSPACE or event.get_modifiers_mask() != 0 or _is_typing(): return
+	event.keycode = KEY_ESCAPE
+	event.physical_keycode = KEY_ESCAPE
+	event.key_label = KEY_ESCAPE
+	event.unicode = 0
+
+# In a field for text it goes on deleting letters.
+func _is_typing() -> bool:
+	for window in [get_window()] + get_window().get_embedded_subwindows():
+		var focus = window.gui_get_focus_owner() if window.visible else null
+		if focus is LineEdit or focus is TextEdit: return true
+	return false
 
 func _input(event):
 	if event.is_action_pressed("toggle_fullscreen") or (event is InputEventKey and event.pressed and not event.is_echo() and event.keycode == KEY_F11):

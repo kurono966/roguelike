@@ -41,7 +41,11 @@ func run_test():
 	main.add_child(victim)
 	await process_frame
 	await process_frame
-	main.player.hit_rate = 1.0
+	# hit_rate is derived (0.85 + bonuses) and cannot be set, so a plain swing
+	# misses now and then. An unaware enemy cannot dodge: the hit is certain.
+	# (Spawned enemies join "enemies"; this hand-made one has to be told.)
+	if not victim.is_in_group("enemies"): victim.add_to_group("enemies")
+	victim.noticed_player = false
 	log_ui.log_history.clear()
 	await main.combat_manager.handle_attack(main.player, victim)
 	var messages = []

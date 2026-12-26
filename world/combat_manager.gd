@@ -1,6 +1,10 @@
 class_name CombatManager
 extends Node
 
+const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const DeepWound = preload("res://actors/deep_wound.gd")
+const Epithets = preload("res://actors/enemy/epithets.gd")
+
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 
 var main_node: Node2D # Reference to main.gd
@@ -54,6 +58,7 @@ func handle_attack(attacker, defender):
 			damage = attacker.attack_power
 		elif attacker.has_method("get_attack_power"):
 			damage = attacker.get_attack_power()
+		if attacker != main_node.player: damage += Might.attack_of(attacker) # already in the player's own
 			
 	# Attack Animation (Bump) - always play, even on miss
 	var dir = (defender.position - attacker.position).normalized()
@@ -62,12 +67,17 @@ func handle_attack(attacker, defender):
 	await tween.finished
 	if action_floor_epoch != main_node._floor_epoch: return
 
+	# An enemy that has not noticed you cannot dodge, and takes more.
+	var ambush = attacker == main_node.player and TerrainTactics.is_unaware(defender)
+
 	# Hit Check
-	if is_instance_valid(attacker):
+	if is_instance_valid(attacker) and not ambush:
 		var hit_chance = attacker.hit_rate if "hit_rate" in attacker else 0.85
+		# Poor footing (shallows, deep water) spoils the swing.
+		hit_chance -= TerrainTactics.footing_penalty(main_node, attacker)
+		hit_chance -= Epithets.dodge(defender)
 		hit_chance = clamp(hit_chance, 0.0, 1.0)
-		if randf() > hit_chance:
-			print("Attack Missed! (Hit Rate: ", hit_chance, ")")
+		if randf() > hit_chance and not (attacker == main_node.player and LinkEffects.second_swing(attacker, hit_chance)):
 			_log("%s の攻撃は外れた！" % attacker_name, Color(0.7, 0.7, 0.7))
 			
 			# Play miss sound
@@ -80,16 +90,19 @@ func handle_attack(attacker, defender):
 				miss_player.play()
 				miss_player.stream = original_stream
 			
+			if attacker == main_node.player: LinkEffects.on_melee_miss(main_node, attacker, defender)
 			return
+
+	if defender == main_node.player and LinkEffects.sidestep(defender): return
 
 	# Critical Check (if attacker is player)
 	var is_crit = false
 	if attacker == main_node.player:
+		damage += LinkEffects.take_spellblade(attacker)
 		var c_rate = attacker.crit_rate if "crit_rate" in attacker else 0.05
-		if randf() < c_rate:
+		if LinkEffects.take_sure_crit(attacker) or randf() < c_rate:
 			is_crit = true
 			damage *= 2
-			print("Critical Hit! (Rate: ", c_rate, ")")
 	
 	# Defense Calculation
 	var def = 0
@@ -105,11 +118,15 @@ func handle_attack(attacker, defender):
 		
 	var effective_def = int(float(def) * (1.0 - pen))
 	# Ensure defensive reduction isn't too punishing for player early on
-	var final_damage = max(1, damage - effective_def)
+	var final_damage = maxi(maxi(1, FurnaceHeat.least_damage(attacker)), damage - effective_def)
+	if ambush:
+		final_damage = TerrainTactics.ambush_damage(final_damage)
+	# Whatever armour could not keep out goes deep: that heals only with medicine.
+	var pierced = mini(final_damage, DeepWound.pierced(damage, int(def), effective_def, FurnaceHeat.least_damage(attacker))) if defender == main_node.player else 0
 	
-	print(attacker_name, " attacks ", defender_name, " for ", final_damage, " damage!")
-	var crit_text = " (会心!)" if is_crit else ""
+	var crit_text = (" (会心!)" if is_crit else "") + (" (不意打ち!)" if ambush else "")
 	var message = "%s → %s：%dダメージ%s" % [attacker_name, defender_name, final_damage, crit_text]
+	if pierced > 0: message += "（うち貫通%d）" % pierced
 	var is_player_atk = (attacker == main_node.player) if is_instance_valid(attacker) else false
 	var instinct_msg = ""
 	if is_player_atk and is_instance_valid(attacker) and attacker.has_method("get_battle_instinct_state"):
@@ -124,7 +141,8 @@ func handle_attack(attacker, defender):
 
 	if is_instance_valid(defender):
 		if defender.has_method("take_damage"):
-			defender.take_damage(final_damage, attacker, ["normal"], is_crit)
+			if pierced > 0 and "deep_wound" in defender: defender.take_damage(final_damage, attacker, ["normal"], is_crit, pierced)
+			else: defender.take_damage(final_damage, attacker, ["normal"], is_crit)
 	
 	# 3. Apply Effect (Player -> Enemy)
 	if attacker == main_node.player and is_instance_valid(defender) and attacker.has_method("get_on_hit_effects") and defender.has_method("apply_effect"):
@@ -143,11 +161,13 @@ func handle_attack(attacker, defender):
 		# Check Spark Core effect (Water conduction)
 		if attacker.has_method("_check_equipment_effect") and attacker._check_equipment_effect("spark_core_effect"):
 			var p_grid = tile_map.local_to_map(attacker.position)
-			if main_node._map_data[p_grid.x][p_grid.y] == CellType.WATER:
+			if main_node._is_wet_tile(p_grid):
 				var chain_dmg = 4
 				if "intelligence" in attacker:
 					chain_dmg += attacker.intelligence
 				main_node._apply_chain_lightning(attacker, defender, chain_dmg, 3, [])
+		LinkEffects.on_melee_hit(main_node, attacker, defender, final_damage, is_crit, ambush)
+		Epithets.on_struck(main_node, defender, attacker, final_damage)
 	
 	# 4. Apply Effect (Enemy -> Player)
 	elif is_instance_valid(attacker) and "on_hit_effects" in attacker and not attacker.on_hit_effects.is_empty() and defender == main_node.player:
@@ -156,13 +176,11 @@ func handle_attack(attacker, defender):
 			var data = attacker.on_hit_effects["paralyze"]
 			var chance = data.get("chance", 0.0)
 			var roll = randf()
-			print("Paralyze check: Risk %.2f vs Roll %.2f" % [chance, roll])
 			
 			if roll < chance:
 				var dur = data.get("duration", 3)
 				if main_node.player.has_method("apply_status_effect"):
 					main_node.player.apply_status_effect("paralysis", dur)
-					print("Applied paralysis to player")
 				else:
 					print("ERROR: Player is missing 'apply_status_effect' method!")
 					_log("エラー: プレイヤーに効果適用メソッドがありません", Color.RED)
@@ -173,59 +191,27 @@ func handle_attack(attacker, defender):
 				if randf() < float(dot.get("chance", 0.0)):
 					main_node.player.apply_effect(dot_id, {"duration": int(dot.get("duration", 3)), "damage": int(dot.get("damage", 1))})
 
-	# Knockback Logic (Enemy -> Player)
-	if is_instance_valid(attacker) and "has_knockback" in attacker and attacker.has_knockback:
+	# Joined equipment answers a blow that landed on the player.
+	if defender == main_node.player and is_instance_valid(attacker):
+		Epithets.on_blow(main_node, attacker, defender, final_damage)
+		if attacker.enemy_id == "furnace_guardian" and main_node.campaign: main_node.campaign.guardian.burn_with_fists(attacker, defender)
+		await LinkEffects.on_struck(main_node, defender, attacker)
+		if action_floor_epoch != main_node._floor_epoch: return
+
+	# Knockback: the defender flies until something stops it, and slams into
+	# whatever that is. Pits, lava, water, ice and traps act on the landing.
+	if is_instance_valid(attacker) and "has_knockback" in attacker and attacker.has_knockback and is_instance_valid(defender) and defender.hp > 0:
 		var att_grid = tile_map.local_to_map(attacker.position)
 		var def_grid = tile_map.local_to_map(defender.position)
-		var knock_dir = def_grid - att_grid
-		
-		# Ensure valid direction (clamp to -1, 0, 1)
-		knock_dir = Vector2i(sign(knock_dir.x), sign(knock_dir.y))
-		
-		print("Knockback Debug: Attacker ", att_grid, " Defender ", def_grid, " Dir ", knock_dir)
-		
+		var knock_dir = Vector2i(signi(def_grid.x - att_grid.x), signi(def_grid.y - att_grid.y))
 		if knock_dir != Vector2i.ZERO and not _is_rooted(defender):
-			var current_check = def_grid
-			var land_pos = current_check
-			
-			# Check up to 10 tiles (or until map bounds)
-			for i in range(1, 10):
-				var next = current_check + knock_dir * i
-				if next.x < 0 or next.x >= MAP_WIDTH or next.y < 0 or next.y >= MAP_HEIGHT:
-					break
-				
-				# Use dynamic access to main._map_data
-				var cell = main_node._map_data[next.x][next.y]
-				# Stop at Walls, closed doors, or locked doors
-				if cell in [CellType.WALL, CellType.WOOD_WALL] or cell == CellType.DOOR_CLOSED or cell == CellType.DOOR_LOCKED:
-					print("Knockback hit wall/door at ", next)
-					break
-				
-				land_pos = next
-				# A pit is a valid forced-movement destination, but stops further travel.
-				if cell == CellType.PIT:
-					break
-			
-			if land_pos != Vector2i(defender.position / TILE_SIZE):
-				var target_pixel_pos = Vector2(land_pos) * TILE_SIZE
-				
-				# Animate Knockback
-				var kb_tween = GridVisualMotion.slide(defender, target_pixel_pos, 0.5)
-				
-				print("Knockback! Pushed to ", land_pos)
-				_log("%s は吹き飛ばされた！" % defender_name, Color(1.0, 0.5, 0.0))
-				
-				await kb_tween.finished
-				if action_floor_epoch != main_node._floor_epoch: return
-				var landed_in_pit = false
-				if main_node.has_method("_resolve_forced_landing"):
-					landed_in_pit = main_node._resolve_forced_landing(defender, land_pos)
-				if defender == main_node.player and not landed_in_pit:
-					if main_node.has_method("_calculate_fov"):
-						main_node._calculate_fov()
-					if main_node.has_method("_draw_map"):
-						main_node._draw_map()
+			_log("%s は吹き飛ばされた！" % defender_name, Color(1.0, 0.5, 0.0))
+			await TerrainTactics.push(main_node, defender, knock_dir, 9, attacker, TerrainTactics.SLAM_BASE)
+			if action_floor_epoch != main_node._floor_epoch: return
 
+	if attacker == main_node.player:
+		await LinkEffects.after_melee(main_node, attacker, defender, is_crit)
+		if action_floor_epoch != main_node._floor_epoch: return
 
 	# Ensure the main scene redraws and visibility updates after combat
 	if main_node:

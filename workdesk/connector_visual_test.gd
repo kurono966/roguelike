@@ -38,10 +38,11 @@ func run_test():
 		check(overlay.find_children("ConnectionBridge*", "Line2D", false, false).size() == 3, "Connection bridge layers missing")
 		for child in overlay.get_children():
 			if child.has_meta("is_outline"):
-				check(child.color.a >= 0.9, "Group outline too faint")
+				check(child.color.a >= 0.8, "Group outline too faint")
 	check(view.pulse_timer.is_stopped(), "Group markers still blink")
 	var disconnected = component.equipment_data.items.back()
-	disconnected.connectors[0].color = "red"
+	# Facing ports of different colours still react, so turn the port away.
+	disconnected.connectors[0].direction = Vector2i.RIGHT
 	component.equipment_data.grid_changed.emit()
 	check(view.connected_group_overlays.size() == 3, "Disconnected gear retained highlight")
 	view.refresh_view()

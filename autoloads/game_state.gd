@@ -1,9 +1,17 @@
 extends Node
 
-var player_name: String = "Hero"
+const DEFAULT_NAME := "旅人"
+# What each class is called in the game (0: Balanced, 1: Warrior, 2: Rogue, 3: Mage, 4: Swimmer).
+const CLASS_NAMES := {0: "冒険者", 1: "戦士", 2: "盗賊", 3: "魔術師", 4: "泳ぎ手", 99: "デバッグ", -1: "自由人"}
+
+var player_name: String = DEFAULT_NAME
 # 0: Balanced, 1: Warrior, 2: Rogue, 3: Mage
 var player_class: int = 0 
 var detailed_character_creation: bool = false
+# Set by 「つづきから」: the record the next main scene should read.
+var resume_path: String = ""
+# Set on setting out again after a victory: {"player": the hero as saved, "loop": how many journeys lie behind}.
+var next_journey: Dictionary = {}
 var custom_growth_rates: Dictionary = {"str": 0.5, "dex": 0.5, "int": 0.5, "hp": 2.0}
 
 var initial_str: int = 1
@@ -69,7 +77,7 @@ var initial_skills: Array[String] = []
 func set_custom_character(name: String, str_value: int, dex_value: int, int_value: int, hp_bonus: int, can_swim: bool, starting_skill: String = "", growth_focus: String = "balanced"):
 	player_name = name.strip_edges()
 	if player_name == "":
-		player_name = "Hero"
+		player_name = DEFAULT_NAME
 	player_class = -1
 	initial_str = str_value
 	initial_dex = dex_value

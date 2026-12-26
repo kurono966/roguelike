@@ -46,7 +46,7 @@ func generation_checks():
 	var samples = {}
 	for i in range(maps):
 		var gen = DungeonGenerator.new()
-		var res = gen.generate_map(0, 0, MapDefinitions.WorldCell.VILLAGE, null, false, false)
+		var res = gen.generate_map(0, 0, MapDefinitions.WorldCell.VILLAGE, null, false)
 		gen.free()
 		var village: Dictionary = res.get("village", {})
 		var style = str(village.get("style", ""))

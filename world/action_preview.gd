@@ -56,7 +56,7 @@ func refresh(target_override = null):
 	hint.hide()
 	queue_redraw()
 	var ui = get_node_or_null("/root/GameUI")
-	if main._is_on_world_map or (ui and (ui.is_visible or ui.is_skill_visible or ui.is_status_visible or ui.help_ui.visible or ui.dialog_menu.visible)): return
+	if main._is_on_world_map or (ui and (ui.is_visible or ui.is_skill_visible or ui.is_status_visible or ui.help_ui.visible or ui.dialog_menu.visible or ui.is_trade_visible)): return
 	var tm = main.target_manager
 	if tm.is_active():
 		if known(tm.keyboard_target_grid): focus_cell = tm.keyboard_target_grid

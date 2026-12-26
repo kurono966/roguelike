@@ -42,7 +42,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"range": 6,
 			"is_magic": true,
 			"elements": ["fire", "magic"],
-			"description": "前方へ火の玉を放つ。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
+			"description": "前方へ火の玉を放つ。当たった敵は炎上する。\n落ちた所に草・木の壁・油があれば火がつき、隣り合う燃えるものへターンごとに燃え広がる。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
 			"effect": "burn"
 		},
 		{
@@ -55,7 +55,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"range": 6,
 			"is_magic": true,
 			"elements": ["ice", "magic"],
-			"description": "前方へ氷の玉を放つ。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
+			"description": "前方へ氷の玉を放つ。当たった敵は凍りつき、2ターン動けない。\n凍った敵は、氷以外の攻撃を当てると砕けて1.5倍のダメージ。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
 			"effect": "freeze"
 		},
 		{
@@ -67,7 +67,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"heal_amount": 8,
 			"is_magic": true,
 			"elements": ["magic"],
-			"description": "聖なる光でHPを回復する。\n[color=cyan]魔法[/color]: 回復量は知力によって増加する。"
+			"description": "聖なる光でHPを回復する。深手は治せない。\n[color=cyan]魔法[/color]: 回復量は知力によって増加する。"
 		},
 		{
 			"id": "teleport",
@@ -88,7 +88,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"damage": 8,
 			"is_magic": true,
 			"elements": ["electric", "magic"],
-			"description": "近くの敵に雷を落とす。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。"
+			"description": "前方へ雷を放つ。隣り合う者へ次々に伝わる（自分にも）。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。"
 		},
 		{
 			"id": "charge",
@@ -194,7 +194,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"is_magic": true,
 			"effect": "freeze",
 			"elements": ["ice", "magic"],
-			"description": "指定した範囲の水を凍らせる。\n[color=cyan]魔法[/color]: 氷床は歩行可能になる。"
+			"description": "指定した範囲の水と敵を凍らせる。\n[color=cyan]魔法[/color]: 氷床は歩行可能になる。凍った敵は2ターン動けない。"
 		},
 		{
 			"id": "collapse",
@@ -253,7 +253,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"is_magic": false,
 			"dex_scaling": 1.0,
 			"elements": ["pierce"],
-			"description": "前方の敵全員を貫通してダメージを与え、1マス押し戻す(ノックバック)物理攻撃。\n[color=pink]技量依存[/color]: 器用さ(DEX)の1.0倍の威力を加算する。"
+			"description": "前方の敵全員を貫通してダメージを与え、1マス押し戻す(ノックバック)物理攻撃。\n[color=pink]技量依存[/color]: 技(DEX)の1.0倍の威力を加算する。"
 		},
 		{
 			"id": "cyclone_slash",
@@ -277,7 +277,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"is_magic": false,
 			"dex_scaling": 1.5,
 			"elements": ["pierce"],
-			"description": "草むらから敵を射抜く遠距離物理攻撃。\n[color=pink]技量依存[/color]: 器用さ(DEX)の1.5倍の威力を加算する。\n[color=green]隠密[/color]: 自分が草むらにいる時に使用するとダメージが[color=yellow]2倍[/color]になる。\n[color=red]制約[/color]: 隣接する敵(1マス先)には当たらない。"
+			"description": "草むらから敵を射抜く遠距離物理攻撃。\n[color=pink]技量依存[/color]: 技(DEX)の1.5倍の威力を加算する。\n[color=green]隠密[/color]: 自分が草むらにいる時に使用するとダメージが[color=yellow]2倍[/color]になる。\n[color=red]制約[/color]: 隣接する敵(1マス先)には当たらない。"
 		},
 		{
 			"id": "water_gun",
@@ -290,7 +290,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"dex_scaling": 1.0,
 			"elements": ["water"],
 			"requires_water": true,
-			"description": "水を高圧で噴射する遠距離水属性攻撃。\n[color=pink]技量依存[/color]: 器用さ(DEX)の1.0倍の威力を加算する。\n[color=red]制約[/color]: [color=cyan]水中でのみ[/color]使用できる。"
+			"description": "水を高圧で噴射する遠距離水属性攻撃。\n[color=pink]技量依存[/color]: 技(DEX)の1.0倍の威力を加算する。\n[color=red]制約[/color]: [color=cyan]水中でのみ[/color]使用できる。"
 		},
 		{
 			"id": "water_escape",
@@ -303,8 +303,55 @@ static func get_all_skills() -> Array[Dictionary]:
 			"is_magic": true,
 			"elements": ["water", "magic"],
 			"description": "指定した座標に水を噴出し、水属性ダメージを与える。\nその場所に水たまりを生成する。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。"
+		},
+		# "delay": it goes off after so many more turns (see world/delayed_arts.gd)
+		{
+			"id": "rune_mark",
+			"name": "刻印",
+			"mp_cost": 6,
+			"type": SKILL_TYPE_POINT,
+			"delay": 2,
+			"range": 6,
+			"radius": 1,
+			"damage": 10,
+			"int_scaling": 0.5,
+			"is_magic": true,
+			"elements": ["fire", "magic"],
+			"description": "指定した場所に印を刻み、2ターン後に3×3マスを爆発させる。\n敵が動いた後に発動する。草や油に火がつき、自分も巻き込まれる。\n[color=cyan]魔法[/color]: 威力は知力によって大きく増加する。"
+		},
+		{
+			"id": "pull_vortex",
+			"name": "引き渦",
+			"mp_cost": 4,
+			"type": SKILL_TYPE_POINT,
+			"delay": 1,
+			"range": 6,
+			"radius": 2,
+			"is_magic": true,
+			"elements": ["magic"],
+			"description": "次の行動の後、指定した場所へ周囲2マスの敵を引き寄せる。\nダメージはない。穴や溶岩、水の上にも仕掛けられる。\n重すぎる敵は動かない。技と知力が高いほど重い敵を動かせる。"
+		},
+		{
+			"id": "recall",
+			"name": "時戻し",
+			"mp_cost": 5,
+			"type": SKILL_TYPE_SELF,
+			"delay": 3,
+			"cooldown": 8,
+			"is_magic": true,
+			"elements": ["magic"],
+			"description": "3ターン後、使った場所へ自動で戻る。\n戻るのは位置だけで、HPは戻らない。眠りや麻痺の間も発動する。\n根付いていると戻れない。別の階や土地へ移ると消える。"
 		}
 	]
+
+# The first line of what a skill does, without colour tags.
+static func summary(skill_id: String) -> String:
+	return first_line(str(get_skill_by_id(skill_id).get("description", "")))
+
+static func first_line(description: String) -> String:
+	var tags := RegEx.new()
+	tags.compile("\\[[^\\]]*\\]")
+	return tags.sub(description, "", true).strip_edges().split("\n")[0].strip_edges()
 
 static func get_skill_by_id(skill_id: String) -> Dictionary:
 	for skill in get_all_skills():

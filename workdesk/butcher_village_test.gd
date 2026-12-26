@@ -54,7 +54,7 @@ func run_test():
 	turn_before = main._turn_count
 	await main._handle_butcher()
 	check(main._turn_count == turn_before, "No-corpse attempt consumed a turn")
-	check(not main.has_method("_handle_shop_purchase") and not root.get_node("GameUI").has_method("open_trade_menu"), "Trade entry points remain")
+	check(not main.has_method("_handle_shop_purchase"), "The random shop on the stairs is back")
 	main._change_floor(6, 0, false)
 	await process_frame
 	check(get_nodes_in_group("enemies").is_empty(), "Hostile spawned on village floor")

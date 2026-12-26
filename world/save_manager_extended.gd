@@ -277,7 +277,7 @@ func load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: bool
 	var item_scene = load("res://items/world_item.tscn")
 	for idata in cache["items"]:
 		var item_node = item_scene.instantiate()
-		item_node.position = Vector2(idata["grid_pos"]) * TILE_SIZE - Vector2(0, 4)
+		item_node.position = Vector2(idata["grid_pos"]) * TILE_SIZE
 		item_node.item_data = idata["item_data"]
 		item_node.add_to_group("items")
 		item_node.add_to_group("entities")

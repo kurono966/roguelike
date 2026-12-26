@@ -5,6 +5,7 @@ var main_node: Node2D
 var tile_map: TileMap
 var player: Node2D
 
+const InputManager = preload("res://autoloads/input_manager.gd")
 const EnemyScene = preload("res://actors/enemy/enemy.tscn")
 const EnemyDatabase = preload("res://actors/enemy/enemy_database.gd")
 
@@ -83,7 +84,6 @@ func _spawn_single_npc(type: Dictionary, pos: Vector2):
 	npc.add_to_group("entities")
 	main_node.add_child(npc)
 	npc.visible = false
-	print("NPC Spawned: ", npc.enemy_name, " at ", pos)
 
 func spawn_ally_near_player(data: Dictionary):
 	if not player or not is_instance_valid(player):
@@ -238,7 +238,7 @@ func handle_talk():
 	if main_node.target_manager:
 		main_node.target_manager.start_talk_targeting(player.position)
 		if main_node.has_node("/root/LogUI"):
-			main_node.get_node("/root/LogUI").add_log("話しかける相手を選択してください (方向キー/クリックで指定, ENTER/Vキー/左クリックで決定, ESC/右クリックでキャンセル)", Color.YELLOW)
+			main_node.get_node("/root/LogUI").add_log("話しかける相手を選択してください (方向キー/クリックで指定, ENTER/Vキー/左クリックで決定, %s/右クリックでキャンセル)" % InputManager.cancel_key(), Color.YELLOW)
 
 func execute_talk_at(target_grid: Vector2i):
 	# Find npc or ally at target_grid
@@ -281,7 +281,7 @@ func execute_talk_at(target_grid: Vector2i):
 			match npc_id:
 				"wanderer_swordsman", "放浪の剣士": greeting = "「ううっ、不覚にも魔物にやられてしまった... 傷が深くて動けん...」"
 				"stray_mage", "はぐれ魔道士": greeting = "「あたた... 魔力も体力も底をついてしまった... 誰か助けてくれ...」"
-				"villager", "村人": greeting = "「痛い、痛いよぉ... 誰か、ポーションかヒールで助けてください...」"
+				"villager", "村人": greeting = "「痛い、痛いよぉ……誰か、霊薬か癒やしの光で助けてください……」"
 				"merchant", "商人": greeting = "「うう、商品も体もボロボロだ... 誰か助けてくれたら、お礼はするよ...」"
 				"elder", "村の長老": greeting = "「ごほっ、ごほっ... 年寄りにはこの寒さは堪える... 誰か助けておくれ...」"
 				"guard", "村の守備隊": greeting = "「くっ... 守備隊の誇りにかけて倒れるわけにはいかんが... もう限界だ...」"
@@ -304,7 +304,7 @@ func execute_talk_at(target_grid: Vector2i):
 			options.append("仲間にする")
 		
 			
-		options.append("キャンセル")
+		options.append("やめておく")
 		
 		# Show dialog with customized title/greeting and options
 		_talk_choice_npc = target_entity
@@ -356,7 +356,7 @@ func handle_dialog_choice(option: String):
 		_recruit_with_item(npc, "ether", "霊水")
 	elif option == "銀のグミを渡す":
 		_recruit_with_item(npc, "silver_gummy", "銀のグミ")
-	elif option == "ポーションを渡す":
+	elif option == "霊薬を渡す":
 		var item_to_remove = null
 		if player.equipment_component and player.equipment_component.bag_data:
 			for item in player.equipment_component.bag_data.items:
@@ -366,15 +366,15 @@ func handle_dialog_choice(option: String):
 		if item_to_remove:
 			player.equipment_component.bag_data.remove_item(item_to_remove)
 			if main_node.has_node("/root/LogUI"):
-				main_node.get_node("/root/LogUI").add_log("%s を渡しました。" % item_to_remove.name, Color.YELLOW)
+				main_node.get_node("/root/LogUI").add_log("%s を渡した。" % item_to_remove.name, Color.YELLOW)
 			_recruit_npc(npc)
 		else:
 			if main_node.has_node("/root/LogUI"):
-				main_node.get_node("/root/LogUI").add_log("ポーションを持っていません！", Color.RED)
+				main_node.get_node("/root/LogUI").add_log("癒やしの霊薬を持っていない。", Color.RED)
 			await main_node._end_player_turn()
-	elif option == "キャンセル":
+	elif option in ["キャンセル", "やめておく"]: # Esc sends キャンセル
 		if main_node.has_node("/root/LogUI"):
-			main_node.get_node("/root/LogUI").add_log("会話をキャンセルしました", Color(0.6, 0.6, 0.6))
+			main_node.get_node("/root/LogUI").add_log("話を切り上げた。", UiPalette.TEXT_DIM)
 		await main_node._end_player_turn()
 
 func _show_recruitment_demand(npc):
@@ -389,25 +389,25 @@ func _show_recruitment_demand(npc):
 	match npc_id:
 		"wanderer_swordsman", "放浪 of 剣士", "放浪の剣士":
 			demand_text = "「私を雇うには 100 ゴールドが必要だが、払えるかい？」"
-			options = ["100G払う", "キャンセル"]
+			options = ["100G払う", "やめておく"]
 		"stray_mage", "はぐれ魔道士":
 			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「霊水」を1個譲ってほしいね。」"
-			options = ["80G払う", "霊水を渡す", "キャンセル"]
+			options = ["80G払う", "霊水を渡す", "やめておく"]
 		"villager", "村人":
 			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀のグミ」をいただけないでしょうか？」"
-			options = ["30G払う", "銀のグミを渡す", "キャンセル"]
+			options = ["30G払う", "銀のグミを渡す", "やめておく"]
 		"merchant", "商人":
 			demand_text = "「商売を休んでお前さんについていくからには、保証金として 150 ゴールドもらうよ。」"
-			options = ["150G払う", "キャンセル"]
+			options = ["150G払う", "やめておく"]
 		"guard", "村の守備隊":
 			demand_text = "「任務外で同行するとなれば、手当として 120 ゴールド必要だ。」"
-			options = ["120G払う", "キャンセル"]
+			options = ["120G払う", "やめておく"]
 		"elder", "村の長老":
-			demand_text = "「老いた体を動かすのは骨が折れる。50 ゴールドか「ポーション」を分けてくれんかのぉ？」"
-			options = ["50G払う", "ポーションを渡す", "キャンセル"]
+			demand_text = "「老いた体を動かすのは骨が折れる。50 ゴールドか「癒やしの霊薬」を分けてくれんかのぉ？」"
+			options = ["50G払う", "霊薬を渡す", "やめておく"]
 		_:
 			demand_text = "「旅のお供をするには、50 ゴールド必要じゃ。」"
-			options = ["50G払う", "キャンセル"]
+			options = ["50G払う", "やめておく"]
 			
 	var game_ui = main_node.get_node_or_null("/root/GameUI")
 	if game_ui and game_ui.has_method("show_dialog_menu"):
@@ -424,7 +424,7 @@ func _recruit_with_item(npc, item_id: String, item_name: String):
 	if item_to_remove:
 		player.equipment_component.bag_data.remove_item(item_to_remove)
 		if main_node.has_node("/root/LogUI"):
-			main_node.get_node("/root/LogUI").add_log("%s を渡しました。" % item_name, Color.YELLOW)
+			main_node.get_node("/root/LogUI").add_log("%s を渡した。" % item_name, Color.YELLOW)
 		_recruit_npc(npc)
 	else:
 		if main_node.has_node("/root/LogUI"):
@@ -477,17 +477,17 @@ func _help_npc(npc):
 		# Log the result
 		if main_node.has_node("/root/LogUI"):
 			if method_used == "potion":
-				main_node.get_node("/root/LogUI").add_log("ポーションを使って %s を治療した！" % entity_name, Color(0.3, 1.0, 0.3))
+				main_node.get_node("/root/LogUI").add_log("癒やしの霊薬で %s を手当てした。" % entity_name, Color(0.3, 1.0, 0.3))
 			else:
-				main_node.get_node("/root/LogUI").add_log("ヒールを使って %s を治療した！" % entity_name, Color(0.3, 1.0, 0.3))
+				main_node.get_node("/root/LogUI").add_log("癒やしの光で %s を手当てした。" % entity_name, Color(0.3, 1.0, 0.3))
 			main_node.get_node("/root/LogUI").add_log("%s が仲間になった！" % entity_name, Color(0.0, 1.0, 0.5))
 			
 		# Visual effect on the NPC
 		main_node._spawn_skill_particles(npc.position + Vector2(16, 16), "heal", 0.6)
 	else:
 		if main_node.has_node("/root/LogUI"):
-			main_node.get_node("/root/LogUI").add_log("%s: 「うう... ポーションかヒール魔法があれば...」" % entity_name, Color(0.8, 0.8, 0.8))
-			main_node.get_node("/root/LogUI").add_log("回復させる手段（ポーションまたはヒール魔法とMP5）がありません！", Color.RED)
+			main_node.get_node("/root/LogUI").add_log("%s: 「うう……霊薬か、癒やしの光があれば……」" % entity_name, Color(0.8, 0.8, 0.8))
+			main_node.get_node("/root/LogUI").add_log("手当ての手段（癒やしの霊薬か、癒やしの光とMP5）がない。", Color.RED)
 			
 	await main_node._end_player_turn()
 

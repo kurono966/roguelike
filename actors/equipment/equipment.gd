@@ -79,7 +79,7 @@ func get_description() -> String:
     if strength != 0:
         desc += "力: %+d\n" % strength
     if dexterity != 0:
-        desc += "器用さ: %+d\n" % dexterity
+        desc += "技: %+d\n" % dexterity
     if intelligence != 0:
         desc += "知力: %+d\n" % intelligence
     

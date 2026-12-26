@@ -128,7 +128,7 @@ const BLUEPRINTS = {
 	"mage_tower": {
 		"label": "魔道士の塔", "material": "stone",
 		"owner": "stray_mage", "owner_name": "村の魔道士", "anger": 0.65,
-		"items": ["ether", "high_ether", "scroll_teleport", "scroll_mapping", "mage_robe"], "count": [2, 3],
+		"items": ["ether", "high_ether", "scroll_teleport", "scroll_mapping", "mage_robe", "fire_staff", "ice_staff", "thunder_staff"], "count": [2, 3],
 		"rows": [
 			"  ###  ",
 			" ##i## ",

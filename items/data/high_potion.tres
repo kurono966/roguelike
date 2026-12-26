@@ -15,7 +15,8 @@ strength = 0
 dexterity = 0
 intelligence = 0
 value = 0
-description = "高度な調合で作られた霊薬。\nHPを大きく回復する。"
+description = "高度な調合で作られた霊薬。\nHPを大きく回復する。
+自然には治らない深手から先に治す。"
 shape = [Vector2i(0, 0)]
 effects = {}
 granted_skills = []

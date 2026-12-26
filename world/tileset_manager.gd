@@ -134,13 +134,14 @@ func _animate_crystals(time_sec: float):
 	var scale = 4
 	var origin = Vector2i(6, 2)
 	
-	# Pulse brightness between cyan, pure white, and azure
-	var pulse = (sin(time_sec * 5.0) + 1.0) * 0.5 # 0.0 ~ 1.0 fast pulse
+	# A slow, shallow shimmer (not a flashing pulse): the crystal catches the
+	# light and lets it go again, every few seconds.
+	var pulse = (sin(time_sec * 1.4) + 1.0) * 0.5
 	var base_bg = Color(0.03, 0.05, 0.12, 1.0)
-	var glow_intensity = 0.04 + pulse * 0.14
+	var glow_intensity = 0.05 + pulse * 0.07
 	
-	# Primary crystal foreground color shifting from cyan-blue to shining bright diamond white
-	var crystal_fg = Color(0.45, 0.85, 1.0, 1.0).lerp(Color(1.0, 1.0, 1.2, 1.0), pulse * 0.85)
+	# Crystal foreground: cyan-blue, warming slightly towards white at the crest
+	var crystal_fg = Color(0.45, 0.85, 1.0, 1.0).lerp(Color(1.0, 1.0, 1.2, 1.0), pulse * 0.4)
 	
 	# Tile indices to update: 43 (single tile) and 46..61 (autotiles)
 	var target_indices = [43]
@@ -416,30 +417,6 @@ func create_tileset():
 				var final_c = base_c.lightened(max(noise, 0.0)).darkened(max(-noise, 0.0))
 				ash_image.set_pixel(x, y, final_c)
 
-	var volcanic_ash_image = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
-	# Volcanic ash - ash particles scattered on ground (distinct from wall)
-	volcanic_ash_image.fill(Color(0.45, 0.42, 0.40, 1.0)) # Lighter gray-brown background
-	
-	var volcanic_ash_rng = RandomNumberGenerator.new()
-	volcanic_ash_rng.seed = 505
-	
-	# Create scattered ash particles (not cobblestone pattern)
-	for y in range(TILE_SIZE):
-		for x in range(TILE_SIZE):
-			# Use noise to create particle distribution
-			var noise_val = _hash_noise(x, y, 505)
-			
-			# Only draw particles where noise is high (scattered effect)
-			if noise_val > 0.6:
-				# Ash particle color - orange-brown
-				var base_c = Color(0.75, 0.55, 0.35, 1.0)
-				var tint = volcanic_ash_rng.randf_range(-0.08, 0.08)
-				var grain = _hash_noise(x + 100, y + 100, 505) * 0.15 - 0.075
-				
-				var shade = tint + grain
-				var final_c = base_c.lightened(max(shade, 0.0)).darkened(max(-shade, 0.0))
-				volcanic_ash_image.set_pixel(x, y, final_c)
-
 	var crystal_floor_image = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
 	crystal_floor_image.blit_rect(floor_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i.ZERO)
 	_draw_crystal_floor_overlay(crystal_floor_image)
@@ -486,7 +463,6 @@ func create_tileset():
 	combined_image.blit_rect(ice_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(39 * TILE_SIZE, 0))
 	combined_image.blit_rect(lava_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(40 * TILE_SIZE, 0))
 	combined_image.blit_rect(ash_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(41 * TILE_SIZE, 0))
-	combined_image.blit_rect(volcanic_ash_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(42 * TILE_SIZE, 0))
 	combined_image.blit_rect(crystal_floor_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(43 * TILE_SIZE, 0))
 	combined_image.blit_rect(stairs_red_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(44 * TILE_SIZE, 0))
 	combined_image.blit_rect(stairs_purple_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(45 * TILE_SIZE, 0))
@@ -587,6 +563,7 @@ func create_tileset():
 	# Create and Blit ASCII World tiles (indices 83..89)
 	_create_world_ascii_tiles(combined_image)
 	_apply_ascii_dungeon_tiles(combined_image)
+	_create_world_land_tiles(combined_image)
 	var wood_image = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
 	wood_image.fill(Color(0.16, 0.08, 0.03))
 	_draw_ascii_char(wood_image, "#", Color(0.75, 0.46, 0.20))
@@ -1095,7 +1072,8 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 	_blit_ascii_tile(combined_image, 38, specs["door_locked"])
 	combined_image.blit_rect(_make_ice_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(39 * TILE_SIZE, 0))
 	_blit_ascii_tile(combined_image, 40, specs["lava"])
-	# Skip indices 41 (ash) and 42 (volcanic_ash) - use procedural tiles instead
+	# Index 41 (ash, the paved road) keeps its procedural tile
+	combined_image.blit_rect(_make_volcanic_ash_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(42 * TILE_SIZE, 0))
 	_blit_ascii_tile(combined_image, 43, specs["crystal"])
 	_blit_ascii_tile(combined_image, 44, specs["stairs_down"])
 	_blit_ascii_tile(combined_image, 45, specs["stairs_down"])
@@ -1128,6 +1106,24 @@ func _make_plank_tile() -> Image:
 		for x in range(2, TILE_SIZE - 2, 5):
 			img.set_pixel(x, row * 8 + 3, grain)
 	_draw_ascii_char(img, ".", Color(0.42, 0.32, 0.22))
+	return img
+
+# Ground under volcanic ash: the floor's dark ground and dot, with low drifts
+# that run on from tile to tile and a few grey flakes. Static, no embers.
+func _make_volcanic_ash_tile() -> Image:
+	var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.052, 0.046, 0.044))
+	var drift = Color(0.115, 0.098, 0.090)
+	var flake = Color(0.21, 0.185, 0.17)
+	# One step per 4 px, like the glyphs' cells; each drift ends where it began.
+	var rise = [0, 0, 2, 2, 2, 0, 0, 0]
+	for base in [[6, 0], [16, 3], [26, 6]]:
+		for step in 8:
+			var y = base[0] + rise[(step + base[1]) % 8]
+			img.fill_rect(Rect2i(step * 4, y, 4, 2), drift)
+	for at in [Vector2i(4, 12), Vector2i(26, 2), Vector2i(12, 22), Vector2i(28, 20)]:
+		img.fill_rect(Rect2i(at, Vector2i(2, 2)), flake)
+	_draw_ascii_char(img, ".", Color(0.46, 0.40, 0.36))
 	return img
 
 func _make_grass_tile() -> Image:
@@ -1237,7 +1233,7 @@ func _draw_ascii_char(img: Image, ch: String, fg_color: Color, add_glow: bool = 
 		"^": ["..#..", ".#.#.", "#...#", ".....", ".....", ".....", "....."],
 		" ": [".....", ".....", ".....", ".....", ".....", ".....", "....."]
 	}
-	var bitmap = glyphs.get(ch, glyphs["."])
+	var bitmap = glyphs.get(ch, WorldMapTiles.GLYPHS.get(ch, glyphs["."]))
 	var scale = 4
 	var origin = Vector2i(6, 2)
 	
@@ -1297,6 +1293,43 @@ func _draw_ascii_char(img: Image, ch: String, fg_color: Color, add_glow: bool = 
 								if px >= 0 and px < TILE_SIZE and py >= 0 and py < TILE_SIZE:
 									_alpha_blend_pixel(img, px, py, glow_c)
 
+# A glyph on a clear tile, for marks laid over the map (revealed traps): the
+# same 5x7 cells, drop shadow and bevel as the tiles, so it reads as part of
+# the map rather than a font character pasted on top.
+static var _overlay_glyphs := {}
+static func overlay_glyph(bitmap: Array, fg_color: Color) -> ImageTexture:
+	var key = "%s|%s" % [str(bitmap), fg_color.to_html()]
+	if _overlay_glyphs.has(key): return _overlay_glyphs[key]
+	var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	var cell = 4
+	var origin = Vector2i(6, 2)
+	for y in bitmap.size():
+		for x in bitmap[y].length():
+			if bitmap[y][x] != "#": continue
+			for dx in cell:
+				for dy in cell:
+					var sx = origin.x + x * cell + dx + 2
+					var sy = origin.y + y * cell + dy + 2
+					if sx < TILE_SIZE and sy < TILE_SIZE: img.set_pixel(sx, sy, Color(0, 0, 0, 0.45))
+	for y in bitmap.size():
+		for x in bitmap[y].length():
+			if bitmap[y][x] != "#": continue
+			for dx in cell:
+				for dy in cell:
+					var px = origin.x + x * cell + dx
+					var py = origin.y + y * cell + dy
+					if px >= TILE_SIZE or py >= TILE_SIZE: continue
+					var grad = 1.0 - (float(py - origin.y) / float(bitmap.size() * cell)) * 0.3
+					var c = fg_color.lightened(grad * 0.15).darkened((1.0 - grad) * 0.1)
+					if dy == 0 or (dx == 0 and dy <= 1): c = c.lightened(0.25)
+					elif dy == cell - 1: c = c.darkened(0.18)
+					c.a = fg_color.a
+					img.set_pixel(px, py, c)
+	var texture = ImageTexture.create_from_image(img)
+	_overlay_glyphs[key] = texture
+	return texture
+
 func _alpha_blend_pixel(img: Image, x: int, y: int, fg: Color):
 	if x < 0 or x >= TILE_SIZE or y < 0 or y >= TILE_SIZE:
 		return
@@ -1308,6 +1341,22 @@ func _alpha_blend_pixel(img: Image, x: int, y: int, fg: Color):
 		1.0
 	)
 	img.set_pixel(x, y, blended)
+
+# The world map's lands, drawn like the dungeon tiles (see WorldMapTiles).
+func _create_world_land_tiles(combined_image: Image):
+	for entry in WorldMapTiles.bake_list():
+		var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
+		img.fill(entry[1])
+		if entry[4]:
+			# Lamplight or a cave's breath: a soft pool of the glyph's colour.
+			var center = Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
+			for x in range(TILE_SIZE):
+				for y in range(TILE_SIZE):
+					var t = 1.0 - clampf(Vector2(x + 0.5, y + 0.5).distance_to(center) / (TILE_SIZE * 0.5), 0.0, 1.0)
+					if t > 0.0:
+						_alpha_blend_pixel(img, x, y, Color(entry[3].r, entry[3].g, entry[3].b, t * t * 0.22))
+		_draw_ascii_char(img, entry[2], entry[3], entry[4], true)
+		combined_image.blit_rect(img, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(entry[0] * TILE_SIZE, 0))
 
 func _create_world_ascii_tiles(combined_image: Image):
 	var ascii_sea = [

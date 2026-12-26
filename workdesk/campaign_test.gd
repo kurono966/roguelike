@@ -29,17 +29,17 @@ func run_test():
 	check(main.current_floor == 0, "Entered final arena without three cores")
 	campaign.travel(2)
 	check(campaign.in_home() and campaign.visited_destinations.is_empty(), "Fast travel reached an unvisited domain")
-	# Core bosses are reached independently of random colored stairs.
 	for branch in [0, 2, 4]:
-		var entrance_world = Vector2i(8 + branch, 8)
+		var entrance_world = main._dungeon_sites[branch]
 		# First arrival uses the physical transition, never the journal shortcut.
-		main._change_floor(1, branch, false, false, entrance_world)
+		main._change_floor(1, branch)
 		check(campaign.visited_destinations.has(str(branch)), "Physical arrival did not record destination")
 		main._change_floor(0, 0, true, false, main._starting_village_pos)
 		campaign.travel(branch)
 		check(main.current_floor == 1 and main._current_branch == branch, "Hub expedition did not enter requested domain")
-		check(main._world_player_pos == entrance_world, "Fast travel reached an unvisited copy of the domain")
-		check(main.input_handler._get_downstairs_branch() == branch, "Ordinary stairs abandoned selected domain")
+		check(main._world_player_pos == entrance_world, "Fast travel left the entrance of the domain")
+		main.take_stairs(MapDefinitions.CellType.STAIRS)
+		check(main.current_floor == 2 and main._current_branch == branch, "Ordinary stairs abandoned selected domain")
 		main._change_floor(4, branch)
 		var boss = campaign._find_enemy("seal_warden_%d" % branch)
 		check(is_instance_valid(boss), "Core guardian missing")
@@ -66,7 +66,7 @@ func run_test():
 	check(main._current_branch == campaign.FINAL_BRANCH and main.current_floor == 1, "Final entry failed")
 	check(not campaign.pylons[0] and campaign.pylons[1], "Fire core did not disable one amplifier")
 	var guardian = campaign._find_enemy("furnace_guardian")
-	check(is_instance_valid(guardian) and guardian.max_hp == 95, "Earth core did not reduce boss HP")
+	check(is_instance_valid(guardian) and guardian.max_hp == 260, "Earth core did not reduce boss HP")
 	# Dynamic defenses (including the crystal-core reduction) must survive saves.
 	guardian.defense = 2
 	var guardian_save = saver._serialize_enemy(guardian)
@@ -78,7 +78,7 @@ func run_test():
 	restored_guardian.queue_free()
 	var initial_hp = main.player.hp
 	main.player.position = Vector2(25, 26) * 32
-	campaign.boss_cooldown = 0
+	campaign.guardian.rest = 0
 	check(campaign.act_guardian(guardian), "Guardian did not telegraph")
 	check(not campaign.warning_cells.is_empty() and main.player.hp == initial_hp, "Telegraph dealt damage before response turn")
 	var warning_copy = campaign.warning_cells.duplicate()
@@ -87,10 +87,10 @@ func run_test():
 	await process_frame
 	check(root.get_node("GameState").player_name == "勝利試験", "Reload lost player name for victory record")
 	guardian = campaign._find_enemy("furnace_guardian")
-	check(is_instance_valid(guardian) and guardian.defense == 2 and guardian.max_hp == 95, "Full game load lost boss or core effects")
+	check(is_instance_valid(guardian) and guardian.defense == 2 and guardian.max_hp == 260, "Full game load lost boss or core effects")
 	check(campaign.warning_cells == warning_copy, "Reload lost pending warning")
 	# Retreat to a cell outside all warned tiles before resolving the attack.
-	main.player.position = Vector2(25, 27) * 32
+	main.player.position = Vector2(27, 30) * 32
 	check(campaign.act_guardian(guardian), "Pending heat wave did not resolve")
 	check(main.player.hp == initial_hp and campaign.warning_cells.is_empty(), "Dodged attack still damaged player")
 	# Stopping an amplifier costs a turn and is only allowed next to the device.

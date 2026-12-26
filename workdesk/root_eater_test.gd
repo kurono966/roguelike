@@ -7,7 +7,7 @@ class TestTurns extends TurnManager:
 class Spawner extends EnemyManager:
 	func _get_random_enemy_data() -> Dictionary:
 		return EnemyDatabase.get_enemy_def("root_eater")
-	func _get_random_position_in_room(_room: Rect2i) -> Vector2i:
+	func _get_random_position_in_room(_room: Rect2i, _enemy_data: Dictionary = {}) -> Vector2i:
 		return Vector2i(26, 25)
 
 var failures = 0
@@ -21,6 +21,7 @@ func _initialize():
 	call_deferred("run_test")
 
 func run_test():
+	preload("res://actors/enemy/epithets.gd").chance = 0.0 # plain foes only
 	var main = load("res://world/main.tscn").instantiate()
 	root.add_child(main)
 	main.set_process(false)

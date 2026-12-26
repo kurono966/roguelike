@@ -9,6 +9,7 @@ const PREFIXES = [
 	{"name": "鋭い", "attack": 2, "weight": 18},
 	{"name": "堅牢な", "defense": 2, "weight": 18},
 	{"name": "強靭な", "max_hp": 5, "weight": 14},
+	{"name": "冴えた", "intelligence": 2, "weight": 14},
 	{"name": "精密な", "effect": "hit_bonus", "value": 0.10, "weight": 12},
 	{"name": "必殺の", "effect": "crit_bonus", "value": 0.10, "weight": 10},
 	{"name": "貫通する", "effect": "penetration_bonus", "value": 0.15, "weight": 8},
@@ -27,7 +28,9 @@ const SUFFIXES = [
 	{"name": "破砕", "effect": "penetration_bonus", "value": 0.10, "weight": 10}
 ]
 
-static func enhance_item(base_item: BaseItem, level: int = 1) -> BaseItem:
+# least: the lowest rarity it may turn out to be; prefix: the name of one it
+# is to bear (given a rarity that bears any).
+static func enhance_item(base_item: BaseItem, level: int = 1, least: int = Rarity.COMMON, prefix: String = "") -> BaseItem:
 	if not _is_equipment(base_item):
 		var copy = base_item.duplicate(true) as BaseItem
 		copy.ensure_connectors()
@@ -40,22 +43,27 @@ static func enhance_item(base_item: BaseItem, level: int = 1) -> BaseItem:
 	var rng = RandomNumberGenerator.new()
 	rng.randomize()
 	item.generated_level = max(1, level)
-	item.rarity = _roll_rarity(rng)
+	item.rarity = maxi(least, _roll_rarity(rng))
 	item.id = "%s_generated_%d" % [base_item.id, rng.randi()]
 
 	var affix_count = item.rarity
+	var wanted = PREFIXES.filter(func(affix): return affix.name == prefix)
+	if wanted.is_empty(): wanted = PREFIXES
+	# The last prefix is the one that shows in the name.
 	if affix_count >= 1:
-		_apply_affix(item, _pick_weighted(PREFIXES, rng), true, level)
+		_apply_affix(item, _pick_weighted(wanted if affix_count < 3 else PREFIXES, rng), true, level)
 	if affix_count >= 2:
 		_apply_affix(item, _pick_weighted(SUFFIXES, rng), false, level)
 	if affix_count >= 3:
-		_apply_affix(item, _pick_weighted(PREFIXES, rng), true, level)
+		_apply_affix(item, _pick_weighted(wanted, rng), true, level)
 	if affix_count >= 4:
 		_apply_affix(item, _pick_weighted(SUFFIXES, rng), false, level)
 
 	var quality_scale = 1.0 + float(item.rarity) * 0.12
 	item.attack = int(round(item.attack * quality_scale))
 	item.defense = int(round(item.defense * quality_scale))
+	# A mage's gear is made for the mind, as a blade is for the arm.
+	if base_item.intelligence > 0: item.intelligence = int(round(item.intelligence * quality_scale))
 	item.value = max(item.value, 10) * (item.rarity + 1)
 	_generate_connectors(item, rng)
 	_rebuild_name_and_description(item, base_item.name)
@@ -69,7 +77,9 @@ static func _generate_connectors(item: BaseItem, rng: RandomNumberGenerator):
 		return
 	var colors = ["red", "blue", "yellow", "purple"]
 	var preferred = "yellow"
-	if item.attack > item.defense and item.attack > 0:
+	if item.intelligence > item.attack and item.intelligence > item.defense:
+		preferred = "purple"
+	elif item.attack > item.defense and item.attack > 0:
 		preferred = "red"
 	elif item.defense > item.attack and item.defense > 0:
 		preferred = "blue"
@@ -82,9 +92,14 @@ static func _generate_connectors(item: BaseItem, rng: RandomNumberGenerator):
 				candidates.append({"cell": cell, "direction": direction})
 	candidates.shuffle()
 	var connector_count = clamp(1 + int(item.rarity / 2), 1, 3)
+	# A prism port links with any colour: always on legendary gear, sometimes on epic.
+	var prism_slot = -1
+	if item.rarity >= Rarity.LEGENDARY or (item.rarity == Rarity.EPIC and rng.randf() < 0.35):
+		prism_slot = min(connector_count, candidates.size()) - 1
 	for i in range(min(connector_count, candidates.size())):
 		var candidate = candidates[i]
 		var color = preferred if i == 0 else colors[rng.randi_range(0, colors.size() - 1)]
+		if i == prism_slot and i > 0: color = ConnectorRules.PRISM
 		item.connectors.append({"cell": candidate.cell, "direction": candidate.direction, "color": color})
 
 static func _is_equipment(item: BaseItem) -> bool:

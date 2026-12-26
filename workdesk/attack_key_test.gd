@@ -12,6 +12,16 @@ func _check(condition: bool, message: String):
 		failures += 1
 		push_error(message)
 
+# The player's hit rate is derived from equipment, so set it through a test item.
+func _set_player_hit_bonus(bonus: float):
+	var data = main.player.equipment_component.equipment_data
+	data.clear()
+	var item = BaseItem.new("test_accuracy", "命中調整", null, EquipmentSlot.EquipmentType.OFFHAND)
+	item.shape.assign([Vector2i.ZERO])
+	item.connectors_initialized = true
+	item.effects = {"hit_bonus": bonus}
+	data.place_item(item, 0, 0)
+
 func _key(code: Key, echo: bool = false) -> InputEventKey:
 	var event = InputEventKey.new()
 	event.keycode = code
@@ -40,10 +50,9 @@ func _run():
 	main.player.position = Vector2(25, 25) * 32
 	main.player.hp = 500
 	main.player.max_hp = 500
-	main.player.hit_rate = 1.0
 	main.player.status_effects.clear()
 	# Remove equipment procs so attack/retaliation timing is deterministic.
-	main.player.equipment_component.equipment_data.items.clear()
+	_set_player_hit_bonus(2.0)
 	main._traps.clear()
 	for x in range(23, 29):
 		for y in range(23, 29):
@@ -82,12 +91,12 @@ func _run():
 			await get_tree().create_timer(0.15).timeout
 			_check(main.player.get_node("Sprite2D").position.is_equal_approx(Vector2(16, 16)), "Attack left sprite offset")
 	# A miss and a lethal attack must both finish the turn as well.
-	main.player.hit_rate = 0.0
+	_set_player_hit_bonus(-2.0)
 	var hp_before_miss: int = enemy.hp
 	main.input_handler._unhandled_input(_key(KEY_TAB))
 	_check(await _wait_for_control(), "Miss left controls locked")
 	_check(enemy.hp == hp_before_miss, "Guaranteed miss damaged enemy")
-	main.player.hit_rate = 1.0
+	_set_player_hit_bonus(2.0)
 	enemy.hp = 1
 	main.input_handler._unhandled_input(_key(KEY_S))
 	_check(await _wait_for_control(), "Lethal attack left controls locked")

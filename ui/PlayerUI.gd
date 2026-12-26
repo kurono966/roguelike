@@ -1,11 +1,14 @@
 ﻿extends CanvasLayer
 
 const UIAnimations = preload("res://ui/ui_animations.gd")
+const DeepWound = preload("res://actors/deep_wound.gd")
 
 # Status UI references
 var status_panel: PanelContainer
 var hp_bar: ProgressBar
 var hp_label: Label
+var deep_mark: Panel # the end of the HP bar that rest does not refill
+var deep_label: Label
 var mp_bar: ProgressBar
 var mp_label: Label
 var exp_bar: ProgressBar
@@ -15,6 +18,7 @@ var level_val_label: Label
 var gold_val_label: Label
 var hunger_val_label: Label
 var turn_val_label: Label
+var condition_list: VBoxContainer # active buffs and debuffs
 
 # Compatibility dummy references
 var level_label: Label
@@ -26,7 +30,7 @@ var hp_container: Control
 
 # Tween & State
 var current_tween: Tween = null
-var _hp_target = Vector2i(-1, -1)
+var _hp_target = Vector3i(-1, -1, -1)
 var _last_active_skill_id: String = ""
 
 # Skill Bar
@@ -77,7 +81,7 @@ func _ready():
 	status_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	status_panel.offset_left = 20
 	status_panel.offset_top = 20
-	status_panel.custom_minimum_size = Vector2(250, 260)
+	status_panel.custom_minimum_size = Vector2(250, 266)
 	status_panel.add_theme_stylebox_override("panel", get_panel_style())
 	add_child(status_panel)
 	
@@ -113,6 +117,7 @@ func _ready():
 	hp_label = Label.new()
 	hp_label.add_theme_color_override("font_color", Color(0.9, 0.88, 0.85)) # Warm off-white
 	hp_hbox.add_child(hp_label)
+	_add_deep_wound(hp_hbox)
 	vbox.add_child(hp_hbox)
 	
 	# MP Bar Row
@@ -165,7 +170,7 @@ func _ready():
 	# Lv Label
 	var lv_hbox = HBoxContainer.new()
 	var lv_lbl = Label.new()
-	lv_lbl.text = "Lv: "
+	lv_lbl.text = "Lv "
 	lv_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	lv_hbox.add_child(lv_lbl)
 	level_val_label = Label.new()
@@ -177,7 +182,7 @@ func _ready():
 	# Turn Label
 	var turn_hbox = HBoxContainer.new()
 	var turn_lbl = Label.new()
-	turn_lbl.text = "Turn: "
+	turn_lbl.text = "ターン "
 	turn_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	turn_hbox.add_child(turn_lbl)
 	turn_val_label = Label.new()
@@ -189,7 +194,7 @@ func _ready():
 	# Gold Label
 	var gold_hbox = HBoxContainer.new()
 	var gold_lbl = Label.new()
-	gold_lbl.text = "Gold: "
+	gold_lbl.text = "所持金 "
 	gold_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	gold_hbox.add_child(gold_lbl)
 	gold_val_label = Label.new()
@@ -201,7 +206,7 @@ func _ready():
 	# Hunger Label
 	var hunger_hbox = HBoxContainer.new()
 	var hunger_lbl = Label.new()
-	hunger_lbl.text = "Hunger: "
+	hunger_lbl.text = "満腹 "
 	hunger_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	hunger_hbox.add_child(hunger_lbl)
 	hunger_val_label = Label.new()
@@ -209,6 +214,11 @@ func _ready():
 	hunger_val_label.add_theme_color_override("font_color", Color(0.9, 0.88, 0.85))
 	hunger_hbox.add_child(hunger_val_label)
 	grid.add_child(hunger_hbox)
+
+	condition_list = preload("res://ui/condition_list.gd").new()
+	vbox.add_child(condition_list)
+	# The panel grows with the rows by itself, but only shrinks when told to.
+	condition_list.rows_changed.connect(func(): status_panel.reset_size.call_deferred())
 
 	# Pulse animation on ready
 	UIAnimations.pulse(status_panel, 1.02, 0.6)
@@ -263,7 +273,7 @@ func get_slot_style(is_filled: bool, is_selected: bool) -> StyleBoxFlat:
 func create_progress_bar(fill_color: Color) -> ProgressBar:
 	var bar = ProgressBar.new()
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(140, 14)
+	bar.custom_minimum_size = Vector2(120, 14) # leaves room for a deep wound behind the numbers
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	
 	# Background style
@@ -282,13 +292,44 @@ func create_progress_bar(fill_color: Color) -> ProgressBar:
 
 # --- Update Methods called from Game logic ---
 
+func _add_deep_wound(row: HBoxContainer):
+	deep_mark = Panel.new()
+	deep_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	deep_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var look = StyleBoxFlat.new()
+	look.bg_color = Color(DeepWound.COLOR.darkened(0.62), 1.0)
+	look.border_color = DeepWound.COLOR.darkened(0.2)
+	look.border_width_left = 1
+	look.corner_radius_top_right = 2
+	look.corner_radius_bottom_right = 2
+	deep_mark.add_theme_stylebox_override("panel", look)
+	deep_mark.visible = false
+	hp_bar.add_child(deep_mark)
+	deep_label = Label.new()
+	deep_label.add_theme_color_override("font_color", DeepWound.COLOR)
+	deep_label.add_theme_font_size_override("font_size", 14)
+	deep_label.visible = false
+	row.add_child(deep_label)
+
+func _show_deep_wound(deep: int, max_hp: int):
+	if not deep_mark or not deep_label: return
+	deep_mark.visible = deep > 0
+	if deep_label.visible != (deep > 0):
+		deep_label.visible = deep > 0
+		if status_panel: status_panel.reset_size.call_deferred() # a container does not shrink by itself
+	deep_mark.anchor_left = 1.0 - clampf(float(deep) / maxf(1.0, max_hp), 0.0, 1.0)
+	deep_label.text = "深手%d" % deep
+
 func update_hp(current_hp: int, max_hp: int) -> void:
 	if not hp_bar or not hp_label: return
-	var target = Vector2i(current_hp, max_hp)
+	var player = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	var deep = DeepWound.now(player) if player else 0
+	var target = Vector3i(current_hp, max_hp, deep)
 	if target == _hp_target:
 		return
 	_hp_target = target
 	hp_bar.max_value = max_hp
+	_show_deep_wound(deep, max_hp)
 	
 	if current_tween:
 		current_tween.kill()
@@ -333,6 +374,9 @@ func update_hunger(current_hunger: int, max_hunger: int) -> void:
 		else:
 			color = Color(0.9, 0.88, 0.85)
 		hunger_val_label.add_theme_color_override("font_color", color)
+
+func update_conditions(conditions: Array) -> void:
+	if condition_list: condition_list.set_conditions(conditions)
 
 func update_turns(turn_count: int) -> void:
 	if turn_val_label:

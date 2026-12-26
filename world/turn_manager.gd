@@ -5,6 +5,12 @@ var main_node: Node2D
 var player
 var tile_map: TileMap
 
+const Mimic = preload("res://actors/enemy/mimic.gd")
+const TurnbackStatue = preload("res://actors/enemy/turnback_statue.gd")
+const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
+const FallenHeroes = preload("res://world/fallen_heroes.gd")
+const SealWardens = preload("res://world/seal_wardens.gd")
+const Epithets = preload("res://actors/enemy/epithets.gd")
 const CellType = MapDefinitions.CellType
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
@@ -49,10 +55,15 @@ func end_player_turn(action_id: String = ""):
 	
 	main_node._current_game_state = main_node.TurnPhase.ENEMY_TURN
 	main_node._turn_count += 1
-	if main_node.campaign: main_node.campaign.elapsed_turns += 1
+	var arrival_every = main_node.SPAWN_INTERVAL
+	if main_node.campaign:
+		main_node.campaign.elapsed_turns += 1
+		main_node.campaign.heat.advance()
+		main_node.campaign.heroes.advance()
+		arrival_every = main_node.campaign.heat.arrival_every()
 	
 	# Periodic Enemy Spawning
-	if main_node._turn_count % main_node.SPAWN_INTERVAL == 0:
+	if main_node._turn_count % arrival_every == 0:
 		main_node._try_spawn_periodic_enemy()
 		
 	# 影の行動再現（1ターン遅れ）
@@ -126,12 +137,17 @@ func process_enemy_turns():
 	if floor_epoch != main_node._floor_epoch: return
 	if main_node.liquid_manager:
 		main_node.liquid_manager.process_turn()
+	# Floors that were stepped on give way now.
+	if main_node.terrain_features:
+		main_node.terrain_features.process_turn()
+		if floor_epoch != main_node._floor_epoch: return
 	
 	var all_actors = []
 	all_actors.append_array(main_node.get_tree().get_nodes_in_group("enemies"))
 	all_actors.append_array(main_node.get_tree().get_nodes_in_group("npcs"))
 	
-	for child in all_actors:
+	var has_acted = {}
+	for child in Epithets.in_order(all_actors):
 		await player.wait_for_growth_choices()
 		if floor_epoch != main_node._floor_epoch: return
 		# GLOBAL DEATH CHECK
@@ -145,12 +161,17 @@ func process_enemy_turns():
 		if child.is_in_group("allies"):
 			continue
 
+		# A second go is for closing in alone: nothing of the turn passes again.
+		var again = has_acted.has(child)
+		has_acted[child] = true
+		if again and not Epithets.steps_again(child, _get_closest_hostile(child), main_node): continue
+
 		# Recovery advances every world turn, even without a visible target.
-		if child.skill_cooldown > 0:
+		if child.skill_cooldown > 0 and not again:
 			child.skill_cooldown -= 1
 		
 		# Process status effects (DOT)
-		if child.has_method("process_turn_effects"):
+		if child.has_method("process_turn_effects") and not again:
 			child.process_turn_effects()
 		await player.wait_for_growth_choices()
 		if floor_epoch != main_node._floor_epoch: return
@@ -163,15 +184,38 @@ func process_enemy_turns():
 			continue
 			
 		var enemy = child
+		if enemy.enemy_id == Mimic.ID and not enemy.is_npc and Mimic.act(enemy, main_node): continue
+		# Seeing you (or losing you for long enough) decides who can be ambushed.
+		TerrainTactics.update_awareness(enemy, can_actor_see(enemy, player))
+		# Drawn here by the furnace's heat: it comes to where you are until it has seen you.
+		if enemy.hunting:
+			if enemy.noticed_player: enemy.hunting = false
+			else: enemy.last_known_player_pos = player_grid_pos
 		# Residents notice bodies and wanted killers before anything else.
 		if enemy.is_npc and NpcCrime.on_resident_turn(main_node, enemy): continue
 		if enemy.enemy_id == "furnace_guardian" and main_node.campaign:
 			if main_node.campaign.act_guardian(enemy): continue
+		if enemy.enemy_id == SealWardens.SPROUT:
+			main_node.campaign.wardens.grow(enemy)
+			continue
+		if SealWardens.is_one(enemy) and main_node.campaign:
+			var great_blow = await main_node.campaign.wardens.act(enemy)
+			if floor_epoch != main_node._floor_epoch: return
+			if great_blow: continue
+		if TrialMonsters.is_one(enemy):
+			var had_its_way = await TrialMonsters.act(enemy, main_node)
+			if floor_epoch != main_node._floor_epoch: return
+			if had_its_way or not is_instance_valid(enemy) or enemy.hp <= 0: continue
+		if enemy.enemy_id == TurnbackStatue.ID:
+			await TurnbackStatue.act(enemy, main_node)
+			if floor_epoch != main_node._floor_epoch: return
+			continue
 		if enemy.enemy_id == "candle_eater":
 			var ate_or_moved = await preload("res://actors/enemy/candle_eater.gd").act(enemy, main_node)
 			if floor_epoch != main_node._floor_epoch: return
 			if ate_or_moved: continue
-		if enemy.is_gravekeeper and main_node.corpse_manager:
+		if enemy.enemy_id == FallenHeroes.ID and main_node.campaign and main_node.campaign.heroes.drink(enemy): continue
+		if (enemy.is_gravekeeper or FallenHeroes.raises(enemy)) and main_node.corpse_manager:
 			var corpse_action = await main_node.corpse_manager.act(enemy)
 			if floor_epoch != main_node._floor_epoch: return
 			if corpse_action: continue
@@ -428,7 +472,12 @@ func process_enemy_turns():
 					await main_node._try_move_character(ally, best_dir)
 					if floor_epoch != main_node._floor_epoch: return
 
-	print("Enemy turns processing complete. Starting player turn.")
+	# What the player set a while ago goes off now that everybody has moved.
+	if main_node.campaign:
+		await main_node.campaign.arts.tick()
+		if floor_epoch != main_node._floor_epoch: return
+	Epithets.announce(main_node)
+
 	await start_player_turn()
 	if floor_epoch != main_node._floor_epoch: return
 

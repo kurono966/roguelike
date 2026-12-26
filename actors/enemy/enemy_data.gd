@@ -8,6 +8,7 @@ extends Resource
 @export var defense: int = 0
 @export var color: Color = Color.WHITE
 @export var can_swim: bool = false
+@export var can_fly: bool = false
 @export_file("*.png") var sprite: String = ""
 @export var exp: int = 0
 @export var penetration: float = 0.0
@@ -23,6 +24,7 @@ extends Resource
 @export var gravekeeper: bool = false
 @export var is_npc: bool = false
 @export var loot: Dictionary = {}
+@export var butcher_part: String = "" # item only a butchered body yields
 @export var on_hit: Dictionary = {}
 @export var trade_items: Array[Dictionary] = []
 @export var weak: Array[String] = []
@@ -38,6 +40,7 @@ func to_definition() -> Dictionary:
 		"swim": can_swim,
 		"exp": exp
 	}
+	if can_fly: definition["fly"] = true
 	if sprite != "": definition["sprite"] = sprite
 	if penetration != 0.0: definition["penetration"] = penetration
 	if intelligence != 0: definition["intelligence"] = intelligence
@@ -52,6 +55,7 @@ func to_definition() -> Dictionary:
 	if gravekeeper: definition["gravekeeper"] = true
 	if is_npc: definition["is_npc"] = true
 	if not loot.is_empty(): definition["loot"] = loot.duplicate(true)
+	if butcher_part != "": definition["butcher_part"] = butcher_part
 	if not on_hit.is_empty(): definition["on_hit"] = on_hit.duplicate(true)
 	if not trade_items.is_empty(): definition["trade_items"] = trade_items.duplicate(true)
 	if not weak.is_empty(): definition["weak"] = weak.duplicate()

@@ -47,9 +47,10 @@ func run_test():
 	var folk = []
 	for n in get_nodes_in_group("npcs"):
 		if n.is_npc and not n.is_in_group("allies"): folk.append(n)
-	check("enough residents for the test", folk.size() >= 6, str(folk.size()))
-	if folk.size() < 6:
-		quit(1); return
+	# The village rolls its own population (residents plus 1-3 wanderers), which can
+	# be fewer than six; top it up the same way wanderers spawn so the roll never matters.
+	while folk.size() < 6:
+		folk.append(main._spawn_single_npc(EnemyDatabase.get_enemy_def("villager"), Vector2(45, 45) * main.TILE_SIZE))
 	var victim = folk[0]
 	var guard = folk[1]
 	var bystander = folk[2]

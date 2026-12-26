@@ -6,6 +6,7 @@ var log_panel: Panel
 var mode_label: Label
 var _panel_drag: Node
 var log_history: Array = []
+const TEXT_TOP = 25.0
 const MAX_LINES = 250  # 履歴として保持する行数
 enum DisplayMode { NORMAL, EXPANDED, HIDDEN }
 var display_mode: DisplayMode = DisplayMode.NORMAL
@@ -52,7 +53,7 @@ func _ready():
 	log_rich_label.bbcode_enabled = true
 	log_rich_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	log_rich_label.offset_left = 10
-	log_rich_label.offset_top = 25
+	log_rich_label.offset_top = TEXT_TOP
 	log_rich_label.offset_right = -10
 	log_rich_label.offset_bottom = -5
 	
@@ -66,9 +67,8 @@ func _ready():
 	_apply_display_mode()
 	
 	# 初期メッセージ
-	add_log("ローグライクへようこそ！", Color.GOLD)
-	add_log("'H' キーでヘルプを表示", Color.CYAN)
-	add_log("'L'キーでログ：通常 → 拡大 → 非表示", Color.GRAY)
+	add_log("――旅が始まる。", UiPalette.ACCENT)
+	add_log("H：操作の手引き　L：記録の表示を切り替え", UiPalette.TEXT_DIM)
 	
 	print("Enhanced LogUI initialized!")
 
@@ -77,8 +77,11 @@ func add_log(message: String, color: Color = Color.WHITE):
 		# Map input color to dark fantasy palette
 		var final_color = Color(0.75, 0.75, 0.75) # Default/Normal log: thin light gray
 		
+		# Colours already from the UI palette are used as they are.
+		if color in [UiPalette.TEXT, UiPalette.TEXT_DIM, UiPalette.ACCENT, UiPalette.GOOD, UiPalette.BAD, UiPalette.INFO]:
+			final_color = color
 		# Detect standard colors and map them to our limited palette:
-		if color == Color.GREEN or color == Color.GREEN_YELLOW or color == Color(0.3, 1.0, 0.3) or color == Color(0.5, 1.0, 0.5):
+		elif color == Color.GREEN or color == Color.GREEN_YELLOW or color == Color(0.3, 1.0, 0.3) or color == Color(0.5, 1.0, 0.5):
 			final_color = Color(0.35, 0.65, 0.4) # Muted green (good event)
 		elif color == Color.RED or color == Color(1.0, 0.4, 0.2) or color == Color(1.0, 0.5, 0.5) or color == Color.ORANGE:
 			final_color = Color(0.75, 0.25, 0.25) # Muted red (bad event)
@@ -103,7 +106,9 @@ func add_log(message: String, color: Color = Color.WHITE):
 					final_color = Color(0.4, 0.55, 0.75)
 				elif hue >= 0.12 and hue < 0.25: # Yellow/Gold
 					final_color = Color(0.76, 0.68, 0.52)
-				else: # Red/Orange/Purple
+				elif hue >= 0.7 and hue < 0.92: # Purple (crystal, arcane)
+					final_color = Color(0.62, 0.52, 0.76)
+				else: # Red/Orange
 					final_color = Color(0.75, 0.25, 0.25)
 					
 		# BBCode string conversion
@@ -123,7 +128,6 @@ func add_log(message: String, color: Color = Color.WHITE):
 		if log_history.size() > MAX_LINES:
 			log_history = log_history.slice(log_history.size() - MAX_LINES)
 		_update_display()
-		print("Log added: ", message)
 
 func _get_log_context() -> String:
 	var player = get_tree().get_first_node_in_group("player")
@@ -157,8 +161,16 @@ func _update_display():
 		var count: int = entry.get("count", 1)
 		if count > 1: line += " [color=#a6a6a6]×%d[/color]" % count
 		full_text += prefix + line + "\n"
-	log_rich_label.text = full_text
+	log_rich_label.text = full_text.trim_suffix("\n")
+	_show_whole_lines()
 	if preserve_scroll: scroll.call_deferred("set", "value", old_scroll)
+
+# The newest line sits at the foot, so any odd space would cut the top one in half.
+func _show_whole_lines():
+	if log_rich_label.get_line_count() < 2: return
+	var line = log_rich_label.get_line_offset(1) - log_rich_label.get_line_offset(0)
+	var inside = log_panel.size.y - TEXT_TOP + log_rich_label.offset_bottom
+	if line > 0.0 and inside > line: log_rich_label.offset_top = TEXT_TOP + fmod(inside, line)
 
 func _input(event):
 	if event.is_action_pressed("toggle_log") and not event.is_echo():

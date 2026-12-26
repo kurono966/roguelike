@@ -4,6 +4,8 @@ const Motion = preload("res://actors/grid_visual_motion.gd")
 var player
 var tile_map: TileMap
 var failures: int = 0
+# CombatManager reads this from main to drop attacks that outlive a floor change.
+var _floor_epoch: int = 0
 
 func _ready():
 	call_deferred("_run")

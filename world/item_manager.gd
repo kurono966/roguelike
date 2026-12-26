@@ -30,7 +30,7 @@ func spawn_items_for_floor(floor: int, rooms: Array):
 			_spawn_item_in_room(room)
 
 func _spawn_item_in_room(room: Rect2i):
-	var item = _get_random_item(main_node.current_floor)
+	var item = _get_random_item(preload("res://world/furnace_heat.gd").depth_of(main_node))
 	if not item:
 		return
 	
@@ -82,7 +82,6 @@ func spawn_world_item(item: BaseItem, world_pos: Vector2):
 	world_item.add_to_group("entities")
 	
 	main_node.add_child(world_item)
-	print("Spawned item: ", item.name, " at ", target_grid)
 	
 	# Trigger trap if item is dropped on it
 	if main_node.hazard_manager and main_node._traps.has(target_grid):
@@ -158,7 +157,6 @@ func _spawn_torch_in_room(room: Rect2i):
 	torch.add_to_group("torches")
 	
 	main_node.add_child(torch)
-	print("Spawned torch at ", spawn_pos)
 
 func remove_all_items():
 	for item in main_node.get_tree().get_nodes_in_group("items"):

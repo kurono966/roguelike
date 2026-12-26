@@ -9,9 +9,12 @@ const ITEM_DATA_DIR = "res://items/data"
 const ITEM_RESOURCE_FILES = [
 	"butchered_meat.tres",
 	"prime_meat.tres",
+	"bat_ear.tres",
 	"berry.tres",
 	"cross_shield.tres",
+	"ember_sac.tres",
 	"ether.tres",
+	"fire_staff.tres",
 	"fire_sword.tres",
 	"ge_claw.tres",
 	"goblin_arm.tres",
@@ -20,12 +23,15 @@ const ITEM_RESOURCE_FILES = [
 	"high_ether.tres",
 	"high_potion.tres",
 	"hunter_ring.tres",
+	"ice_staff.tres",
+	"kuragen_tentacle.tres",
 	"l_armor.tres",
 	"leather_armor.tres",
 	"life_ring.tres",
 	"long_sword.tres",
 	"mage_robe.tres",
 	"magnum.tres",
+	"mantis_sickle.tres",
 	"minotaur_horn.tres",
 	"mirrored_ge_claw.tres",
 	"pistol.tres",
@@ -39,6 +45,7 @@ const ITEM_RESOURCE_FILES = [
 	"rusty_sword.tres",
 	"scroll_mapping.tres",
 	"scroll_observation.tres",
+	"scroll_return.tres",
 	"scroll_teleport.tres",
 	"silver_gummy.tres",
 	"slime_leg.tres",
@@ -46,6 +53,7 @@ const ITEM_RESOURCE_FILES = [
 	"spider_leg.tres",
 	"swimsuit.tres",
 	"thief_cloak.tres",
+	"thunder_staff.tres",
 	"warp_grass.tres",
 	"wooden_bow.tres",
 	"zakomushi_shell.tres"
@@ -71,20 +79,29 @@ static func get_all_items() -> Array[BaseItem]:
 		return resource_items
 	return _get_fallback_items()
 
+# Loaded once and never handed out directly: without this cache every lookup
+# re-parsed all item files, because nothing else kept the originals alive.
+static var _resource_cache: Array[BaseItem] = []
+
+static func _get_item_resources() -> Array[BaseItem]:
+	if _resource_cache.is_empty():
+		# Use hardcoded list instead of DirAccess (DirAccess doesn't work in exported builds)
+		for file in ITEM_RESOURCE_FILES:
+			var resource = load(ITEM_DATA_DIR + "/" + file)
+			if resource is BaseItem:
+				_resource_cache.append(resource)
+			else:
+				push_warning("[ItemDatabase] Failed to load resource: %s" % file)
+	return _resource_cache
+
+# A deep copy, so shape/effects/connectors edits never reach the cached original.
+static func _copy_item(resource: BaseItem) -> BaseItem:
+	return resource.duplicate(true) as BaseItem
+
 static func _load_items_from_resources() -> Array[BaseItem]:
 	var items: Array[BaseItem] = []
-	
-	# Use hardcoded list instead of DirAccess (DirAccess doesn't work in exported builds)
-	for file in ITEM_RESOURCE_FILES:
-		var resource = load(ITEM_DATA_DIR + "/" + file)
-		if resource is BaseItem:
-			# Use duplicate(false) to avoid calling _init() which would clear shape
-			# .tres files already have @export variables initialized with correct values
-			items.append(resource.duplicate(false))
-		else:
-			print("[ItemDatabase] Failed to load resource: ", file)
-	
-	print("[ItemDatabase] Loaded ", items.size(), " items from resources")
+	for resource in _get_item_resources():
+		items.append(_copy_item(resource))
 	return items
 
 static func _get_fallback_items() -> Array[BaseItem]:
@@ -140,14 +157,14 @@ static func _get_fallback_items() -> Array[BaseItem]:
 
 	# Corner-shaped items
 	var ge_shape = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)]
-	items.append(create_item({"id": "ge_claw", "name": "鉤爪左", "type": -1, "shape": ge_shape, "desc": "[武器] 曲がった鉤爪を左手に固定する武具。\n角を引っ掛けるように斬りつけ、攻撃と器用さが少し上がる。"}))
+	items.append(create_item({"id": "ge_claw", "name": "鉤爪左", "type": -1, "shape": ge_shape, "desc": "[武器] 曲がった鉤爪を左手に固定する武具。\n角を引っ掛けるように斬りつけ、攻撃と技が少し上がる。"}))
 	items.back().attack = 1
 	items.back().dexterity = 1
 
 	var mirrored_ge_shape: Array[Vector2i] = []
 	for cell in ge_shape:
 		mirrored_ge_shape.append(Vector2i(1 - cell.x, cell.y))
-	items.append(create_item({"id": "mirrored_ge_claw", "name": "鉤爪右", "type": -1, "shape": mirrored_ge_shape, "desc": "[武器] 曲がった鉤爪を右手に固定する武具。\n反対向きの角で敵を絡め取り、攻撃と器用さが少し上がる。"}))
+	items.append(create_item({"id": "mirrored_ge_claw", "name": "鉤爪右", "type": -1, "shape": mirrored_ge_shape, "desc": "[武器] 曲がった鉤爪を右手に固定する武具。\n反対向きの角で敵を絡め取り、攻撃と技が少し上がる。"}))
 	items.back().attack = 1
 	items.back().dexterity = 1
 	
@@ -170,6 +187,17 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	}))
 	items.back().attack = 3
 	
+	# Staffs: what a blade is to a fighter (see world/spell_focus.gd)
+	items.append(create_item({"id": "fire_staff", "name": "炎の杖", "type": 0, "shape": [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2), Vector2i(0, 3)] as Array[Vector2i],
+		"desc": "[杖] 先端に消えない火種を抱く杖。\n炎の魔法に知力が1.5倍乗り、炎上の傷みも知力に応じて増す。\n付与スキル: 火炎球",
+		"attack": 1, "intelligence": 4, "max_mp": 2, "effects": {"fire_focus": true}, "granted_skills": ["fireball"]}))
+	items.append(create_item({"id": "ice_staff", "name": "氷の杖", "type": 0, "shape": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i],
+		"desc": "[杖] 溶けない氷の花が咲く杖。\n氷の魔法に知力が1.5倍乗り、凍った敵は3ターン動けず、砕くと2倍のダメージになる。\n付与スキル: 氷雪球",
+		"attack": 1, "intelligence": 4, "max_mp": 3, "effects": {"ice_focus": true}, "granted_skills": ["iceball"]}))
+	items.append(create_item({"id": "thunder_staff", "name": "雷の杖", "type": 0, "shape": [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 2)] as Array[Vector2i],
+		"desc": "[杖] 落雷で裂けた枝の杖。\n雷の魔法に知力が1.5倍乗り、2マス先の敵まで跳び移る。自分の雷に巻き込まれない。\n付与スキル: 紫電",
+		"attack": 1, "intelligence": 4, "max_mp": 2, "effects": {"thunder_focus": true}, "granted_skills": ["lightning"]}))
+	
 	# --- New Items ---
 	
 	# High Potion
@@ -181,6 +209,9 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	# Scroll of Teleportation
 	items.append(create_item({"id": "scroll_teleport", "name": "転移の巻物", "type": -1, "w": 1, "h": 1, "desc": "空間を歪める魔力が込められた巻物。\nランダムな場所へ転移する。"}))
 	
+	# Scroll of the way home
+	items.append(create_item({"id": "scroll_return", "name": "帰郷の巻物", "type": -1, "w": 1, "h": 1, "desc": "家の灯が描かれた巻物。\n読むと、どこからでも始まりの里へ帰れる。一度きり。"}))
+	
 	# Scroll of Magic Mapping
 	items.append(create_item({"id": "scroll_mapping", "name": "千里眼の巻物", "type": -1, "w": 1, "h": 1, "desc": "フロアの構造を見通す巻物。\nマップ全体を明らかにする。"}))
 	
@@ -188,7 +219,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "scroll_observation", "name": "観測の巻物", "type": -1, "w": 1, "h": 1, "desc": "周囲の見える範囲を再構成する巻物。"}))
 	
 	# Potion of Strength
-	items.append(create_item({"id": "potion_str", "name": "怪力の薬", "type": -1, "w": 1, "h": 1, "desc": "飲むと筋肉が隆起する薬。\n力が永続的に上昇する。"}))
+	items.append(create_item({"id": "potion_str", "name": "怪力の薬", "type": -1, "w": 1, "h": 1, "desc": "飲むと20ターンの間、怪力になる薬。\n力+5。押した敵は3マス飛び、重い敵も動かせる。\n投げると、当たった相手が怪力になる。"}))
 
 	# Warp Grass
 	items.append(create_item({"id": "warp_grass", "name": "飛び草", "type": -1, "w": 1, "h": 1, "desc": "食べるとどこかへ飛んでいく草。\n敵に投げつけると...？"}))
@@ -228,7 +259,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": -1,
 		"w": 1,
 		"h": 2,
-		"desc": "[腕] 緑色の細い腕。\n器用さが上昇する。\n付与スキル: 強奪",
+		"desc": "[腕] 緑色の細い腕。\n技が上昇する。\n付与スキル: 強奪",
 		"granted_skills": ["mug"]
 	}))
 	items.back().attack = 1
@@ -268,6 +299,54 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"granted_skills": ["lightning"]
 	}))
 	items.back().intelligence = 2
+	
+	# Giant Mantis Sickle (Penetration)
+	items.append(create_item({
+		"id": "mantis_sickle",
+		"name": "大カマキリの鎌",
+		"type": 0,
+		"shape": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)],
+		"attack": 3,
+		"desc": "[腕] 節の先で折れ曲がった、鋸歯の並ぶ鎌。\n硬い守りの隙間を裂く。",
+		"effects": {"penetration_bonus": 0.15},
+		"granted_skills": []
+	}))
+	
+	# Bat Ear (sees what hides in the grass)
+	items.append(create_item({
+		"id": "bat_ear",
+		"name": "大コウモリの耳",
+		"type": 2,
+		"shape": [Vector2i(0, 0)],
+		"dexterity": 1,
+		"desc": "[耳] 薄く大きな耳。わずかな葉擦れも聞き逃さない。\n付与スキル: 千里眼",
+		"effects": {},
+		"granted_skills": ["clairvoyance"]
+	}))
+	
+	# Ember Lizard Sac (Fireball)
+	items.append(create_item({
+		"id": "ember_sac",
+		"name": "火の粉トカゲの火袋",
+		"type": 2,
+		"shape": [Vector2i(0, 0), Vector2i(0, 1)],
+		"intelligence": 1,
+		"desc": "[喉] 火の粉を溜めこんだ、ほの温かい袋。\n付与スキル: 火炎球",
+		"effects": {},
+		"granted_skills": ["fireball"]
+	}))
+	
+	# Kuragen Tentacle (Swimming and Water Gun)
+	items.append(create_item({
+		"id": "kuragen_tentacle",
+		"name": "クラゲンの触腕",
+		"type": 2,
+		"shape": [Vector2i(0, 0), Vector2i(1, 0)],
+		"dexterity": 1,
+		"desc": "[腕] 半透明でよくしなる触腕。\n水上を移動可能になる。\n付与スキル: 水鉄砲",
+		"effects": {"can_swim": true},
+		"granted_skills": ["water_gun"]
+	}))
 	
 	# Ranged Weapon
 	items.append(create_item({
@@ -351,7 +430,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": -1,
 		"w": 2,
 		"h": 2,
-		"desc": "[防具] 暗闇に溶け込む黒いマント。\nローグの初期装備。\n身軽で器用さが上昇する。"
+		"desc": "[防具] 暗闇に溶け込む黒いマント。\nローグの初期装備。\n身軽で技が上昇する。"
 	}))
 	items.back().defense = 1
 	items.back().dexterity = 2
@@ -387,17 +466,23 @@ static func create_item(p_args: Dictionary) -> BaseItem:
 	
 	return item
 
+# What only a butchered body yields; never found lying about.
+const MONSTER_PARTS = ["slime_leg", "minotaur_horn", "goblin_arm", "spider_leg", "spark_core", "zakomushi_shell",
+	"mantis_sickle", "bat_ear", "ember_sac", "kuragen_tentacle", "butchered_meat", "prime_meat"]
+
+# Gear that is never plain: of at least that rarity, with that prefix if given.
+static func get_fine_gear(floor_depth: int, least_rarity: int, prefix: String = "") -> BaseItem:
+	var kinds = get_all_items().filter(func(item): return item.is_equippable() and not MONSTER_PARTS.has(item.id) and (item.id != "pistol" or floor_depth >= 5))
+	return EquipmentGenerator.enhance_item(kinds.pick_random(), floor_depth, least_rarity, prefix)
+
 static func get_random_item(floor_depth: int = 1) -> BaseItem:
 	var items = get_all_items()
-	
-	# Monster part IDs that should only drop from enemies
-	var monster_parts = ["slime_leg", "minotaur_horn", "goblin_arm", "spider_leg", "spark_core", "butchered_meat", "prime_meat"]
 	
 	# Filter based on floor and type
 	var spawnable_items = []
 	for item in items:
 		# Exclude monster parts from floor loot
-		if monster_parts.has(item.id):
+		if MONSTER_PARTS.has(item.id):
 			continue
 			
 		# Pistol: Deep floors only (e.g. 5+)
@@ -445,6 +530,10 @@ static func get_beginner_item(floor_depth: int = 1) -> BaseItem:
 	return EquipmentGenerator.enhance_item(weighted_pool.pick_random(), floor_depth)
 
 static func get_item_by_id(item_id: String) -> BaseItem:
+	for resource in _get_item_resources():
+		if resource.id == item_id:
+			return _copy_item(resource)
+	# Fallback definitions (used when resources are missing).
 	var items = get_all_items()
 	for item in items:
 		if item.id == item_id:

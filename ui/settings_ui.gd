@@ -9,6 +9,9 @@ var master_volume_slider: HSlider
 var master_volume_label: Label
 var sfx_volume_slider: HSlider
 var sfx_volume_label: Label
+var ambience_volume_slider: HSlider
+var ambience_volume_label: Label
+var ambience_bus_index: int = -1
 
 var master_bus_index: int = -1
 var sfx_bus_index: int = -1
@@ -20,6 +23,7 @@ func _ready():
 	# Get bus indices
 	master_bus_index = AudioServer.get_bus_index("Master")
 	sfx_bus_index = AudioServer.get_bus_index("SFX")
+	ambience_bus_index = Ambience.ensure_bus()
 	
 	# Create panel - use absolute positioning to ensure centering
 	panel = PanelContainer.new()
@@ -101,8 +105,48 @@ func _ready():
 	sfx_volume_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	sfx_hbox.add_child(sfx_volume_label)
 	
+	# Ambience (the place's background sound)
+	var amb_row = _volume_row(vbox, "環境音")
+	ambience_volume_slider = amb_row[0]
+	ambience_volume_label = amb_row[1]
+	ambience_volume_slider.value_changed.connect(_on_ambience_volume_changed)
+
 	# Initialize values
 	_load_volume_settings()
+	ambience_volume_slider.value = AudioServer.get_bus_volume_db(ambience_bus_index)
+	_on_ambience_volume_changed(ambience_volume_slider.value)
+
+func _volume_row(parent: Control, title: String) -> Array:
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	parent.add_child(box)
+	var label = Label.new()
+	label.text = title
+	label.add_theme_color_override("font_color", UiPalette.TEXT)
+	box.add_child(label)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
+	var slider = HSlider.new()
+	slider.min_value = -80
+	slider.max_value = 0
+	slider.step = 1
+	slider.custom_minimum_size = Vector2(90, 0)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slider)
+	var value_label = Label.new()
+	value_label.text = "0 dB"
+	value_label.custom_minimum_size = Vector2(35, 0)
+	value_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	row.add_child(value_label)
+	return [slider, value_label]
+
+func _on_ambience_volume_changed(value: float):
+	if ambience_bus_index < 0: return
+	AudioServer.set_bus_volume_db(ambience_bus_index, value)
+	AudioServer.set_bus_mute(ambience_bus_index, value <= -80)
+	ambience_volume_label.text = "ミュート" if value <= -80 else "%d dB" % int(value)
 
 func _get_panel_style() -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()

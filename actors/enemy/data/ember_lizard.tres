@@ -24,6 +24,7 @@ fire_immune = true
 grass_ignition_chance = 0.0
 is_npc = false
 loot = {}
+butcher_part = "ember_sac"
 on_hit = {}
 trade_items = []
 weak = ["water", "ice"]

@@ -12,6 +12,12 @@ func check(ok: bool, message: String):
 		push_error(message)
 
 func _run():
+	# Elevation (and the liquid flow built on it) is switched off; elevation_disabled_test
+	# covers that state. These checks run again once ElevationMap.ENABLED is true.
+	if not ElevationMap.ENABLED:
+		print("HEIGHT_VISIBILITY_TEST SKIPPED: ElevationMap.ENABLED is false")
+		get_tree().quit(0)
+		return
 	main = load("res://world/main.tscn").instantiate()
 	add_child(main)
 	main.set_process(false)

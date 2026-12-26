@@ -3,9 +3,12 @@ extends CanvasLayer
 ## Announces newly learned skills: a quiet card near the top of the screen
 ## plus a soft two-note chime. Several skills learned at once queue up.
 ## Runs while the game is paused (e.g. under the level-up selection).
+## With the inventory open the card stands beside it, clear of the grids.
 
 const SHOW_SECONDS := 3.2
 const FADE_SECONDS := 0.35
+const SIDE_GAP := 12.0
+const SIDE_MIN_WIDTH := 200.0
 
 var _queue: Array[Dictionary] = []
 var _busy := false
@@ -19,9 +22,10 @@ func _ready():
 
 
 ## player: used to wait for the level-up jingle so the two sounds never overlap.
-func announce(skill_name: String, description: String, player: Node = null) -> void:
+## eyebrow and hint are the small lines above and below (link reactions use their own).
+func announce(skill_name: String, description: String, player: Node = null, eyebrow: String = "SKILL ACQUIRED　—　スキル習得", hint: String = "K でスキルメニュー") -> void:
 	_player = player
-	_queue.append({"name": skill_name, "desc": description})
+	_queue.append({"name": skill_name, "desc": description, "eyebrow": eyebrow, "hint": hint})
 	if not _busy:
 		_show_next()
 
@@ -36,11 +40,14 @@ func _show_next() -> void:
 		await _player.level_up_audio_finished
 	_play_chime()
 
-	var card := _build_card(entry.name, entry.desc)
+	var side := _space_beside_inventory()
+	var card := _build_card(entry, side.size.x)
 	add_child(card)
 	await get_tree().process_frame
 	var view := get_viewport().get_visible_rect().size
 	card.position = Vector2((view.x - card.size.x) * 0.5, 84)
+	if side.has_area():
+		card.position = side.position
 	card.modulate.a = 0.0
 	var rest_y := card.position.y
 	card.position.y = rest_y - 10
@@ -57,12 +64,31 @@ func _show_next() -> void:
 	_show_next()
 
 
-func _build_card(skill_name: String, description: String) -> PanelContainer:
+## The free strip to the right of the open inventory; empty when it is closed
+## or the window is too narrow.
+func _space_beside_inventory() -> Rect2:
+	var game_ui := get_node_or_null("/root/GameUI")
+	var inventory = game_ui.get("unified_ui") if game_ui else null
+	if inventory == null or not inventory.visible:
+		return Rect2()
+	var layout: Control = inventory.get_node_or_null("Layout")
+	if layout == null:
+		return Rect2()
+	var taken := layout.get_global_rect()
+	var width := minf(get_viewport().get_visible_rect().size.x - taken.end.x - SIDE_GAP * 2.0, 320.0)
+	if width < SIDE_MIN_WIDTH:
+		return Rect2()
+	return Rect2(taken.end.x + SIDE_GAP, taken.position.y, width, taken.size.y)
+
+
+## width: fixed card width; 0 lets the text decide.
+func _build_card(entry: Dictionary, width := 0.0) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := UiPalette.modal_style(0)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
+	var margin := 28.0 if width <= 0.0 else 14.0
+	style.content_margin_left = margin
+	style.content_margin_right = margin
 	style.content_margin_top = 16
 	style.content_margin_bottom = 18
 	style.border_color = Color(UiPalette.ACCENT, 0.6)
@@ -74,12 +100,14 @@ func _build_card(skill_name: String, description: String) -> PanelContainer:
 	card.add_child(column)
 
 	var eyebrow := Label.new()
-	UiPalette.style_heading(eyebrow, "SKILL ACQUIRED　—　スキル習得", 12)
+	UiPalette.style_heading(eyebrow, entry.eyebrow, 12)
 	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if width > 0.0:
+		eyebrow.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(eyebrow)
 
 	var title := Label.new()
-	title.text = skill_name
+	title.text = entry.name
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", UiPalette.TEXT)
@@ -92,32 +120,24 @@ func _build_card(skill_name: String, description: String) -> PanelContainer:
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(rule)
 
-	var summary := _first_line(description)
+	var summary := SkillDatabase.first_line(entry.desc)
 	if summary != "":
 		var desc := Label.new()
 		desc.text = summary
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size.x = 360
+		desc.custom_minimum_size.x = 360.0 if width <= 0.0 else width - margin * 2.0
 		desc.add_theme_font_size_override("font_size", 15)
 		desc.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 		column.add_child(desc)
 
 	var hint := Label.new()
-	hint.text = "K でスキルメニュー"
+	hint.text = entry.hint
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", UiPalette.TEXT_FAINT)
 	column.add_child(hint)
 	return card
-
-
-## First sentence/line of a skill description, without BBCode tags.
-func _first_line(description: String) -> String:
-	var regex := RegEx.new()
-	regex.compile("\\[[^\\]]*\\]")
-	var plain := regex.sub(description, "", true).strip_edges()
-	return plain.split("\n")[0].strip_edges() if plain != "" else ""
 
 
 func _play_chime() -> void:

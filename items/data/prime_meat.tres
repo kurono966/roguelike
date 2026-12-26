@@ -6,6 +6,6 @@
 script = ExtResource("1")
 id = "prime_meat"
 display_name = "上質な肉"
-description = "解体で丁寧に取り分けた希少な部位。食べると満腹度が60回復する。"
+description = "解体で丁寧に取り分けた希少な部位。食べごたえがある。"
 shape = Array[Vector2i]([Vector2i(0, 0)])
 restore_hunger = 60

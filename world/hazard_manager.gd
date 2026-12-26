@@ -107,8 +107,8 @@ func electrify_water(start_pos: Vector2i, damage_val: int = -1):
 		if pos.x < 0 or pos.x >= main.MAP_WIDTH or pos.y < 0 or pos.y >= main.MAP_HEIGHT:
 			continue
 		
-		# Check if water
-		if main._map_data[pos.x][pos.y] != main.CellType.WATER:
+		# Check if water (open water or shallows)
+		if not main._is_wet_tile(pos):
 			continue
 		
 		# Add to electrified list
@@ -174,11 +174,25 @@ func electrify_water(start_pos: Vector2i, damage_val: int = -1):
 # Burning Grass / Fire Spread
 # ------------------------------------------------------------------------------
 
-func ignite_grass(pos: Vector2i):
+# Where a fireball comes down. Only fuel on that very tile catches, and from the
+# next turn on the fire creeps to whatever fuel lies next to it.
+func land_fire(pos: Vector2i):
+	if not main._is_flammable_tile(pos) or main._burning_grass.has(pos): return
+	ignite_grass(pos, true)
+	if main._burning_grass.has(pos): main._burning_grass[pos]["fresh"] = true
+
+# A creeping fire takes oil one tile a turn too, instead of the whole slick at once.
+func ignite_grass(pos: Vector2i, creeping: bool = false):
 	# Grass and wooden walls share fire timers, visuals, and save/cache storage.
 	if not main._is_grid_in_bounds(pos):
 		return
 	var cell = main._map_data[pos.x][pos.y]
+	var features = main.terrain_features
+	if features and features.is_shallow(pos):
+		return # waterlogged
+	if features and features.is_oil(pos):
+		features.ignite(pos, creeping)
+		return
 	if cell not in [main.CellType.GRASS, main.CellType.WOOD_WALL]:
 		return
 	if main._burning_grass.has(pos):
@@ -188,6 +202,7 @@ func ignite_grass(pos: Vector2i):
 		"turns_remaining": 5,
 		"spread_chance": 30 if cell == main.CellType.WOOD_WALL else 50
 	}
+	if creeping: main._burning_grass[pos]["creeping"] = true
 	
 	# Visual effect for initial ignition
 	update_burning_grass_visual(pos)
@@ -201,18 +216,23 @@ func process_burning_grass():
 		return
 	
 	var to_remove = []
-	var new_fires = []
+	var new_fires = {} # tile: whether the fire creeps
 	
 	# 1. Collect all entities on burning tiles first to avoid issues with freed nodes in nested loops
 	var entities_on_fire = {} # entity: total_damage
 	if not main or not main.get_tree():
 		return
+	var oil_victims = {}
 	for pos in main._burning_grass.keys():
+		if main._burning_grass[pos].get("fresh", false): continue
+		var is_oil_fire = main._burning_grass[pos].get("oil", false)
 		for entity in main.get_tree().get_nodes_in_group("entities"):
 			if is_instance_valid(entity):
 				var entity_grid = main.tile_map.local_to_map(entity.position)
 				if entity_grid == pos:
-					entities_on_fire[entity] = 2 # Fire damage
+					# Burning oil clings: hotter, and it sets you alight.
+					entities_on_fire[entity] = main.terrain_features.OIL_FIRE_DAMAGE if is_oil_fire else 2
+					if is_oil_fire: oil_victims[entity] = main._burning_grass[pos].get("creeping", false)
 	
 	# 2. Apply damage to each entity once
 	for entity in entities_on_fire.keys():
@@ -221,6 +241,8 @@ func process_burning_grass():
 			if is_fire_immune(entity):
 				continue
 			entity.take_damage(fire_dmg, null, ["fire"])
+			if oil_victims.has(entity) and is_instance_valid(entity) and entity.has_method("apply_effect"):
+				entity.apply_effect("burn", {"duration": 3, "damage": 1, "creeping": oil_victims[entity]})
 			
 			var entity_name = entity.name
 			if "enemy_name" in entity:
@@ -234,6 +256,7 @@ func process_burning_grass():
 	# 3. Spread fire and manage turns
 	for pos in main._burning_grass.keys():
 		var fire_data = main._burning_grass[pos]
+		if fire_data.erase("fresh"): continue # lit this very turn
 		fire_data.turns_remaining -= 1
 		
 		if fire_data.turns_remaining > 0:
@@ -251,13 +274,17 @@ func process_burning_grass():
 					continue
 				
 				# Spread to adjacent fuel without ticking newly lit fires this turn.
-				if main._map_data[adj_pos.x][adj_pos.y] in [main.CellType.GRASS, main.CellType.WOOD_WALL] and not main._burning_grass.has(adj_pos):
-					if randi() % 100 < spread_chance:
-						new_fires.append(adj_pos)
+				if main._is_flammable_tile(adj_pos) and not main._burning_grass.has(adj_pos):
+					# Oil always catches; burning oil always passes it on.
+					var chance = 100 if main.terrain_features.is_oil(adj_pos) else spread_chance
+					if randi() % 100 < chance:
+						new_fires[adj_pos] = new_fires.get(adj_pos, true) and fire_data.get("creeping", false)
 		
 		# Remove if burned out
 		if fire_data.turns_remaining <= 0:
 			to_remove.append(pos)
+			if fire_data.get("oil", false):
+				main.terrain_features.burned_out(pos)
 			# Convert to floor
 			if not fire_data.get("temporary_floor", false):
 				main._map_data[pos.x][pos.y] = main.CellType.FLOOR
@@ -269,7 +296,7 @@ func process_burning_grass():
 	
 	# Add new fires
 	for pos in new_fires:
-		ignite_grass(pos)
+		ignite_grass(pos, new_fires[pos])
 	
 	# Update visuals
 	if not to_remove.is_empty():
@@ -284,7 +311,8 @@ func is_fire_immune(entity) -> bool:
 func try_enemy_grass_ignition(enemy, grid_pos: Vector2i):
 	if grid_pos.x < 0 or grid_pos.x >= main.MAP_WIDTH or grid_pos.y < 0 or grid_pos.y >= main.MAP_HEIGHT:
 		return
-	if main._map_data[grid_pos.x][grid_pos.y] != main.CellType.GRASS or main._burning_grass.has(grid_pos):
+	var on_oil = main.terrain_features and main.terrain_features.is_oil(grid_pos)
+	if (main._map_data[grid_pos.x][grid_pos.y] != main.CellType.GRASS and not on_oil) or main._burning_grass.has(grid_pos):
 		return
 	if randf() <= enemy.grass_ignition_chance:
 		ignite_grass(grid_pos)

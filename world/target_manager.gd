@@ -17,6 +17,9 @@ var targeting_talk: bool = false
 
 # Cursor
 var keyboard_target_grid = Vector2i.ZERO
+# What the camera is centred on while the keys look over the world map, which
+# is wider than the screen; null: the player, as always.
+var view_center = null
 
 # Visuals
 var cursor_sprite: Sprite2D
@@ -26,6 +29,7 @@ var pointer_polygon: Polygon2D
 var range_label: Label
 
 const TILE_SIZE = 32 # Assuming 32, or use MapDefinitions
+const Mimic = preload("res://actors/enemy/mimic.gd")
 
 func setup(main: Node2D):
 	main_node = main
@@ -134,7 +138,6 @@ func start_targeting(source_position: Vector2, range_val: int, item=null, skill_
 	# Set game state in Main
 	main_node.set("_current_game_state", 2) 
 	
-	print("Targeting started. Range: ", range_val)
 
 func start_look_targeting(source_position: Vector2):
 	targeting_look = true
@@ -144,8 +147,8 @@ func start_look_targeting(source_position: Vector2):
 	var player_grid = tile_map.local_to_map(source_position)
 	keyboard_target_grid = player_grid
 	
-	# Look for nearest target in "enemies", "npcs", "allies"
-	var targets = get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("npcs") + get_tree().get_nodes_in_group("allies")
+	# Look for nearest target in "enemies", "npcs", "allies" (nobody is on the world map)
+	var targets = [] if main_node._is_on_world_map else get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("npcs") + get_tree().get_nodes_in_group("allies")
 	var nearest_target = null
 	var min_dist_sq = 999999.0
 	
@@ -170,7 +173,6 @@ func start_look_targeting(source_position: Vector2):
 	# Force updating tooltip immediately so user sees the info of the focused target right away!
 	main_node._update_tooltip()
 	
-	print("Look targeting started.")
 
 func start_talk_targeting(source_position: Vector2):
 	targeting_talk = true
@@ -207,9 +209,9 @@ func start_talk_targeting(source_position: Vector2):
 	if main_node.has_method("_update_tooltip"):
 		main_node._update_tooltip()
 	
-	print("Talk targeting started.")
 
 func cancel_targeting():
+	view_center = null
 	targeting_item = null
 	targeting_skill = null
 	targeting_look = false
@@ -229,15 +231,21 @@ func cancel_targeting():
 		if "tooltip_override_position" in GameUI:
 			GameUI.tooltip_override_position = null
 			
-	print("Targeting cancelled.")
 
 func move_cursor(direction: Vector2i):
-	keyboard_target_grid += direction
+	keyboard_target_grid = _on_map(keyboard_target_grid + direction)
+	if targeting_look and main_node._is_on_world_map: view_center = get_target_pos_global()
 	_update_visuals()
 
 func update_cursor_mouse(global_pos: Vector2):
-	keyboard_target_grid = tile_map.local_to_map(global_pos)
+	keyboard_target_grid = _on_map(tile_map.local_to_map(global_pos))
 	_update_visuals()
+
+# There is nothing beyond the edge of the world map; from a local map one looks
+# on into the neighbouring land.
+func _on_map(cell: Vector2i) -> Vector2i:
+	if not main_node._is_on_world_map: return cell
+	return cell.clamp(Vector2i.ZERO, Vector2i(MapDefinitions.MAP_WIDTH - 1, MapDefinitions.MAP_HEIGHT - 1))
 
 func _update_visuals():
 	cursor_sprite.visible = true
@@ -252,8 +260,9 @@ func _update_visuals():
 	if targeting_skill is Dictionary:
 		var mp_cost = int(targeting_skill.get("mp_cost", 0))
 		var hp_cost = int(targeting_skill.get("hp_cost", 0))
-		range_label.text += "\n消費 MP %d / HP %d" % [mp_cost, hp_cost]
-		if main_node.player.mp < mp_cost:
+		var blood = LinkEffects.blood_price(main_node.player, mp_cost, hp_cost)
+		range_label.text += "\n消費 MP %d / HP %d" % [mini(mp_cost, main_node.player.mp) if blood > 0 else mp_cost, hp_cost + maxi(0, blood)]
+		if blood < 0:
 			insufficient_resources = true
 			range_label.text += " · MP不足"
 		elif main_node.player.hp <= hp_cost:
@@ -261,6 +270,8 @@ func _update_visuals():
 			range_label.text += " · HP不足"
 	if aoe_radius > 0:
 		range_label.text += "\n効果範囲 %d×%dマス" % [aoe_radius * 2 + 1, aoe_radius * 2 + 1]
+	if targeting_skill is Dictionary and targeting_skill.has("delay"):
+		range_label.text += "\n%dターン後に発動" % targeting_skill.delay
 	if line_mode and main_node._is_grid_in_bounds(keyboard_target_grid) and main_node._visible_tiles[keyboard_target_grid.x][keyboard_target_grid.y] and not main_node._has_line_of_sight(tile_map.local_to_map(source_pos), keyboard_target_grid):
 		range_label.text += "\n見通しなし · 射線を確認"
 	range_label.add_theme_color_override("font_color", Color("ffaca6") if out_of_range or insufficient_resources else Color("d0ffdb"))
@@ -283,13 +294,15 @@ func _update_visuals():
 
 	# Update pointer color based on context
 	if is_instance_valid(pointer_polygon):
+		# On the world map it would cover the names written above the places.
+		pointer_polygon.visible = not main_node._is_on_world_map
 		if targeting_talk:
 			pointer_polygon.color = Color(0.25, 1.0, 0.25) # Green for talk
 		elif targeting_look:
 			# If looking, check what's there
 			var target_entity = null
 			for entity in get_tree().get_nodes_in_group("entities"):
-				if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items"):
+				if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items") and not Mimic.is_hidden(entity):
 					var e_grid = tile_map.local_to_map(entity.position)
 					if e_grid == keyboard_target_grid:
 						target_entity = entity
@@ -305,7 +318,7 @@ func _update_visuals():
 			else:
 				# Check if there is an item
 				var has_item = false
-				for item in get_tree().get_nodes_in_group("items"):
+				for item in get_tree().get_nodes_in_group("items") + Mimic.hidden_in(main_node):
 					if is_instance_valid(item):
 						var i_grid = tile_map.local_to_map(item.position)
 						if i_grid == keyboard_target_grid:
@@ -324,7 +337,7 @@ func _update_visuals():
 				# Within range: check what kind of entity we are targeting
 				var target_entity = null
 				for entity in get_tree().get_nodes_in_group("entities"):
-					if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items"):
+					if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items") and not Mimic.is_hidden(entity):
 						var e_grid = tile_map.local_to_map(entity.position)
 						if e_grid == keyboard_target_grid:
 							target_entity = entity
@@ -355,11 +368,8 @@ func is_target_out_of_range() -> bool:
 
 func _process(delta: float):
 	if is_instance_valid(pointer_polygon) and is_instance_valid(cursor_sprite) and cursor_sprite.visible:
-		var time = Time.get_ticks_msec() / 1000.0
-		# Oscillate between -6 and -14 pixels above the top edge of the tile (-TILE_SIZE/2.0 = -16)
-		# So offset ranges from -22 to -30 relative to the center of the tile.
-		var y_bob = -10.0 + sin(time * 10.0) * 4.0
-		pointer_polygon.position = Vector2(0, -TILE_SIZE / 2.0 + y_bob)
+		# Held still just above the tile: markers do not bob or pulse.
+		pointer_polygon.position = Vector2(0, -TILE_SIZE / 2.0 - 10.0)
 
 func get_target_pos_global() -> Vector2:
 	return Vector2(keyboard_target_grid) * TILE_SIZE + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)

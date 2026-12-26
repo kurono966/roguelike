@@ -116,6 +116,11 @@ func run_test():
 	main._visible_tiles[35][35] = false
 	manager.refresh_visibility()
 	check(unseen.visible and unseen.modulate.r < 0.5, "Discovered corpse not remembered in fog")
+	# The scene darkness must not multiply the memory tint into black (like the remembered map).
+	check(unseen.material is CanvasItemMaterial and unseen.material.light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED, "Remembered corpse is darkened twice")
+	main._visible_tiles[35][35] = true
+	manager.refresh_visibility()
+	check(unseen.material == null and unseen.modulate == Color.WHITE, "Corpse back in sight is not lit normally")
 	manager.clear_all()
 	var entry = manager.add_corpse("bat", "保存する残骸", Vector2(28, 26) * 32)
 	var config = ConfigFile.new()

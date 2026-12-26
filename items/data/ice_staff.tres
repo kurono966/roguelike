@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BaseItem" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://items/base_item.gd" id="1_base_item"]
+
+[resource]
+script = ExtResource("1_base_item")
+id = "ice_staff"
+display_name = "氷の杖"
+equipment_type = 0
+attack = 1
+defense = 0
+max_hp = 0
+max_mp = 3
+strength = 0
+dexterity = 0
+intelligence = 4
+value = 0
+description = "[杖] 溶けない氷の花が咲く杖。\n氷の魔法に知力が1.5倍乗り、凍った敵は3ターン動けず、砕くと2倍のダメージになる。\n付与スキル: 氷雪球"
+shape = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)]
+effects = {"ice_focus": true}
+granted_skills = ["iceball"]
+

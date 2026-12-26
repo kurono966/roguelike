@@ -3,6 +3,7 @@ extends Node
 
 # Use the new grid data class
 const InventoryGridData = preload("res://items/inventory_grid_data.gd")
+const BagPacking = preload("res://items/bag_packing.gd")
 
 var bag_data: InventoryGridData
 var equipment_data: InventoryGridData
@@ -20,12 +21,12 @@ func _ready():
 	
 	emit_signal("component_initialized")
 
-# Helper to add item to bag (find free space)
+# Into the first gap it fits, else by fitting the bag's things together again.
 func add_to_bag(item: BaseItem) -> bool:
 	var pos = bag_data.find_free_space(item)
 	if pos.x != -1:
 		return bag_data.place_item(item, pos.x, pos.y)
-	return false
+	return BagPacking.put(bag_data, item)
 
 # Helper to equip item (find free space in equipment grid)
 func equip_item(item: BaseItem) -> bool:
@@ -77,111 +78,37 @@ func get_total_stats() -> Dictionary:
 		stats.hit_bonus += float(item.effects.get("hit_bonus", 0.0))
 		stats.penetration_bonus += float(item.effects.get("penetration_bonus", 0.0))
 
+	# Links between ports, their resonance and the four-colour harmony.
 	var connector_effects = get_connector_effects()
-	stats.attack += connector_effects.attack
-	stats.defense += connector_effects.defense
-	stats.hit_bonus += connector_effects.hit_bonus
-	stats.crit_bonus += connector_effects.crit_bonus
+	for stat in connector_effects:
+		stats[stat] = stats.get(stat, 0) + connector_effects[stat]
 
 	return stats
 
-# Raw edge counts stay separate from player-scaled effects.
-func get_connector_effects() -> Dictionary:
-	var edges = get_connector_bonus()
-	var owner_actor = get_parent()
+func get_connector_links() -> Array:
+	return ConnectorRules.find_links(equipment_data) if equipment_data else []
+
+func get_connector_affinities() -> Dictionary:
 	var affinity = {"red": 0, "blue": 0, "yellow": 0, "purple": 0}
+	var owner_actor = get_parent()
 	if owner_actor and owner_actor.has_method("get_connector_affinity"):
 		for color in affinity: affinity[color] = owner_actor.get_connector_affinity(color)
-	return {
-		"attack": edges.red * (1 + affinity.red),
-		"defense": edges.blue * (1 + affinity.blue),
-		"hit_bonus": float(edges.yellow) * (0.03 + float(affinity.yellow) * 0.01),
-		"crit_bonus": float(edges.purple) * (0.03 + float(affinity.purple) * 0.01)
-	}
+	return affinity
+
+# Raw edge counts stay separate from player-scaled effects.
+func get_connector_effects() -> Dictionary:
+	return ConnectorRules.effects(get_connector_bonus(), get_connector_affinities())
 
 func get_connector_bonus() -> Dictionary:
-	var result = {"red": 0, "blue": 0, "yellow": 0, "purple": 0, "total": 0}
-	if not equipment_data:
-		return result
-	var seen = {}
-	for item in equipment_data.items:
-		item.ensure_connectors()
-		for connector in item.connectors:
-			var cell: Vector2i = connector.get("cell", Vector2i.ZERO)
-			var direction: Vector2i = connector.get("direction", Vector2i.ZERO)
-			var world_cell = item.grid_position + cell
-			var neighbor = equipment_data.get_item_at(world_cell.x + direction.x, world_cell.y + direction.y)
-			if neighbor == null or neighbor == item:
-				continue
-			var opposite = -direction
-			var neighbor_local = world_cell + direction - neighbor.grid_position
-			for other_connector in neighbor.connectors:
-				if other_connector.get("cell", Vector2i.ZERO) != neighbor_local:
-					continue
-				if other_connector.get("direction", Vector2i.ZERO) != opposite:
-					continue
-				var color = str(connector.get("color", ""))
-				if color == str(other_connector.get("color", "")) and result.has(color):
-					var endpoint_a = "%d,%d" % [world_cell.x, world_cell.y]
-					var endpoint_b = "%d,%d" % [world_cell.x + direction.x, world_cell.y + direction.y]
-					var endpoints = [endpoint_a, endpoint_b]
-					endpoints.sort()
-					var key = endpoints[0] + ":" + endpoints[1]
-					if not seen.has(key):
-						seen[key] = true
-						result[color] += 1
-						result.total += 1
-	return result
+	return ConnectorRules.count_links(get_connector_links())
 
-# Get all connected equipment groups (items connected via connectors)
+# Equipment joined by links, as arrays of two or more items.
 func get_connected_groups() -> Array:
-	var groups = []
-	if not equipment_data:
-		return groups
-	
-	var visited = {}
-	
-	for item in equipment_data.items:
-		var item_key = "%s" % item.get_instance_id()
-		if visited.has(item_key):
-			continue
-		
-		# Start a new group
-		var group = []
-		var queue = [item]
-		visited[item_key] = true
-		
-		while queue.size() > 0:
-			var current = queue.pop_front()
-			group.append(current)
-			current.ensure_connectors()
-			
-			# Find all connected neighbors
-			for connector in current.connectors:
-				var cell: Vector2i = connector.get("cell", Vector2i.ZERO)
-				var direction: Vector2i = connector.get("direction", Vector2i.ZERO)
-				var world_cell = current.grid_position + cell
-				var neighbor = equipment_data.get_item_at(world_cell.x + direction.x, world_cell.y + direction.y)
-				
-				if neighbor == null or neighbor == current:
-					continue
-				
-				var opposite = -direction
-				var neighbor_local = world_cell + direction - neighbor.grid_position
-				neighbor.ensure_connectors()
-				
-				# Check if neighbor has matching connector
-				for other_connector in neighbor.connectors:
-					if other_connector.get("cell", Vector2i.ZERO) == neighbor_local \
-					and other_connector.get("direction", Vector2i.ZERO) == opposite \
-					and str(other_connector.get("color", "")) == str(connector.get("color", "")):
-						var neighbor_key = "%s" % neighbor.get_instance_id()
-						if not visited.has(neighbor_key):
-							visited[neighbor_key] = true
-							queue.append(neighbor)
-						break
-		
-		if group.size() > 1:
-			groups.append(group)
-	
-	return groups
+	return ConnectorRules.groups(get_connector_links())
+
+# What the way the equipment is joined does, beyond numbers (LinkReactions).
+func get_link_reactions() -> Array:
+	return LinkReactions.find(equipment_data) if equipment_data else []
+
+func get_link_reaction_ids() -> Array:
+	return LinkReactions.ids_of(get_link_reactions())

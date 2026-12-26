@@ -15,7 +15,8 @@ strength = 0
 dexterity = 0
 intelligence = 0
 value = 0
-description = "傷ついた体を癒やす神秘の薬。\nHPを回復する。"
+description = "傷ついた体を癒やす神秘の薬。\nHPを回復する。
+自然には治らない深手から先に治す。"
 shape = [Vector2i(0, 0)]
 effects = {}
 granted_skills = []

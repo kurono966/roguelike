@@ -56,14 +56,13 @@ func data_checks():
 	check("goblin and bat no longer ignore all defence", float(enemies["goblin"].get("penetration", 0)) < 0.5 and float(enemies["bat"].get("penetration", 0)) < 0.5)
 
 func glyph_checks():
-	var custom_sprite = ["candle_eater", "gravekeeper"]
 	var seen = {}
 	var clashes = []
 	var no_picture = []
 	var ids = EnemyDatabase._get_enemy_map().keys()
 	for id in ids:
 		var def = EnemyDatabase.get_enemy_def(id)
-		if def.get("is_npc", false) or id in custom_sprite: continue
+		if def.get("is_npc", false): continue
 		var e = load("res://actors/enemy/enemy.tscn").instantiate()
 		e.enemy_id = id
 		e.enemy_name = def.get("name", "")
@@ -75,6 +74,26 @@ func glyph_checks():
 		seen[ch] = id
 	check("every creature has its own picture", clashes.is_empty(), str(clashes))
 	check("every creature's picture exists", no_picture.is_empty(), str(no_picture))
+	# One style for all: every sprite is a single glyph of at most 9x9 cells in one
+	# hue. Lit candles (the candle eater's charge) are the only second colour.
+	var odd = []
+	for id in ids:
+		var def = EnemyDatabase.get_enemy_def(id)
+		if def.get("is_npc", false): continue
+		var e = load("res://actors/enemy/enemy.tscn").instantiate()
+		e.apply_definition(def)
+		e.enemy_id = id
+		root.add_child(e)
+		var glow = AsciiArtGenerator.create_ascii_sprite(e._get_ascii_char(), e.base_color.lightened(0.25), true).get_image().get_data()
+		var plain = AsciiArtGenerator.create_ascii_sprite(e._get_ascii_char(), e.base_color.lightened(0.25), false).get_image().get_data()
+		var shown = e.get_node("Sprite2D").texture.get_image().get_data()
+		if shown != glow and shown != plain: odd.append(id)
+		if id == "candle_eater":
+			e.flame_charge = 2
+			var lit = e.get_node("Sprite2D").texture.get_image()
+			check("a fed candle eater shows one lit candle per fire", lit.get_pixel(8, 4).is_equal_approx(AsciiArtGenerator.CANDLE_FLAME) and lit.get_pixel(16, 4).is_equal_approx(AsciiArtGenerator.CANDLE_FLAME) and not lit.get_pixel(24, 4).is_equal_approx(AsciiArtGenerator.CANDLE_FLAME))
+		e.free()
+	check("every creature is drawn in the same glyph style", odd.is_empty(), str(odd))
 
 func status_checks():
 	root.size = Vector2i(1152, 768)

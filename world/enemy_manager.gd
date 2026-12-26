@@ -7,15 +7,23 @@ var map_controller: MapController
 
 const EnemyScene = preload("res://actors/enemy/enemy.tscn")
 const EnemyDatabase = preload("res://actors/enemy/enemy_database.gd")
+const Placement = preload("res://world/placement.gd")
+const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const Epithets = preload("res://actors/enemy/epithets.gd")
 
 # Enemy spawning
 const MAX_ENEMIES_PER_ROOM = 2
 const SPAWN_INTERVAL = 50
 const MAX_ACTIVE_ENEMIES = 105
+# What lives in the volcanic and the crystal dungeon is tougher, so there is
+# less of it: clearing any dungeon should be about the same amount of trouble.
+const CROWD = {4: 0.75, 5: 0.7}
+const DRAWS = 6 # other kinds to try when a room has no place for the one drawn
 
 # Enemy state
 var current_floor: int = 0
 var current_branch: int = 0
+var _walkable: Dictionary = {} # ground within reach on this floor (Placement.on_foot)
 
 const CellType = MapDefinitions.CellType
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
@@ -38,6 +46,7 @@ func spawn_enemies_for_floor(floor: int, branch: int, rooms: Array):
 		_spawn_village_npcs()
 		return
 	
+	_walkable = Placement.on_foot(main_node)
 	for room in rooms:
 		var enemies_in_room = randi() % (MAX_ENEMIES_PER_ROOM + 1)
 		
@@ -46,15 +55,19 @@ func spawn_enemies_for_floor(floor: int, branch: int, rooms: Array):
 		enemies_in_room += depth_bonus
 		
 		for i in range(enemies_in_room):
-			_spawn_enemy_in_room(room)
+			if randf() < CROWD.get(branch, 1.0):
+				_spawn_enemy_in_room(room)
 
 func _spawn_enemy_in_room(room: Rect2i):
 	if current_floor == 6: return
-	var enemy_data = _get_random_enemy_data()
-	if enemy_data.is_empty():
-		return
-	
-	var spawn_pos = _get_random_position_in_room(room)
+	var enemy_data = {}
+	var spawn_pos = Vector2i.ZERO
+	for draw in DRAWS:
+		enemy_data = _get_random_enemy_data()
+		if enemy_data.is_empty():
+			return
+		spawn_pos = _get_random_position_in_room(room, enemy_data)
+		if spawn_pos != Vector2i.ZERO: break
 	if spawn_pos == Vector2i.ZERO:
 		return
 	
@@ -62,15 +75,18 @@ func _spawn_enemy_in_room(room: Rect2i):
 	enemy.position = Vector2(spawn_pos) * TILE_SIZE
 	
 	enemy.apply_definition(enemy_data)
+	var heat = FurnaceHeat.of(main_node)
+	if heat: heat.warm(enemy)
+	Epithets.maybe(enemy, main_node)
 	
 	enemy.add_to_group("enemies")
 	enemy.add_to_group("entities")
 	
 	main_node.add_child(enemy)
-	print("Spawned enemy: ", enemy.enemy_name, " at ", spawn_pos)
 
 func _get_random_enemy_data() -> Dictionary:
-	var all_enemies = EnemyDatabase.get_enemy_definitions(current_floor, current_branch)
+	var depth = FurnaceHeat.depth_of(main_node)
+	var all_enemies = FurnaceHeat.kinds_at(main_node)
 	if all_enemies.is_empty():
 		return {}
 	
@@ -81,7 +97,7 @@ func _get_random_enemy_data() -> Dictionary:
 		var max_floor = enemy_data.get("max_floor", 99)
 		var allowed_branches = enemy_data.get("branches", [])
 		
-		if current_floor < min_floor or current_floor > max_floor:
+		if depth < min_floor or depth > max_floor:
 			continue
 		
 		if not allowed_branches.is_empty() and not allowed_branches.has(current_branch):
@@ -92,38 +108,13 @@ func _get_random_enemy_data() -> Dictionary:
 	if available_enemies.is_empty():
 		return all_enemies.pick_random()
 	
-	return available_enemies.pick_random()
+	var heat = FurnaceHeat.of(main_node)
+	return heat.draw_kind(available_enemies) if heat else available_enemies.pick_random()
 
-func _get_random_position_in_room(room: Rect2i) -> Vector2i:
-	for attempt in range(50):
-		var x = randi_range(room.position.x + 1, room.position.x + room.size.x - 2)
-		var y = randi_range(room.position.y + 1, room.position.y + room.size.y - 2)
-		var pos = Vector2i(x, y)
-		
-		if not map_controller.is_grid_in_bounds(pos):
-			continue
-		
-		var cell = map_controller.map_data[pos.x][pos.y]
-		if cell != CellType.FLOOR and cell != CellType.GRASS:
-			continue
-		
-		# Check if occupied
-		var occupied = false
-		if not main_node or not main_node.get_tree():
-			return Vector2i.ZERO
-		for entity in main_node.get_tree().get_nodes_in_group("entities"):
-			if not is_instance_valid(entity) or entity.is_queued_for_deletion():
-				continue
-			
-			var entity_grid = tile_map.local_to_map(entity.position)
-			if entity_grid == pos:
-				occupied = true
-				break
-		
-		if not occupied:
-			return pos
-	
-	return Vector2i.ZERO
+func _get_random_position_in_room(room: Rect2i, enemy_data: Dictionary = {}) -> Vector2i:
+	if not main_node or not main_node.get_tree():
+		return Vector2i.ZERO
+	return Placement.enemy_cell(main_node, room, enemy_data, _walkable)
 
 func _spawn_village_npcs():
 	# Spawn friendly NPCs in starting village

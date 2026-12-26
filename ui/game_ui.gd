@@ -11,10 +11,13 @@ var help_ui
 var status_ui
 var entity_list_ui
 var settings_ui
+var trade_ui
 var is_visible = false # Inventory visibility
 var is_skill_visible = false
 var is_status_visible = false
 var is_settings_visible = false
+var is_trade_visible: bool:
+	get: return trade_ui != null and trade_ui.visible
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,6 +52,9 @@ func _ready() -> void:
 	settings_ui = preload("res://ui/settings_ui.gd").new()
 	add_child(settings_ui)
 	settings_ui.ui_visibility_changed.connect(_on_settings_visibility_changed)
+	
+	trade_ui = preload("res://ui/trade_ui.gd").new()
+	add_child(trade_ui)
 	
 	print("GameUI loaded successfully")
 	
@@ -110,7 +116,7 @@ func _process(delta):
 			tooltip_panel.position.y = base_pos.y - tooltip_panel.size.y - 4
 
 func _modal_open() -> bool:
-	return is_visible or is_skill_visible or is_status_visible or is_settings_visible 		or help_ui.visible or dialog_menu.visible
+	return is_visible or is_skill_visible or is_status_visible or is_settings_visible 		or help_ui.visible or dialog_menu.visible or is_trade_visible
 
 func show_tooltip(text: String):
 	# Map hover tooltips never float above an open menu.
@@ -247,6 +253,9 @@ func toggle_settings():
 		settings_ui.close()
 	else:
 		settings_ui.open()
+
+func open_trade(main, npc):
+	trade_ui.open(main, npc)
 
 func show_dialog_menu(title: String, options: Array):
 	dialog_menu.show_dialog(title, options)

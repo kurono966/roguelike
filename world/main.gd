@@ -1,6 +1,17 @@
 extends Node2D
 
+const InputManager = preload("res://autoloads/input_manager.gd")
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
+const Mimic = preload("res://actors/enemy/mimic.gd")
+const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const DeepWound = preload("res://actors/deep_wound.gd")
+const JourneyRecord = preload("res://world/journey_record.gd")
+const SealWardens = preload("res://world/seal_wardens.gd")
+const TurnbackStatue = preload("res://actors/enemy/turnback_statue.gd")
+const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
+const FallenHeroes = preload("res://world/fallen_heroes.gd")
+const SpellFocus = preload("res://world/spell_focus.gd")
+const Placement = preload("res://world/placement.gd")
 
 const WHITE_TILE_SOURCE_ID = 2
 const LAYER_VISIBLE = 0
@@ -24,6 +35,7 @@ var memory_tile_map: TileMap
 @onready var camera = $Camera2D
 @onready var hit_sound_player = $HitSoundPlayer
 
+const Epithets = preload("res://actors/enemy/epithets.gd")
 const EnemyScene = preload("res://actors/enemy/enemy.tscn")  # 全エネミー共通シーン
 const WorldItemScene = preload("res://items/world_item.tscn")
 const ItemDatabase = preload("res://items/item_database.gd")
@@ -52,9 +64,8 @@ var liquid_manager
 var _elevation_overlay: Node2D
 var _elevation_blur: Node2D
 var _terrain_foreground: Node2D
-var _current_branch = 0 # 0: Normal, 1: Dangerous/Alternative
-var _previous_branch = 0 # Track the branch we came from for upstairs
-var _descended_stair_type = 0 # Track the stair type we descended from
+var _current_branch = 0 # Which dungeon, see MapDefinitions.DUNGEON_NAMES.
+var _dungeon_sites := {} # Where each sealed dungeon lies on the world map (DungeonSites).
 var current_floor = 0 # Start on floor 0 (Overworld)
 var _is_on_world_map: bool = false
 var _world_map_data: Array = []
@@ -63,8 +74,8 @@ var _world_player_pos: Vector2i = Vector2i.ZERO
 var _ascii_map_layer: CanvasLayer = null
 var _ascii_map_label: RichTextLabel = null
 var _starting_village_pos: Vector2i = Vector2i.ZERO
-var _dungeon_village_pos: Vector2i = Vector2i.ZERO
 var _floor_caches = {} # Caches for all floors: floor_key -> cache_dict
+var _fallen_items = {} # Things that fell down a pit, by the floor they are waiting on (FallenItems).
 var _overworld_preview_maps = {} # Terrain-only local overworld previews around the current area.
 var _village_data = {} # Buildings of the village just generated, waiting for their residents.
 var _visible_tiles = [] # Stores current visibility state
@@ -122,9 +133,13 @@ var _trap_visuals: Dictionary = {} # { Vector2i: Sprite2D } - Visuals for reveal
 var _poison_gas_tiles: Dictionary = {} # { Vector2i: {turns_remaining, density} } - Poison gas obscuring vision and damaging
 var _poison_gas_exposure: Dictionary = {} # { instance_id: consecutive turns in poison gas }
 var _jammed_doors: Dictionary = {} # { Vector2i: true } - Doors with broken locks that cannot be picked
+# Belongs to one floor: stays there when the player leaves (see _pack_floor_state).
+const FLOOR_STATE = ["_traps", "_poison_gas_tiles", "_hazards", "_jammed_doors"]
 var _elevation_map: Array = [] # 2D array of elevation values (0.0-1.0) for overworld maps
 
 var _turn_count: int = 0
+var run_id: int = 0 # tells one journey's records from another's
+var _condition_refresh: float = 0.0
 var _is_ice_sliding := false # True while resolving the extra step on ice.
 var _ice_slide_origin := Vector2i(-1, -1) # Ice tile the last slide started from.
 var _path_ice_reroutes := 0 # Guards click paths that ice keeps knocking off course.
@@ -142,6 +157,12 @@ var player_controller: PlayerController
 var skill_executor: SkillExecutor
 var enemy_manager: EnemyManager
 var corpse_manager
+var world_objects # wilderness objects of the current surface area
+var terrain_features # cracked floor, shallows and oil laid over the ground
+var area_title # the place's name on arrival (ui/area_title.gd)
+var ambience # the place's background sound (world/ambience.gd)
+var motes # specks in the air around the player (world/area_motes.gd)
+var _area_names := {} # world cell -> the name of the settlement there
 var item_manager: ItemManager
 var npc_manager: NPCManager
 var world_map_manager: WorldMapManager
@@ -151,6 +172,7 @@ var campaign
 func _ready():
 	RenderingServer.set_default_clear_color(Color(0.02, 0.02, 0.03, 1.0))
 	randomize()
+	run_id = randi() + 1
 	add_to_group("main")
 	player = get_node_or_null("Player")
 	if not is_instance_valid(player):
@@ -224,6 +246,26 @@ func _ready():
 	corpse_manager.setup(self)
 	add_child(corpse_manager)
 
+	world_objects = preload("res://world/world_object_manager.gd").new()
+	world_objects.setup(self)
+	add_child(world_objects)
+
+	# Drawn with the ground: right above the tile map, under fire and actors.
+	terrain_features = preload("res://world/terrain_features.gd").new()
+	terrain_features.setup(self)
+	add_child(terrain_features)
+	move_child(terrain_features, tile_map.get_index() + 1)
+
+	area_title = preload("res://ui/area_title.gd").new()
+	add_child(area_title)
+	area_title.setup(self)
+	ambience = preload("res://world/ambience.gd").new()
+	add_child(ambience)
+	ambience.setup()
+	motes = preload("res://world/area_motes.gd").new()
+	add_child(motes)
+	motes.setup(self)
+
 	item_manager = ItemManager.new()
 	item_manager.setup(self)
 	add_child(item_manager)
@@ -248,12 +290,6 @@ func _ready():
 		# Force tileset refresh
 		tile_map.tile_set = tile_map.tile_set
 		
-	# Setup WorldEnvironment for subtle 2D bloom/glow
-	var world_env = WorldEnvironment.new()
-	world_env.name = "WorldEnvironment"
-	world_env.environment = load("res://default_environment.tres")
-	add_child(world_env)
-	
 	# Setup memory_tile_map
 	memory_tile_map = TileMap.new()
 	memory_tile_map.name = "MemoryTileMap"
@@ -343,12 +379,14 @@ func _ready():
 	
 	if PlayerUi:
 		PlayerUi.update_floor(current_floor, _current_branch)
+	announce_area()
 	
 	# プレイヤーのHPをUIに反映
 	if PlayerUi and player:
 		PlayerUi.update_hp(player.hp, player.max_hp)
 
 	minimap_controller.setup(self)
+	_refresh_map_header()
 	_draw_height_overlay()
 	minimap_controller.update_minimap()
 
@@ -359,7 +397,36 @@ func _ready():
 	campaign = preload("res://world/campaign_manager.gd").new()
 	add_child(campaign)
 	campaign.setup(self)
-	campaign.call_deferred("on_area_changed", false)
+	campaign.call_deferred("on_area_changed", false, false)
+	if global_gs and global_gs.resume_path != "":
+		var record_path = global_gs.resume_path
+		global_gs.resume_path = ""
+		_resume(record_path)
+	elif global_gs and not global_gs.next_journey.is_empty():
+		var carried = global_gs.next_journey
+		global_gs.next_journey = {}
+		campaign.begin_again(carried)
+
+# 「つづきから」: the record is read behind a curtain, with the world held still.
+func _resume(record_path: String):
+	var curtain = preload("res://ui/loading_curtain.gd").new()
+	add_child(curtain)
+	get_tree().paused = true
+	await get_tree().process_frame
+	var ok = await _load_game(record_path)
+	get_tree().paused = false
+	if not ok:
+		get_tree().change_scene_to_file.call_deferred("res://ui/start_menu.tscn")
+		return
+	curtain.lift()
+
+# Nothing is under way: a good moment to write a record.
+func is_at_rest() -> bool:
+	return _current_game_state == TurnPhase.PLAYER_TURN and not _is_processing_action and not _is_ice_sliding and is_instance_valid(player) and not player.is_moving
+
+func _record_journey():
+	var saver = get_node_or_null("/root/SaveManager")
+	if saver: saver.autosave(self)
 
 func get_random_floor_position() -> Vector2:
 	for i in range(100):
@@ -536,8 +603,7 @@ func _handle_mouse_click(screen_pos: Vector2):
 func request_move_to_tile(target_grid: Vector2i) -> void:
 	# 移動できない場所をクリックした場合は現在の移動を止めない
 	var can_swim = player.can_swim if (player and "can_swim" in player) else false
-	if target_grid.x < 0 or target_grid.x >= MAP_WIDTH or target_grid.y < 0 or target_grid.y >= MAP_HEIGHT \
-			or not _is_walkable(target_grid, can_swim):
+	if not _can_click_move_to(target_grid, can_swim):
 		_log_move_denied()
 		return
 
@@ -577,11 +643,8 @@ func _stop_path_following_state() -> void:
 func _start_path_to(target_grid: Vector2i) -> bool:
 	if not is_instance_valid(player):
 		return false
-	if target_grid.x < 0 or target_grid.x >= MAP_WIDTH or target_grid.y < 0 or target_grid.y >= MAP_HEIGHT:
-		_log_move_denied()
-		return false
 	var can_swim = player.can_swim if "can_swim" in player else false
-	if not _is_walkable(target_grid, can_swim):
+	if not _can_click_move_to(target_grid, can_swim):
 		_log_move_denied()
 		return false
 
@@ -608,14 +671,53 @@ func _start_path_to(target_grid: Vector2i) -> bool:
 	_is_path_following = true
 	return true
 
-# Numpad steps may cut past wall corners, so click routes may too;
-# otherwise pockets entered diagonally (e.g. some stairs) are unreachable.
+# Click paths may extend into the neighboring terrain shown beside the active chunk.
+func _can_click_move_to(pos: Vector2i, can_swim: bool) -> bool:
+	if Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT).has_point(pos):
+		return _is_walkable(pos, can_swim)
+	if current_floor != 0 or _is_on_world_map:
+		return false
+	if not Rect2i(-MAP_WIDTH, -MAP_HEIGHT, MAP_WIDTH * 3, MAP_HEIGHT * 3).has_point(pos):
+		return false
+	var player_grid = tile_map.local_to_map(player.position)
+	return _is_overworld_preview_visible(player_grid, pos) and _is_click_path_tile_walkable(pos, can_swim)
+
+func _is_click_path_tile_walkable(pos: Vector2i, can_swim: bool) -> bool:
+	var chunk = Vector2i(floori(float(pos.x) / MAP_WIDTH), floori(float(pos.y) / MAP_HEIGHT))
+	var local = pos - chunk * Vector2i(MAP_WIDTH, MAP_HEIGHT)
+	if chunk == Vector2i.ZERO:
+		return MapController._can_path_through(_map_data[pos.x][pos.y], _frozen_tiles.has(pos), can_swim, false) and not _is_revealed_trap(pos)
+	var world_pos = _world_player_pos + chunk
+	var preview = _get_overworld_preview_map(world_pos)
+	if preview.is_empty() or _world_map_data[world_pos.x][world_pos.y] in [WorldCell.SEA, WorldCell.MOUNTAIN]:
+		return false
+	var cache: Dictionary = _floor_caches.get("local_overworld_%d_%d" % [world_pos.x, world_pos.y], {})
+	var frozen = cache.get("frozen_tiles", {}).has(local)
+	var trap: Dictionary = cache.get("traps", {}).get(local, {})
+	var cell: int = preview["map_data"][local.x][local.y]
+	return cell != CellType.DOOR_CLOSED and MapController._can_path_through(cell, frozen, can_swim, false) and not trap.get("is_revealed", false)
+
 func _get_click_move_path(from: Vector2i, target: Vector2i) -> Array:
-	var grid = _astar_grid_swim if not _is_on_world_map and player.can_swim else _astar_grid
-	grid.allow_corner_cutting = true
-	var path = Array(grid.get_id_path(from, target))
-	grid.allow_corner_cutting = false
-	return path
+	if Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT).has_point(target):
+		var grid = _astar_grid_swim if not _is_on_world_map and player.can_swim else _astar_grid
+		# Numpad steps may cut past wall corners, so click routes may too;
+		# otherwise pockets entered diagonally (e.g. some stairs) are unreachable.
+		grid.allow_corner_cutting = true
+		var path = Array(grid.get_id_path(from, target))
+		grid.allow_corner_cutting = false
+		return path
+	# Keep the normal actor navigation grids local; expand only this click's route.
+	var grid = AStarGrid2D.new()
+	var start = Vector2i(mini(0, target.x), mini(0, target.y))
+	var end = Vector2i(maxi(MAP_WIDTH, target.x + 1), maxi(MAP_HEIGHT, target.y + 1))
+	grid.region = Rect2i(start, end - start)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ALWAYS # same corner rule as numpad steps
+	grid.update()
+	for x in range(start.x, end.x):
+		for y in range(start.y, end.y):
+			var pos = Vector2i(x, y)
+			grid.set_point_solid(pos, not _is_click_path_tile_walkable(pos, player.can_swim))
+	return Array(grid.get_id_path(from, target))
 
 # 経路上のタイルに敵が残っているか（前進しなかった原因が攻撃かどうかの判定用）
 func _has_hostile_on_tile(grid_pos: Vector2i) -> bool:
@@ -684,23 +786,105 @@ func _resolve_forced_landing(entity, landing_grid: Vector2i) -> bool:
 		return false
 	if "is_flying" in entity and entity.is_flying:
 		return false
+	if entity != player and TerrainTactics.is_key_enemy(entity):
+		return false
 
 	if entity == player:
-		var damage_amount = 10
+		var damage_amount = _fall_damage()
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("落とし穴に落ちて %d のダメージを受けた！" % damage_amount, Color(0.9, 0.2, 0.2))
 		if player.has_method("play_fall_sound"):
 			player.play_fall_sound()
 		player.take_damage(damage_amount, null, ["normal"])
 		if is_instance_valid(player) and player.hp > 0:
-			_change_floor(current_floor + 1, _current_branch, false, true)
+			_fall_to_floor_below()
 	else:
 		var entity_name = entity.enemy_name if "enemy_name" in entity else entity.name
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("%s は落とし穴に落ちた！" % entity_name, Color.ORANGE)
+		if entity.has_method("ensure_inventory_initialized"):
+			entity.ensure_inventory_initialized()
+			for item in entity.inventory_items: FallenItems.drop(self, item, landing_grid, true)
 		entity.queue_free()
 
 	return true
+
+# [name, kicker] of where the player is: a dungeon and its floor, the
+# settlement or kind of land on the surface, nothing on the world map.
+func area_display_name() -> Array:
+	if _is_on_world_map: return ["", ""]
+	if current_floor > 0:
+		return [MapDefinitions.dungeon_name(_current_branch), MapDefinitions.floor_text(current_floor, _current_branch)]
+	if _world_map_data.is_empty() or not _is_grid_in_bounds(_world_player_pos): return ["地上", ""]
+	var cell = _world_map_data[_world_player_pos.x][_world_player_pos.y]
+	if _world_player_pos == _starting_village_pos: return ["始まりの里", "地上"]
+	if cell == WorldCell.VILLAGE:
+		return [_area_names.get(_world_player_pos, "里"), "地上"]
+	if cell == WorldCell.DUNGEON:
+		return ["%sの入口" % MapDefinitions.dungeon_name(dungeon_at(_world_player_pos)), "地上"]
+	var biome = BiomeDefinitions.get_biome_name(cell)
+	return [biome if biome != "Unknown" else "地上", "地上"]
+
+# The view comes up out of black and the place's name shows for a moment.
+# One quiet line of what the place feels like, the first time you arrive.
+# Cycled per kind so the same line does not come twice in a row.
+const ARRIVAL_LINES = {
+	"cave": ["湿った石の匂いがする。", "どこかで水滴の落ちる音がする。", "冷たい空気が足元を流れていく。", "壁の奥から、低い軋みが聞こえた気がした。", "灯りの届かない先は、深い闇に沈んでいる。"],
+	"water": ["水の匂いが濃い。足元の石が濡れている。", "湿った風が頬を撫でていく。", "遠くで水が岩を打つ音が響いている。", "天井から雫が垂れ、水面に小さな輪を描く。"],
+	"forest_cave": ["根と土の匂いが立ちこめている。", "天井を這う根の間で、何かが葉を揺らした。", "胞子が灯りの中をゆっくり漂っている。", "湿った苔が足音を吸い込んでいく。"],
+	"fire": ["熱気が肌を刺す。", "灰の匂いが喉に絡みつく。", "遠くで岩の弾ける音がした。", "足元の石がほのかに温かい。"],
+	"crystal": ["結晶が灯りを受けて、淡く光を返している。", "澄んだ冷気が漂っている。", "どこかで、硝子の触れ合うような音がした。", "足音が結晶の壁に幾重にも反響する。"],
+	"furnace": ["炉の唸りが床を伝わってくる。", "熱を帯びた風が、奥から吹きつけてくる。"],
+	"tower": ["見たことのない足跡が、上へ続いている。", "壁の向こうで、何かが数を数えている。", "窓のない塔に、風の音だけが降りてくる。"],
+	"village": ["家々の窓から灯りが漏れている。", "炊事の煙が細く立ちのぼっている。", "どこかで犬が吠えた。"],
+	"wild": ["夜風が草を渡っていく。", "虫の声が草むらに満ちている。", "雲間から月明かりが落ちている。", "土と草の匂いがする。"],
+}
+var _arrived_areas := {}
+var _arrival_turn := {}
+
+func _arrival_line() -> String:
+	if _is_on_world_map: return ""
+	var key = "%s|%d|%d" % [_world_player_pos, current_floor, _current_branch]
+	if _arrived_areas.has(key): return ""
+	_arrived_areas[key] = true
+	var kind = Ambience.kind_for(self)
+	if current_floor > 0 and _current_branch == 90: kind = "furnace"
+	elif in_tower(): kind = "tower"
+	var lines: Array = ARRIVAL_LINES.get(kind, [])
+	if lines.is_empty(): return ""
+	var index = int(_arrival_turn.get(kind, randi() % lines.size()))
+	_arrival_turn[kind] = index + 1
+	return lines[index % lines.size()]
+
+# Out on the surface the map panel names the place, as the card does.
+func _refresh_map_header() -> void:
+	if current_floor != 0 or _is_on_world_map or not minimap_controller: return
+	var place = area_display_name()
+	if place[0] != "": minimap_controller.update_floor_label(place[0])
+
+func announce_area() -> void:
+	if not is_instance_valid(area_title): return
+	var place = area_display_name()
+	area_title.announce(place[0], place[1])
+	var arrival = _arrival_line()
+	if arrival != "" and has_node("/root/LogUI"):
+		get_node("/root/LogUI").add_log(arrival, UiPalette.TEXT_DIM)
+	_settle_into_area()
+
+# What goes with a place without a word being said: its name over the map, its
+# sounds and what is in its air.
+func _settle_into_area() -> void:
+	_refresh_map_header()
+	if is_instance_valid(ambience): ambience.set_kind(Ambience.kind_for(self))
+	if is_instance_valid(motes): motes.set_kind(Ambience.kind_for(self))
+
+func _standing_on_crumbling_floor() -> bool:
+	return terrain_features != null and is_instance_valid(player) and terrain_features.is_crumbling(tile_map.local_to_map(player.position))
+
+# Falling a floor hurts (15% of max HP + 2, from 3 up to 10) but never kills.
+func _fall_damage() -> int:
+	var damage = clampi(int(round(player.max_hp * 0.15)) + 2, 3, 10)
+	return clampi(damage, 0, maxi(0, player.hp - 1))
 
 # プレイヤーのターン終了処理
 func _end_player_turn(action_floor_epoch: int = -1, action_id: String = ""):
@@ -720,7 +904,9 @@ func _end_player_turn(action_floor_epoch: int = -1, action_id: String = ""):
 		push_error("TurnManager not initialized")
 
 func _advance_world_map_turns(turn_cost: int) -> void:
-	if campaign: campaign.elapsed_turns += turn_cost
+	if campaign:
+		campaign.elapsed_turns += turn_cost
+		campaign.heat.advance() # how far off a dungeon lies is luck, so a step is one turn to the furnace
 	if not is_instance_valid(player) or not player.has_method("on_turn_end"):
 		return
 
@@ -730,7 +916,7 @@ func _advance_world_map_turns(turn_cost: int) -> void:
 		player.on_turn_end()
 
 func _try_spawn_periodic_enemy():
-	if _current_branch == 90 or (campaign and campaign.won): return
+	if _current_branch == 90 or (campaign and campaign.is_finished()): return
 	# Skip periodic spawn in deep village (Floor 6) or overworld villages (Floor 0)
 	if current_floor == 6:
 		return
@@ -745,7 +931,7 @@ func _try_spawn_periodic_enemy():
 	if current_enemies >= MAX_ACTIVE_ENEMIES:
 		return
 
-	var enemy_types = EnemyDatabase.get_enemy_definitions(current_floor, _current_branch)
+	var enemy_types = FurnaceHeat.kinds_at(self)
 	if enemy_types.is_empty(): return
 	
 	# Try to find a valid spawn position (not visible to player)
@@ -783,9 +969,13 @@ func _try_spawn_periodic_enemy():
 		break
 	
 	if success:
-		var type = enemy_types.pick_random()
+		var type = campaign.heat.draw_kind(enemy_types) if campaign else enemy_types.pick_random()
 		var enemy = EnemyScene.instantiate()
 		enemy.apply_definition(type)
+		if campaign and not type.get("is_npc", false):
+			campaign.heat.warm(enemy)
+			campaign.heat.send(enemy)
+			Epithets.maybe(enemy, self)
 
 		enemy.position = spawn_pos
 		
@@ -819,7 +1009,9 @@ func _is_rooted(character) -> bool:
 
 
 func _try_move_character(character, direction: Vector2):
-	if character == player: player.set_pending_action("")
+	if character == player:
+		player.set_pending_action("")
+		if direction != Vector2.ZERO: player.gaze = Vector2i(direction)
 		
 	# World map movement
 	if _is_on_world_map and character == player:
@@ -843,7 +1035,7 @@ func _try_move_character(character, direction: Vector2):
 					WorldCell.FOREST: "森",
 					WorldCell.MOUNTAIN: "山脈",
 					WorldCell.VILLAGE: "村",
-					WorldCell.DUNGEON: "ダンジョン",
+					WorldCell.DUNGEON: "%sの入口" % MapDefinitions.dungeon_name(dungeon_at(target_grid_pos)),
 					WorldCell.ROAD: "街道"
 				}
 				if has_node("/root/LogUI"):
@@ -882,18 +1074,20 @@ func _try_move_character(character, direction: Vector2):
 				exit_dir.y = 1
 				new_local_pos.y = 0
 				
-			# Prevent diagonal corner chunk exits: corners have no connecting roads/exits and lead into walls
-			if exit_dir.x != 0 and exit_dir.y != 0:
-				if has_node("/root/LogUI"):
-					get_node("/root/LogUI").add_log("この角からは移動できない。", Color(0.8, 0.5, 0.5))
-				return false
-				
 			if exit_dir != Vector2i.ZERO:
 				var target_world_pos = _world_player_pos + exit_dir
 				if target_world_pos.x >= 0 and target_world_pos.x < MAP_WIDTH and \
 				   target_world_pos.y >= 0 and target_world_pos.y < MAP_HEIGHT:
 					var cell = _world_map_data[target_world_pos.x][target_world_pos.y]
 					if cell != WorldCell.SEA and cell != WorldCell.MOUNTAIN:
+						# Validate the exact visible destination before changing any world state.
+						var destination = _get_overworld_preview_map(target_world_pos)
+						var destination_cell: int = destination["map_data"][new_local_pos.x][new_local_pos.y]
+						var frozen = _floor_caches.get("local_overworld_%d_%d" % [target_world_pos.x, target_world_pos.y], {}).get("frozen_tiles", {}).has(new_local_pos)
+						if not MapController._can_path_through(destination_cell, frozen, player.can_swim, false) or destination_cell == CellType.DOOR_CLOSED:
+							return false
+						var chunk_shift = Vector2(exit_dir * Vector2i(MAP_WIDTH, MAP_HEIGHT)) * TILE_SIZE
+						var previous_camera_center = camera.get_screen_center_position()
 						# 1. Gather all active allies BEFORE clearing entities so they follow the player
 						var moving_allies = []
 						for ally in get_tree().get_nodes_in_group("allies"):
@@ -927,7 +1121,15 @@ func _try_move_character(character, direction: Vector2):
 						_save_current_floor_to_cache_with_key(old_cache_key)
 
 						# 3. Update world position
+						var grid_shift = exit_dir * Vector2i(MAP_WIDTH, MAP_HEIGHT)
+						for path_step in range(_current_path.size()):
+							_current_path[path_step] = Vector2i(_current_path[path_step]) - grid_shift
+						if _has_pending_path_target:
+							_pending_path_target -= grid_shift
+						# The place in the world and the place in the area belong together:
+						# whatever looks or draws from here on has to find the player there.
 						_world_player_pos = target_world_pos
+						player.position = Vector2(new_local_pos) * TILE_SIZE
 						var cache_key = "local_overworld_%d_%d" % [_world_player_pos.x, _world_player_pos.y]
 						
 						# 4. Clear current screen entities
@@ -963,57 +1165,11 @@ func _try_move_character(character, direction: Vector2):
 								_spawn_traps()
 							_spawn_torches()
 						
-						# 6. Safety check & snap: Ensure new_local_pos is a walkable tile along the entry edge
-						var is_walkable_tile = func(pos: Vector2i) -> bool:
-							if pos.x < 0 or pos.x >= MAP_WIDTH or pos.y < 0 or pos.y >= MAP_HEIGHT:
-								return false
-							var c = _map_data[pos.x][pos.y]
-							return c == CellType.FLOOR or c == CellType.GRASS or c == CellType.ASH or \
-								   c == CellType.VOLCANIC_ASH or c == CellType.CRYSTAL_FLOOR or \
-								   c == CellType.DOOR_OPEN or c == CellType.STAIRS or c == CellType.STAIRS_GOLD or \
-								   (c == CellType.WATER and player.can_swim)
-						
-						if not is_walkable_tile.call(new_local_pos):
-							var found_walkable = false
-							var best_pos = new_local_pos
-							var min_d = 999
-							if exit_dir.x != 0:
-								# Entered from left/right edge, search along the vertical border
-								for test_y in range(MAP_HEIGHT):
-									var p = Vector2i(new_local_pos.x, test_y)
-									if is_walkable_tile.call(p):
-										var d = abs(test_y - new_local_pos.y)
-										if d < min_d:
-											min_d = d
-											best_pos = p
-											found_walkable = true
-							elif exit_dir.y != 0:
-								# Entered from top/bottom edge, search along the horizontal border
-								for test_x in range(MAP_WIDTH):
-									var p = Vector2i(test_x, new_local_pos.y)
-									if is_walkable_tile.call(p):
-										var d = abs(test_x - new_local_pos.x)
-										if d < min_d:
-											min_d = d
-											best_pos = p
-											found_walkable = true
-							if found_walkable:
-								new_local_pos = best_pos
-						
-						# 7. Position player and reset tween / sprite state strictly
-						player.position = Vector2(new_local_pos) * TILE_SIZE
+						# Rebase coordinates, then take the same animated step as inside a chunk.
+						player.position = Vector2(current_grid_pos) * TILE_SIZE - chunk_shift
+						player.move_to_grid(new_local_pos, is_fast_move)
 						_last_player_grid_pos = new_local_pos
 						_pending_pit_warning_grid = Vector2i(-1, -1)
-						if "is_moving" in player:
-							player.is_moving = false
-						var sprite = player.get_node_or_null("Sprite2D")
-						if sprite:
-							if "_move_tween" in player and player._move_tween and player._move_tween.is_valid():
-								player._move_tween.kill()
-							sprite.position = player.sprite_offset
-						var light = player.get_node_or_null("PointLight2D")
-						if light:
-							light.position = Vector2(16, 16)
 
 						if player.has_method("update_terrain_info"):
 							var is_grass = _map_data[new_local_pos.x][new_local_pos.y] == CellType.GRASS
@@ -1035,18 +1191,12 @@ func _try_move_character(character, direction: Vector2):
 							_calculate_fov()
 							_draw_map()
 							
-						camera.position = player.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
+						# Keep the displayed world fixed during the coordinate rebase.
+						camera.position = previous_camera_center - chunk_shift
 						camera.reset_smoothing()
-						
-						var cell_names = {
-							WorldCell.GRASS: "平原",
-							WorldCell.FOREST: "森",
-							WorldCell.VILLAGE: "村",
-							WorldCell.DUNGEON: "ダンジョンの入口",
-							WorldCell.ROAD: "街道"
-						}
-						if has_node("/root/LogUI"):
-							get_node("/root/LogUI").add_log("%s にシームレスに移動した。" % cell_names.get(cell, "地上"), Color(0.2, 0.9, 0.4))
+						camera.force_update_scroll()
+						# Player._process resumes normal camera tracking on the next frame.
+						_settle_into_area()
 						return true
 					else:
 						if has_node("/root/LogUI"):
@@ -1124,7 +1274,7 @@ func _try_move_character(character, direction: Vector2):
 		else:
 			# 敵は intelligence >= 1 の場合のみ扉を開けられる
 			var intel = character.intelligence if "intelligence" in character else 0
-			if intel >= 1:
+			if intel >= 1 or (corpse_manager and corpse_manager.drawn_on == character):
 				_map_data[target_grid_pos.x][target_grid_pos.y] = CellType.DOOR_OPEN
 				_update_shadow_cell(target_grid_pos)
 				_update_astar_tile(target_grid_pos, false)
@@ -1207,6 +1357,13 @@ func _try_move_character(character, direction: Vector2):
 				# Allow walking over items for now
 				continue
 				
+			if character == player and Mimic.is_hidden(child):
+				if _is_path_following:
+					_has_pending_path_target = false
+					_cancel_active_auto_movement()
+				Mimic.touch(child, self)
+				player.set_pending_action("move")
+				return true
 			if _is_hostile(character, child):
 					await _handle_attack(character, child)
 					# Ensure visibility and map redraw after combat resolution so entities aren't drawn at stale positions
@@ -1277,7 +1434,7 @@ func _try_move_character(character, direction: Vector2):
 	if character != player and "grass_ignition_chance" in character and character.grass_ignition_chance > 0.0:
 		_try_enemy_grass_ignition(character, target_grid_pos)
 		
-	if character != player and new_cell_type == CellType.WATER and "enemy_id" in character and character.enemy_id == "spark_slime":
+	if character != player and _is_wet_tile(target_grid_pos) and "enemy_id" in character and character.enemy_id == "spark_slime":
 		_electrify_water(target_grid_pos)
 	
 	if character == player and player.has_method("update_terrain_info"):
@@ -1285,10 +1442,15 @@ func _try_move_character(character, direction: Vector2):
 		var is_water = new_cell_type == CellType.WATER
 		var is_crystal = new_cell_type == CellType.CRYSTAL_FLOOR
 		player.update_terrain_info(is_grass, is_water, is_crystal)
+	if character == player and is_instance_valid(ambience) and not _is_on_world_map:
+		ambience.footstep(Ambience.surface_for(self, target_grid_pos))
 	
 	# Cure burn if moving into water
 	if new_cell_type == CellType.WATER and character.has_method("remove_effect"):
 		character.remove_effect("burn")
+	# Cracked floor starts to give way, shallows douse, burning feet light oil.
+	if terrain_features:
+		terrain_features.on_enter(character, target_grid_pos)
 		
 	# Check for traps
 	if hazard_manager and _traps.has(target_grid_pos):
@@ -1318,7 +1480,7 @@ func _try_move_character(character, direction: Vector2):
 				break
 				
 		if new_cell_type == CellType.PIT:
-			var damage_amount = 10
+			var damage_amount = _fall_damage()
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("落とし穴に落ちて %d のダメージを受けた！" % damage_amount, Color(0.9, 0.2, 0.2))
 			if player.has_method("play_fall_sound"):
@@ -1326,7 +1488,7 @@ func _try_move_character(character, direction: Vector2):
 			player.take_damage(damage_amount, null, ["normal"])
 			
 			if is_instance_valid(player) and player.hp > 0:
-				_change_floor(current_floor + 1, _current_branch, false, true)
+				_fall_to_floor_below()
 
 		_calculate_fov()
 		_draw_map()
@@ -1388,7 +1550,6 @@ func _try_ice_slide(from: Vector2i, dir: Vector2i) -> void:
 	await _try_move_character(player, Vector2(dir))
 	_is_ice_sliding = false
 
-
 func _process(delta):
 	_update_height_camera(delta)
 	# Tooltip Logic
@@ -1404,6 +1565,11 @@ func _process(delta):
 		PlayerUi.update_exp(player.exp, player.exp_to_next_level)
 		PlayerUi.update_hunger(player.hunger, player.max_hunger)
 		PlayerUi.update_turns(player.turn_counter)
+		_condition_refresh -= delta
+		if _condition_refresh <= 0.0:
+			_condition_refresh = 0.1
+			PlayerUi.update_conditions(Conditions.list(player, self))
+			if campaign: campaign.refresh_requests()
 	
 	# 保留中のクリック移動を開始する
 	_drain_pending_path_target()
@@ -1439,6 +1605,11 @@ func _update_tooltip():
 		grid_pos = tile_map.local_to_map(mouse_pos)
 		GameUI.tooltip_override_position = null
 
+	if _is_on_world_map:
+		if _is_grid_in_bounds(grid_pos): GameUI.show_tooltip(_world_cell_tooltip(grid_pos))
+		else: GameUI.hide_tooltip()
+		return
+
 	# Check if tile matches any entity
 	# Only if visible or explored? Typically only if visible in FOV.
 	
@@ -1472,8 +1643,9 @@ func _update_tooltip():
 				hp_str = "HP: %d" % child.hp
 				
 			var status = ""
-			if child.has_method("is_paralyzed") and child.is_paralyzed():
-				status = " [麻痺]"
+			var conditions = Conditions.of_creature(child, self)
+			if not conditions.is_empty():
+				status = " [%s]" % "・".join(conditions.map(func(c): return c.name))
 				
 			var weak_str = ""
 			var resist_str = ""
@@ -1481,6 +1653,9 @@ func _update_tooltip():
 				weak_str = "\n弱点: " + ", ".join(child.weaknesses)
 			if "resistances" in child and child.resistances.size() > 0:
 				resist_str = "\n耐性: " + ", ".join(child.resistances)
+
+			if "warden" in child and SealWardens.is_one(child):
+				resist_str += "\n" + SealWardens.NATURE[SealWardens.branch_of(child)]
 
 			var npc_debug_str = ""
 			var is_npc_character = child.is_in_group("npcs") \
@@ -1497,6 +1672,11 @@ func _update_tooltip():
 			var t_dict = {"fire":"炎", "ice":"氷", "electric":"雷", "water":"水", "blunt":"打撃", "pierce":"刺突", "magic":"魔法"}
 			for en_key in t_dict.keys():
 				tooltip_text = tooltip_text.replace(en_key, t_dict[en_key])
+			if Epithets.is_titled(child): tooltip_text += "\n" + Epithets.describe(child)
+			if "enemy_id" in child and child.enemy_id == FallenHeroes.ID: tooltip_text += "\n" + FallenHeroes.describe_risen(child)
+			if "enemy_id" in child and TrialMonsters.is_one(child): tooltip_text += "\n" + TrialMonsters.describe(child)
+			if "enemy_id" in child and child.enemy_id == TurnbackStatue.ID: tooltip_text += "\n" + TurnbackStatue.describe(child)
+			if "enemy_id" in child and child.enemy_id == Mimic.ID and Mimic.prize(child): tooltip_text += "\n倒すと %s を落とす" % Mimic.prize(child).name
 			if "enemy_id" in child and child.enemy_id == "candle_eater":
 				tooltip_text += "\n火・松明を食べる：蓄火 %d/3（攻撃＋%d）\n死亡時：%s" % [child.flame_charge, child.flame_charge * 2, "残り火なし" if child.flame_charge == 0 else "周囲%dマスに残り火" % (2 if child.flame_charge == 3 else 1)]
 			break
@@ -1518,13 +1698,26 @@ func _update_tooltip():
 					tooltip_text = child.item_data.name
 					if VillageLife.is_owned(child.item_data):
 						tooltip_text += "（%sの持ち物）" % VillageLife.owner_name_of(child.item_data)
+					tooltip_text += _restore_line(child.item_data)
 					break
+
+	if tooltip_text == "":
+		for fake in Mimic.hidden_in(self):
+			if fake.visible and tile_map.local_to_map(fake.position) == grid_pos: tooltip_text = Mimic.false_name(Mimic.prize(fake)) + _restore_line(Mimic.prize(fake)) # or the missing line would give it away
 
 	if tooltip_text == "" and corpse_manager:
 		for corpse in corpse_manager.corpses:
 			if corpse.death_grid == grid_pos and corpse.visible:
-				tooltip_text = "%s の死体 / 残骸" % corpse.enemy_name
+				tooltip_text = corpse_manager.describe(corpse)
 				break
+
+	if tooltip_text == "" and world_objects:
+		var object_here = world_objects.object_at(grid_pos)
+		if object_here and object_here.visible:
+			tooltip_text = world_objects.describe(object_here)
+
+	if tooltip_text == "" and terrain_features and _is_grid_in_bounds(grid_pos) and _explored_tiles[grid_pos.x][grid_pos.y]:
+		tooltip_text = terrain_features.describe(grid_pos)
 
 	# Check stairs if no entity or item found
 	if tooltip_text == "" and _is_grid_in_bounds(grid_pos):
@@ -1816,7 +2009,7 @@ func _start_auto_explore():
 	if enemies_in_view.size() > 0:
 		var log_ui0 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui0 and log_ui0.has_method("add_log"):
-			log_ui0.add_log("敵が見えているため自動探索を開始できません。", Color(1.0, 0.6, 0.3))
+			log_ui0.add_log("敵が見えている。自動探索はできない。", Color(1.0, 0.6, 0.3))
 		return
 
 	var start_grid = tile_map.local_to_map(player.position)
@@ -1967,7 +2160,7 @@ func _find_path_to_nearest_visible_item(start_grid: Vector2i) -> Array:
 	if not _is_auto_explore_walkable(start_grid):
 		return []
 	var best_path: Array = []
-	for item in get_tree().get_nodes_in_group("items"):
+	for item in get_tree().get_nodes_in_group("items") + Mimic.hidden_in(self):
 		if not is_instance_valid(item) or item.is_queued_for_deletion():
 			continue
 		if not (item is Node2D):
@@ -1995,21 +2188,23 @@ func _is_stairs_cell(cell_type: int) -> bool:
 func _is_grid_in_bounds(grid_pos: Vector2i) -> bool:
 	return grid_pos.x >= 0 and grid_pos.x < MAP_WIDTH and grid_pos.y >= 0 and grid_pos.y < MAP_HEIGHT
 
+func _restore_line(item: BaseItem) -> String:
+	return "\n回復：" + item.restore_text() if item.restore_text() != "" else ""
+
 func _get_stairs_tooltip(cell_type: int) -> String:
-	match cell_type:
-		CellType.STAIRS:
-			return "通常の階段\n次の通常階層へ降ります。"
-		CellType.STAIRS_BLUE:
-			return "青い階段 - 水域\n水場が多い分岐へ降ります。\n水棲の敵が出やすい階層です。"
-		CellType.STAIRS_GREEN:
-			return "緑の階段 - 草地\n草や森が多い分岐へ降ります。\n炎に弱い敵や草地の戦闘が増えます。"
-		CellType.STAIRS_RED:
-			return "赤い階段 - 火山\n溶岩と灰の分岐へ降ります。\n火属性の危険が高い階層です。"
-		CellType.STAIRS_PURPLE:
-			return "紫の階段 - 結晶洞\n結晶床が広がる分岐へ降ります。\n魔法や硬い敵に注意が必要です。"
-		CellType.STAIRS_GOLD:
-			return "金色の階段\n始まりのダンジョンへ降ります。"
-	return "階段\n次の階層へ降ります。"
+	if current_floor == 0:
+		var branch = _dungeon_behind(cell_type)
+		return "%sの入口\n%s" % [MapDefinitions.dungeon_name(branch), DungeonSites.ABOUT.get(branch, "")]
+	if cell_type == CellType.STAIRS_GOLD:
+		return "出口\n地上へ戻ります。"
+	return ("上り階段\n%s へ登ります。" if in_tower() else "下り階段\n%s へ降ります。") % MapDefinitions.floor_label(current_floor + 1, _current_branch)
+
+func _world_cell_tooltip(cell: Vector2i) -> String:
+	if cell == _starting_village_pos: return "始まりの里\n%sの入口があります。" % MapDefinitions.dungeon_name(10)
+	if _world_map_data[cell.x][cell.y] == WorldCell.DUNGEON:
+		var branch = dungeon_at(cell)
+		return "%sの入口\n%s" % [MapDefinitions.dungeon_name(branch), DungeonSites.ABOUT.get(branch, "")]
+	return BiomeDefinitions.get_biome_name(_world_map_data[cell.x][cell.y])
 
 func _get_terrain_tooltip(cell_type: int) -> String:
 	match cell_type:
@@ -2032,7 +2227,7 @@ func _get_terrain_tooltip(cell_type: int) -> String:
 		CellType.ICE:
 			return "氷\n凍った地面です。\n乗ると同じ方向へもう1マス滑ります。"
 		CellType.LAVA:
-			return "溶岩\n触れるとダメージを受けます。\n火耐性が必要です。"
+			return "溶岩\n歩いては入れません。\n突き飛ばされて落ちると、大きなダメージを受けて燃え上がります。\n敵を突き落とすこともできます。"
 		CellType.ASH:
 			return "街道\n舗装された道路です。\n通常の移動が可能です。"
 		CellType.VOLCANIC_ASH:
@@ -2042,7 +2237,7 @@ func _get_terrain_tooltip(cell_type: int) -> String:
 		CellType.CRYSTAL_FLOOR:
 			return "結晶床\n魔法の力が宿る地面です。\n魔法攻撃が強化される可能性があります。"
 		CellType.PIT:
-			return "穴\n落ちるとダメージを受けます。\n飛行能力がないと通過できません。"
+			return "穴\n落ちるとダメージを受け、下の階に出ます。物を落とすと下の階に落ちます。\n飛行能力がないと通過できません。"
 		CellType.TREE:
 			return "木\n通過できません。\n果実がなることがあります。"
 		CellType.TREE_FRUIT:
@@ -2051,7 +2246,8 @@ func _get_terrain_tooltip(cell_type: int) -> String:
 			return "岩\n通過できません。\n破壊することはできません。"
 	return ""
 
-func _find_path_to_nearest_stairs(start_grid: Vector2i) -> Array:
+# `up`: look for the stairs up instead of down. Known traps are walked around.
+func _find_path_to_nearest_stairs(start_grid: Vector2i, up := false, avoid_traps := true) -> Array:
 	if start_grid.x < 0 or start_grid.x >= MAP_WIDTH or start_grid.y < 0 or start_grid.y >= MAP_HEIGHT:
 		return []
 
@@ -2072,7 +2268,8 @@ func _find_path_to_nearest_stairs(start_grid: Vector2i) -> Array:
 	while not queue.is_empty():
 		var current: Vector2i = queue.pop_front()
 
-		if _is_stairs_cell(_map_data[current.x][current.y]):
+		var here = _map_data[current.x][current.y]
+		if here == CellType.STAIRS_UP if up else _is_stairs_cell(here):
 			target_stairs = current
 			break
 
@@ -2092,9 +2289,11 @@ func _find_path_to_nearest_stairs(start_grid: Vector2i) -> Array:
 			# DOOR_OPEN is treated as floor. DOOR_CLOSED is now walkable (will be opened automatically).
 			# DOOR_LOCKED is not walkable (requires lock picking).
 			# ICE is walkable (frozen water).
-			var is_walkable = (cell == CellType.FLOOR or cell == CellType.STAIRS or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE or cell == CellType.STAIRS_GOLD or cell == CellType.DOOR_OPEN or cell == CellType.DOOR_CLOSED or cell == CellType.ICE or _frozen_tiles.has(nxt))
+			var is_walkable = (cell == CellType.FLOOR or cell == CellType.STAIRS or cell == CellType.STAIRS_UP or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE or cell == CellType.STAIRS_GOLD or cell == CellType.DOOR_OPEN or cell == CellType.DOOR_CLOSED or cell == CellType.ICE or _frozen_tiles.has(nxt))
 			
 			if not is_walkable:
+				continue
+			if avoid_traps and _is_revealed_trap(nxt):
 				continue
 
 			# Diagonal check (prevent clipping corners of walls)
@@ -2123,7 +2322,8 @@ func _count_explored_tiles() -> int:
 				count += 1
 	return count
 
-func _start_auto_move_to_stairs():
+# Z walks to the nearest known stairs down, Shift+Z (`up`) to the stairs up.
+func _start_auto_move_to_stairs(up := false):
 	if _current_game_state != TurnPhase.PLAYER_TURN:
 		return
 	if _is_processing_action:
@@ -2145,7 +2345,14 @@ func _start_auto_move_to_stairs():
 		return
 
 	var start_grid = tile_map.local_to_map(player.position)
-	if _is_stairs_cell(_map_data[start_grid.x][start_grid.y]):
+	var kind = "上り階段" if up != in_tower() else "下り階段"
+	if up and current_floor == 0:
+		var log_ui_surface = get_tree().root.get_node_or_null("LogUI")
+		if log_ui_surface and log_ui_surface.has_method("add_log"):
+			log_ui_surface.add_log("地上に上り階段はない。", Color(0.8, 0.8, 0.8))
+		return
+	var here = _map_data[start_grid.x][start_grid.y]
+	if here == CellType.STAIRS_UP if up else _is_stairs_cell(here):
 		var log_ui1 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui1 and log_ui1.has_method("add_log"):
 			log_ui1.add_log("もう階段の上にいる。", Color(0.8, 0.8, 0.8))
@@ -2154,14 +2361,19 @@ func _start_auto_move_to_stairs():
 	# 経路計算前にパスファインディンググリッドを更新（凍結タイルなどの変更を反映）
 	_setup_pathfinding()
 	
-	var path = _find_path_to_nearest_stairs(start_grid)
+	var path = _find_path_to_nearest_stairs(start_grid, up)
 	if path.size() <= 1:
 		var log_ui2 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui2 and log_ui2.has_method("add_log"):
-			log_ui2.add_log("たどり着ける既知の下り階段がない。", Color(0.8, 0.8, 0.8))
+			if _find_path_to_nearest_stairs(start_grid, up, false).size() > 1:
+				log_ui2.add_log("%sへの道は罠でふさがれている。" % kind, Color(1.0, 0.6, 0.3))
+			else:
+				log_ui2.add_log("たどり着ける既知の%sがない。" % kind, Color(0.8, 0.8, 0.8))
 		return
 
 	_enemies_at_path_start = 0
+	_path_ice_reroutes = 0
+	_ice_slide_origin = Vector2i(-1, -1)
 	_current_path = path
 	_path_index = 1
 	_path_stop_on_new_enemy = true
@@ -2177,7 +2389,9 @@ func _start_auto_move_to_stairs():
 
 	var log_ui3 = get_tree().root.get_node_or_null("LogUI")
 	if log_ui3 and log_ui3.has_method("add_log"):
-		log_ui3.add_log("階段へ向かう（%d歩）" % (path.size() - 1), Color(0.7, 0.9, 1.0))
+		var goal = "迷宮の入口" if current_floor == 0 else kind
+		if current_floor > 0 and _map_data[path.back().x][path.back().y] == CellType.STAIRS_GOLD: goal = "出口の階段"
+		log_ui3.add_log("%sへ向かう（%d歩）" % [goal, path.size() - 1], Color(0.7, 0.9, 1.0))
 
 func _find_path_to_nearest_unexplored(start_grid: Vector2i) -> Array:
 	if not _is_auto_explore_walkable(start_grid):
@@ -2235,10 +2449,18 @@ func _start_rest():
 			log_ui.add_log("敵が近くにいるので休憩できない...", Color(1.0, 0.6, 0.3))
 		return
 	
-	_is_resting = true
+	if _standing_on_crumbling_floor():
+		if has_node("/root/LogUI"):
+			get_node("/root/LogUI").add_log("足元が崩れかけていて休めない！", Color(0.95, 0.6, 0.35))
+		return
 	# Remember which resources we want to recover
-	_rest_target_hp = player and player.hp < player.max_hp
+	_rest_target_hp = player and player.hp < DeepWound.ceiling(player)
 	_rest_target_mp = player and player.mp < player.max_mp
+	if player and not _rest_target_hp and not _rest_target_mp and DeepWound.now(player) > 0:
+		player.deep_wound_told = false
+		DeepWound.tell(player)
+		return
+	_is_resting = true
 	var log_ui2 = get_tree().root.get_node_or_null("LogUI")
 	if log_ui2 and log_ui2.has_method("add_log"):
 		log_ui2.add_log("休憩を開始した...", Color(0.8, 0.9, 1.0))
@@ -2267,7 +2489,7 @@ func _continue_rest():
 	
 	# Stop based on what we intended to recover at start
 	if player:
-		var hp_full = player.hp >= player.max_hp
+		var hp_full = player.hp >= DeepWound.ceiling(player)
 		var mp_full = player.mp >= player.max_mp
 		var should_stop = false
 		# 両方減っていた場合: どちらかが満タンになったら停止
@@ -2317,6 +2539,7 @@ func _continue_rest():
 
 func _handle_attack(attacker, defender):
 	if attacker == player:
+		player.look_toward(tile_map.local_to_map(defender.position))
 		player.set_pending_action("attack")
 		# 攻撃で敵が倒れたり移動した場合も、元のクリック経路へ前進しない。
 		if _is_path_following:
@@ -2334,7 +2557,7 @@ func _handle_attack(attacker, defender):
 	# Spark Slime Water Electrification on attack
 	if is_instance_valid(attacker) and "enemy_id" in attacker and attacker.enemy_id == "spark_slime":
 		var att_grid = tile_map.local_to_map(attacker.position)
-		if _map_data[att_grid.x][att_grid.y] == CellType.WATER:
+		if _is_wet_tile(att_grid):
 			_electrify_water(att_grid)
 
 func _spawn_enemies():
@@ -2350,14 +2573,18 @@ func _handle_butcher():
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("足元や隣に解体できる死体がない。", Color.GRAY)
 		return
-	var stats = corpse_manager.get_butchery_stats(player)
+	if _standing_on_crumbling_floor():
+		if has_node("/root/LogUI"):
+			get_node("/root/LogUI").add_log("足元が崩れかけている！ まず離れよう。", Color(0.95, 0.6, 0.35))
+		return
+	var stats = corpse_manager.get_butchery_stats(player, corpse)
 	var origin = player.position
 	var log_ui = get_node_or_null("/root/LogUI")
 	if log_ui:
-		if corpse.person:
-			log_ui.add_log("埋葬開始：%dターン。Escで中断" % stats.turns, Color(0.7, 0.7, 0.75))
+		if corpse.person or corpse.hero != "":
+			log_ui.add_log("%s：%dターン。%sで中断" % ["弔いを始めた" if corpse.hero != "" else "埋葬開始", stats.turns, InputManager.cancel_key()], Color(0.7, 0.7, 0.75))
 		else:
-			log_ui.add_log("解体開始：%dターン、成功率%d%%、特別入手率%d%%（成功時）。Escで中断" % [stats.turns, roundi(stats.success * 100), roundi(stats.special * 100)], Color(0.8, 0.65, 0.45))
+			log_ui.add_log("解体開始：%dターン、成功率%d%%。狙える部位：%s %d%%（成功時）。%sで中断" % [stats.turns, roundi(stats.success * 100), corpse_manager.special_item(corpse).name, roundi(stats.special * 100), InputManager.cancel_key()], Color(0.8, 0.65, 0.45))
 	_is_butchering = true
 	_is_processing_action = true
 	var completed = 0
@@ -2545,7 +2772,11 @@ func _spawn_village_npcs():
 							break
 				if not occupied:
 					var type = npc_types.pick_random()
-					_spawn_single_npc(type, Vector2(rx, ry) * TILE_SIZE)
+					# Every village has someone who deals in everything, shop or not.
+					var peddler = i == 0 and not get_tree().get_nodes_in_group("npcs").any(func(n): return not n.is_queued_for_deletion() and n.is_npc and n.enemy_id == "merchant")
+					if peddler: type = EnemyDatabase.get_enemy_def("merchant")
+					var npc = _spawn_single_npc(type, Vector2(rx, ry) * TILE_SIZE)
+					if peddler: npc.enemy_name = "行商人"
 					spawned += 1
 					success = true
 					break
@@ -2553,6 +2784,7 @@ func _spawn_village_npcs():
 			print("Village NPC Spawn: Failed to find valid position for NPC #", i)
 	
 	if has_node("/root/LogUI"):
+		if village.has("name"): _area_names[_world_player_pos] = str(village["name"])
 		var arrival = "%sに辿り着いた。" % village["name"] if village.has("name") else "平穏な里に辿り着いた。"
 		get_node("/root/LogUI").add_log(arrival, Color(0.1, 1.0, 0.5))
 
@@ -2580,11 +2812,11 @@ func _spawn_single_npc(type: Dictionary, pos: Vector2) -> Node:
 	npc.add_to_group("entities")
 	add_child(npc)
 	npc.visible = false
-	print("NPC Spawned: ", npc.enemy_name, " at ", pos)
 	return npc
 
 func _generate_map(local_type: int = -1):
 	if corpse_manager: corpse_manager.clear_all()
+	_clear_floor_state()
 	_liquid_state.clear()
 	var preview_key = "local_overworld_%d_%d" % [_world_player_pos.x, _world_player_pos.y]
 	if current_floor == 0 and _overworld_preview_maps.has(preview_key):
@@ -2593,6 +2825,8 @@ func _generate_map(local_type: int = -1):
 		_height_data = ElevationMap.normalize(preview.get("height_data", []), MAP_WIDTH, MAP_HEIGHT)
 		_rooms = preview["rooms"].duplicate(true)
 		_village_data = preview.get("village", {}).duplicate(true)
+		if world_objects: world_objects.load_generated(preview.get("world_objects", []))
+		if terrain_features: terrain_features.load_generated(preview.get("terrain_features", []))
 		_overworld_preview_maps.erase(preview_key)
 		_visible_tiles.resize(MAP_WIDTH)
 		_explored_tiles.resize(MAP_WIDTH)
@@ -2603,19 +2837,14 @@ func _generate_map(local_type: int = -1):
 			_explored_tiles[x].resize(MAP_HEIGHT)
 			for y in range(MAP_HEIGHT):
 				_visible_tiles[x][y] = false
-				_explored_tiles[x][y] = false
+				_explored_tiles[x][y] = preview.get("explored_cells", {}).has(Vector2i(x, y))
 		return
 
-	var is_starting = false
-	var is_dungeon = false
-	if current_floor == 0 and local_type == WorldCell.VILLAGE:
-		if _world_player_pos == _starting_village_pos:
-			is_starting = true
-		elif _world_player_pos == _dungeon_village_pos:
-			is_dungeon = true
-			
-	var result = map_controller.generate_map(current_floor, _current_branch, local_type, is_starting, is_dungeon)
+	var is_starting = current_floor == 0 and local_type == WorldCell.VILLAGE and _world_player_pos == _starting_village_pos
+	var result = map_controller.generate_map(current_floor, _current_branch, local_type, is_starting)
 	_village_data = result.get("village", {})
+	if world_objects: world_objects.load_generated(result.get("world_objects", []))
+	if terrain_features: terrain_features.load_generated(result.get("terrain_features", []))
 	_map_data = map_controller.map_data
 	_height_data = ElevationMap.generate(_map_data)
 	_rooms = map_controller.rooms
@@ -2637,6 +2866,8 @@ func _setup_pathfinding():
 	_astar_grid_swim = map_controller.astar_grid_swim
 	_astar_grid_fly = map_controller.astar_grid_fly
 
+# The one table of which tile picture shows which ground; everything that draws
+# the map asks here.
 func _get_map_cell_atlas_coords(map_data: Array, x: int, y: int) -> Vector2i:
 	var cell_type = map_data[x][y]
 	var atlas_coords = Vector2i(0, 0)
@@ -2711,6 +2942,9 @@ func _get_map_cell_atlas_coords(map_data: Array, x: int, y: int) -> Vector2i:
 			atlas_coords.x = 81
 		CellType.ROCK:
 			atlas_coords.x = 82
+	# The tower's next floor lies above, and so does its first one seen from outside.
+	if cell_type == CellType.STAIRS and (in_tower() or (current_floor == 0 and dungeon_at(_world_player_pos) == MapDefinitions.TOWER)): atlas_coords.x = 77
+	elif cell_type == CellType.STAIRS_UP and in_tower(): atlas_coords.x = 17
 	return atlas_coords
 
 func _get_overworld_preview_map(chunk_pos: Vector2i) -> Dictionary:
@@ -2731,8 +2965,7 @@ func _get_overworld_preview_map(chunk_pos: Vector2i) -> Dictionary:
 	var cell = _world_map_data[chunk_pos.x][chunk_pos.y]
 	var generator = DungeonGenerator.new()
 	var is_starting = cell == WorldCell.VILLAGE and chunk_pos == _starting_village_pos
-	var is_dungeon = cell == WorldCell.VILLAGE and chunk_pos == _dungeon_village_pos
-	var result = generator.generate_map(0, _current_branch, cell, self, is_starting, is_dungeon)
+	var result = generator.generate_map(0, _current_branch, cell, self, is_starting)
 	generator.free()
 	_world_player_pos = previous_world_pos
 	
@@ -2740,9 +2973,49 @@ func _get_overworld_preview_map(chunk_pos: Vector2i) -> Dictionary:
 		"map_data": result["map_data"].duplicate(true),
 		"rooms": result["rooms"].duplicate(true),
 		"height_data": ElevationMap.generate(result["map_data"]),
-		"village": result.get("village", {}).duplicate(true)
+		"village": result.get("village", {}).duplicate(true),
+		"world_objects": result.get("world_objects", []).duplicate(true),
+		"terrain_features": result.get("terrain_features", []).duplicate(true)
 	}
 	return _overworld_preview_maps[cache_key]
+
+# What is in sight beyond the edge of this area, counted on from its own tiles,
+# and the area it was seen from. Looking (_look_beyond_border, part of working
+# out the view) is all that adds to what is remembered of the land next door.
+# Drawing only shows it: it is called from many places, and at times when the
+# player's position and the area do not belong together yet.
+var _beyond_sight := {}
+var _beyond_seen_from := Vector2i(-1, -1)
+
+func _look_beyond_border(from: Vector2i, radius: int):
+	_beyond_sight.clear()
+	_beyond_seen_from = _world_player_pos
+	if current_floor != 0 or _is_on_world_map or not _is_grid_in_bounds(from): return
+	if Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT).encloses(Rect2i(from - Vector2i.ONE * radius, Vector2i.ONE * (radius * 2 + 1))): return
+	for x in range(from.x - radius, from.x + radius + 1):
+		for y in range(from.y - radius, from.y + radius + 1):
+			var pos = Vector2i(x, y)
+			if _is_grid_in_bounds(pos) or Vector2(from).distance_to(Vector2(pos)) > radius: continue
+			if _has_overworld_preview_line_of_sight(from, pos) and _remember_beyond_border(pos): _beyond_sight[pos] = true
+
+# Returns false where the world ends.
+func _remember_beyond_border(pos: Vector2i) -> bool:
+	var chunk = Vector2i(floori(float(pos.x) / MAP_WIDTH), floori(float(pos.y) / MAP_HEIGHT))
+	var local = pos - chunk * Vector2i(MAP_WIDTH, MAP_HEIGHT)
+	var area = _world_player_pos + chunk
+	var preview = _get_overworld_preview_map(area)
+	if preview.is_empty(): return false
+	var key = "local_overworld_%d_%d" % [area.x, area.y]
+	var known: Dictionary = _floor_caches[key] if _floor_caches.has(key) else preview
+	if _floor_caches.has(key):
+		if known.explored_tiles[local.x][local.y]: return true
+		known.explored_tiles[local.x][local.y] = true
+	else:
+		if not known.has("explored_cells"): known["explored_cells"] = {}
+		if known.explored_cells.has(local): return true
+		known.explored_cells[local] = true
+	known.erase("packed") # what was put ready for the save no longer holds (JourneyRecord)
+	return true
 
 func _get_overworld_preview_cell(display_pos: Vector2i) -> int:
 	var chunk_delta = Vector2i.ZERO
@@ -2771,6 +3044,7 @@ func _has_overworld_preview_line_of_sight(from_grid: Vector2i, to_grid: Vector2i
 	for p in line_points:
 		if p == from_grid or p == to_grid:
 			continue
+		if _steam_tiles.has(p): return false
 		var cell = _get_overworld_preview_cell(p)
 		if cell in [CellType.WALL, CellType.WOOD_WALL] or cell == CellType.DOOR_CLOSED or cell == CellType.DOOR_LOCKED or cell == CellType.TREE or cell == CellType.TREE_FRUIT or cell == CellType.ROCK:
 			return false
@@ -2781,21 +3055,28 @@ func _is_overworld_preview_visible(player_grid: Vector2i, tile_coords: Vector2i)
 		return false
 	return _has_overworld_preview_line_of_sight(player_grid, tile_coords)
 
-func _draw_overworld_preview_map(preview_map: Array, offset: Vector2i, player_grid: Vector2i) -> void:
+func _draw_overworld_preview_map(preview_map: Array, offset: Vector2i) -> void:
+	var chunk_pos = _world_player_pos + Vector2i(offset.x / MAP_WIDTH, offset.y / MAP_HEIGHT)
+	var key = "local_overworld_%d_%d" % [chunk_pos.x, chunk_pos.y]
+	var cached: Dictionary = _floor_caches.get(key, {})
+	var glimpsed: Dictionary = _overworld_preview_maps.get(key, {}).get("explored_cells", {})
+	if cached.is_empty() and glimpsed.is_empty(): return
 	for x in range(MAP_WIDTH):
 		for y in range(MAP_HEIGHT):
+			if not (glimpsed.has(Vector2i(x, y)) if cached.is_empty() else cached["explored_tiles"][x][y]): continue
 			var tile_coords = Vector2i(x, y) + offset
-			if not _is_overworld_preview_visible(player_grid, tile_coords):
-				continue
+			var visible_now = _beyond_seen_from == _world_player_pos and _beyond_sight.has(tile_coords)
 			var atlas_coords = _get_map_cell_atlas_coords(preview_map, x, y)
-			tile_map.set_cell(LAYER_VISIBLE, tile_coords, 0, atlas_coords)
+			if visible_now:
+				tile_map.set_cell(LAYER_VISIBLE, tile_coords, 0, atlas_coords)
+			elif is_instance_valid(memory_tile_map):
+				memory_tile_map.set_cell(0, tile_coords, 0, atlas_coords)
+			else:
+				tile_map.set_cell(LAYER_MEMORY, tile_coords, 0, atlas_coords)
 
 func _draw_overworld_neighbor_previews() -> void:
 	if current_floor != 0 or _is_on_world_map:
 		return
-	if not is_instance_valid(player):
-		return
-	var player_grid = tile_map.local_to_map(player.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0))
 	for dx in range(-1, 2):
 		for dy in range(-1, 2):
 			if dx == 0 and dy == 0:
@@ -2804,7 +3085,7 @@ func _draw_overworld_neighbor_previews() -> void:
 			var preview = _get_overworld_preview_map(chunk_pos)
 			if preview.is_empty():
 				continue
-			_draw_overworld_preview_map(preview["map_data"], Vector2i(dx * MAP_WIDTH, dy * MAP_HEIGHT), player_grid)
+			_draw_overworld_preview_map(preview["map_data"], Vector2i(dx * MAP_WIDTH, dy * MAP_HEIGHT))
 
 # Keep atmospheric effects above elevation/grass (1) and fire (2),
 # below items (4) and actors (5). Shared by both map renderers.
@@ -2844,99 +3125,14 @@ func _draw_map():
 			if _explored_tiles[x][y]:
 				var cell_type = _map_data[x][y]
 				var tile_coords = Vector2i(x, y)
-				var atlas_coords = Vector2i(0, 0)
-				
-				match cell_type:
-					CellType.WALL:
-						# Calculate neighbor bitmask for connecting walls
-						var mask = 0
-						# N=1, E=2, S=4, W=8
-						if y > 0 and _map_data[x][y-1] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 1
-						if x < MAP_WIDTH - 1 and _map_data[x+1][y] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 2
-						if y < MAP_HEIGHT - 1 and _map_data[x][y+1] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 4
-						if x > 0 and _map_data[x-1][y] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 8
-						atlas_coords.x = mask
-					CellType.WOOD_WALL:
-						atlas_coords.x = 90
-					CellType.FLOOR:
-						atlas_coords.x = 16
-					CellType.STAIRS:
-						atlas_coords.x = 17
-					CellType.WATER:
-						# Calculate neighbor bitmask for connecting water
-						var mask = 0
-						if y > 0 and _map_data[x][y-1] == CellType.WATER: mask |= 1
-						if x < MAP_WIDTH - 1 and _map_data[x+1][y] == CellType.WATER: mask |= 2
-						if y < MAP_HEIGHT - 1 and _map_data[x][y+1] == CellType.WATER: mask |= 4
-						if x > 0 and _map_data[x-1][y] == CellType.WATER: mask |= 8
-						atlas_coords.x = 18 + mask
-					CellType.GRASS:
-						atlas_coords.x = 34
-					CellType.STAIRS_BLUE:
-						atlas_coords.x = 16 # Use floor base, draw sprite on top
-					CellType.STAIRS_GREEN:
-						atlas_coords.x = 16 # Use
-					CellType.LAVA:
-						atlas_coords.x = 40
-					CellType.ASH:
-						atlas_coords.x = 41
-					CellType.VOLCANIC_ASH:
-						atlas_coords.x = 42
-					CellType.PLANK_FLOOR:
-						atlas_coords.x = MapDefinitions.PLANK_ATLAS
-					CellType.CRYSTAL_FLOOR:
-						# Calculate neighbor bitmask for connecting crystal floor
-						var mask = 0
-						if y > 0 and _map_data[x][y-1] == CellType.CRYSTAL_FLOOR: mask |= 1
-						if x < MAP_WIDTH - 1 and _map_data[x+1][y] == CellType.CRYSTAL_FLOOR: mask |= 2
-						if y < MAP_HEIGHT - 1 and _map_data[x][y+1] == CellType.CRYSTAL_FLOOR: mask |= 4
-						if x > 0 and _map_data[x-1][y] == CellType.CRYSTAL_FLOOR: mask |= 8
-						atlas_coords.x = 45 + mask
-					CellType.STAIRS_RED:
-						atlas_coords.x = 16
-					CellType.STAIRS_PURPLE:
-						atlas_coords.x = 16
-					CellType.STAIRS_GOLD:
-						atlas_coords.x = 79
-					CellType.DOOR_CLOSED:
-						atlas_coords.x = 36
-					CellType.DOOR_OPEN:
-						atlas_coords.x = 37
-					9: # DOOR_LOCKED
-						atlas_coords.x = 38
-					10: # ICE
-						atlas_coords.x = 39
-					CellType.PIT:
-						var mask = 0
-						if y > 0 and _map_data[x][y-1] == CellType.PIT: mask |= 1
-						if x < MAP_WIDTH - 1 and _map_data[x+1][y] == CellType.PIT: mask |= 2
-						if y < MAP_HEIGHT - 1 and _map_data[x][y+1] == CellType.PIT: mask |= 4
-						if x > 0 and _map_data[x-1][y] == CellType.PIT: mask |= 8
-						atlas_coords.x = MapDefinitions.PIT_ATLAS_START + mask
-					CellType.STAIRS_UP:
-						atlas_coords.x = 77
-					CellType.TREE:
-						atlas_coords.x = 80
-					CellType.TREE_FRUIT:
-						atlas_coords.x = 81
-					CellType.ROCK:
-						atlas_coords.x = 82
+				var atlas_coords = _get_map_cell_atlas_coords(_map_data, x, y)
 				
 				if _visible_tiles[x][y]:
 					tile_map.set_cell(LAYER_VISIBLE, tile_coords, 0, atlas_coords)
 					
 					var pos = Vector2i(x, y)
 					
-					# Custom Stairs Rendering (Visible)
-					# Custom Stairs Rendering (Visible)
-					if cell_type == CellType.STAIRS_GREEN:
-						_draw_custom_stairs(tile_coords, Color(0.1, 1.0, 0.1), true) # Pure bright green
-					elif cell_type == CellType.STAIRS_BLUE:
-						_draw_custom_stairs(tile_coords, Color(0.1, 0.4, 1.0), true) # Pure bright blue
-					elif cell_type == CellType.STAIRS_RED:
-						_draw_custom_stairs(tile_coords, Color(1.0, 0.2, 0.05), true)
-					elif cell_type == CellType.STAIRS_PURPLE:
-						_draw_custom_stairs(tile_coords, Color(0.65, 0.25, 1.0), true)
+					if cell_type in MapDefinitions.COLORED_STAIRS: _draw_colored_stairs_at(cell_type, tile_coords, true)
 
 					# Tint burning grass tiles red
 					if _burning_grass.has(pos):
@@ -2956,44 +3152,15 @@ func _draw_map():
 						
 					_draw_gases_at(pos)
 
-					# Draw revealed trap as ASCII ^ (bright, visible)
-					if _traps.has(pos) and _traps[pos].get("is_revealed", false):
-						var trap_label = Label.new()
-						trap_label.text = "^"
-						trap_label.add_theme_font_size_override("font_size", 20)
-						trap_label.add_theme_color_override("font_color", Color(0.9, 0.5, 1.0, 1.0))
-						trap_label.position = Vector2(tile_coords) * TILE_SIZE + Vector2(4, 2)
-						trap_label.z_index = 1
-						trap_label.add_to_group("fire_overlays")
-						add_child(trap_label)
+					_draw_trap_at(pos, tile_coords, true)
 				else:
 					if is_instance_valid(memory_tile_map):
 						memory_tile_map.set_cell(0, tile_coords, 0, atlas_coords)
 					else:
 						tile_map.set_cell(LAYER_MEMORY, tile_coords, 0, atlas_coords)
 					
-					# Custom Stairs Rendering (Memory - Darker, No Particles)
-					# Custom Stairs Rendering (Memory - Darker, No Particles)
-					if cell_type == CellType.STAIRS_GREEN:
-						_draw_custom_stairs(tile_coords, Color(0.2, 0.6, 0.2), false) # Visible dark green
-					elif cell_type == CellType.STAIRS_BLUE:
-						_draw_custom_stairs(tile_coords, Color(0.2, 0.3, 0.7), false) # Visible dark blue
-					elif cell_type == CellType.STAIRS_RED:
-						_draw_custom_stairs(tile_coords, Color(0.6, 0.18, 0.08), false)
-					elif cell_type == CellType.STAIRS_PURPLE:
-						_draw_custom_stairs(tile_coords, Color(0.35, 0.18, 0.55), false)
-						
-					# Draw revealed trap as ASCII ^ (dim, explored-but-not-visible)
-					var pos_mem = Vector2i(x, y)
-					if _traps.has(pos_mem) and _traps[pos_mem].get("is_revealed", false):
-						var trap_label_mem = Label.new()
-						trap_label_mem.text = "^"
-						trap_label_mem.add_theme_font_size_override("font_size", 20)
-						trap_label_mem.add_theme_color_override("font_color", Color(0.4, 0.2, 0.5, 0.7))
-						trap_label_mem.position = Vector2(tile_coords) * TILE_SIZE + Vector2(4, 2)
-						trap_label_mem.z_index = 1
-						trap_label_mem.add_to_group("fire_overlays")
-						add_child(trap_label_mem)
+					if cell_type in MapDefinitions.COLORED_STAIRS: _draw_colored_stairs_at(cell_type, tile_coords, false)
+					_draw_trap_at(Vector2i(x, y), tile_coords, false)
 
 	_draw_height_overlay()
 	minimap_controller.update_minimap()
@@ -3077,7 +3244,7 @@ func _handle_dig(target_grid: Vector2i):
 		await _end_player_turn(action_floor_epoch, "dig")
 	else:
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("そこには掘れる壁がありません。", Color(0.6, 0.6, 0.6))
+			get_node("/root/LogUI").add_log("そこに掘れる壁はない。", Color(0.6, 0.6, 0.6))
 
 # ---- AStarグリッドの単タイル更新 ----
 # 扉の開閉のたびに全グリッドを再構築しないための最適化
@@ -3098,7 +3265,7 @@ func _handle_reload():
 	var magazine_size = ranged_weapon.effects.get("magazine_size", 0)
 	if magazine_size <= 0:
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("この武器はリロードできません", Color.GRAY)
+			get_node("/root/LogUI").add_log("この武器は装填できない。", Color.GRAY)
 		return
 		
 	if player.ranged_weapon_shots_fired <= 0:
@@ -3109,7 +3276,7 @@ func _handle_reload():
 	# 予備弾薬チェック
 	if player.ammo_inventory <= 0:
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("予備の弾薬がありません！", Color.RED)
+			get_node("/root/LogUI").add_log("予備の弾がない。", Color.RED)
 		return
 
 	# Reload Logic
@@ -3137,7 +3304,7 @@ func _handle_reload():
 	
 	print("Reload action. Current bullets: ", current_bullets, "/", magazine_size)
 	if has_node("/root/LogUI"):
-		get_node("/root/LogUI").add_log("弾丸を%d発補充しました (%d/%d)" % [loaded_amount, current_bullets, magazine_size], Color(0.6, 1.0, 0.6))
+		get_node("/root/LogUI").add_log("弾を%d発補充した（%d/%d）。" % [loaded_amount, current_bullets, magazine_size], Color(0.6, 1.0, 0.6))
 	
 	# Play reload sound
 	if player.has_method("play_reload_sound"):
@@ -3226,6 +3393,24 @@ func _get_transform(octant: int) -> Transform2D:
 	return Transform2D() # Should not happen
 
 
+func _pack_floor_state() -> Dictionary:
+	var state = {}
+	for key in FLOOR_STATE: state[key] = get(key).duplicate(true)
+	return state
+
+func _restore_floor_state(state: Dictionary):
+	for key in FLOOR_STATE: set(key, state.get(key, {}).duplicate(true))
+	_poison_gas_exposure.clear()
+	_steam_exposure.clear()
+	if is_inside_tree(): get_tree().call_group("hazard_visuals", "queue_free")
+	for pos in _hazards: _spawn_hazard_visual(pos, _hazards[pos].type)
+
+# Nothing from the floor just left may turn up on the next one.
+func _clear_floor_state():
+	_restore_floor_state({})
+	if campaign: campaign.arts.clear()
+	for tiles in [_burning_grass, _frozen_tiles, _steam_tiles]: tiles.clear()
+
 func _save_current_floor_to_cache_with_key(floor_key: String):
 	# Save with the provided key instead of generating one
 	var items_data = []
@@ -3245,6 +3430,9 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 				continue
 			enemies_data.append({
 				"flame_charge": enemy.flame_charge,
+				"mimic": Mimic.pack(enemy),
+				"heat": FurnaceHeat.pack(enemy),
+				"titles": Epithets.pack(enemy),
 				"enemy_id": enemy.enemy_id,
 				"enemy_name": enemy.enemy_name,
 				"hp": enemy.hp,
@@ -3257,7 +3445,9 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 				"grid_pos": Vector2i(enemy.position / TILE_SIZE),
 				"fear": enemy.fear if "fear" in enemy else 0,
 				"affection": enemy.affection if "affection" in enemy else 0,
-				"xp_value": enemy.xp_value if "xp_value" in enemy else 10
+				"xp_value": enemy.exp_reward,
+				"noticed_player": enemy.noticed_player if "noticed_player" in enemy else false,
+				"unseen_turns": enemy.unseen_turns if "unseen_turns" in enemy else 0
 			})
 			
 	var npcs_data = []
@@ -3284,7 +3474,8 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 				"owner_tag": npc.owner_tag if "owner_tag" in npc else "",
 				"theft_anger": npc.theft_anger if "theft_anger" in npc else 0.5,
 				"home_rect": npc.home_rect if "home_rect" in npc else Rect2i(),
-				"thefts_seen": int(npc.get_meta("thefts_seen", 0))
+				"thefts_seen": int(npc.get_meta("thefts_seen", 0)),
+				"trade_state": npc.trade_state.duplicate() if "trade_state" in npc else {}
 			})
 			
 	_floor_caches[floor_key] = {
@@ -3297,18 +3488,72 @@ func _save_current_floor_to_cache_with_key(floor_key: String):
 		"torches": _serialize_torch_positions(),
 		"frozen_tiles": _frozen_tiles.duplicate(),
 		"steam_tiles": _steam_tiles.duplicate(),
+		"floor_state": _pack_floor_state(),
+		"world_objects": world_objects.serialize() if world_objects else [],
+		"terrain_features": terrain_features.serialize() if terrain_features else [],
 		"items": items_data,
 		"enemies": enemies_data,
 		"npcs": npcs_data,
 		"player_exit_grid": Vector2i.ZERO  # Not used for seamless chunk transitions
 	}
 
+func _floor_key(level: int, branch: int) -> String:
+	if level == 0: return "local_overworld_%d_%d" % [_world_player_pos.x, _world_player_pos.y]
+	return "dungeon_%d_floor_%d" % [branch, level]
+
+# ------------------------------------------------------------ dungeons & stairs
+# Each dungeon has one entrance on the surface; inside, stairs and pits only
+# lead to the next floor of the same dungeon.
+
+# Whether the player is inside the tower, where the next floor lies above.
+func in_tower() -> bool: return current_floor > 0 and _current_branch == MapDefinitions.TOWER
+
+# The world map cell a dungeon opens onto. The beginner dungeon and the
+# furnace are reached from the starting village.
+func dungeon_entrance(branch: int) -> Vector2i:
+	return _dungeon_sites.get(branch, _starting_village_pos)
+
+# The dungeon entered from a world map cell, or -1.
+func dungeon_at(world_pos: Vector2i) -> int:
+	for branch in _dungeon_sites:
+		if _dungeon_sites[branch] == world_pos: return branch
+	return 10 if world_pos == _starting_village_pos else -1
+
+# Where a stair on the surface leads: the dungeon of this place, else by colour.
+func _dungeon_behind(cell: int) -> int:
+	var branch = dungeon_at(_world_player_pos)
+	if branch >= 0: return branch
+	var by_colour = DungeonSites.STAIRS.find_key(cell)
+	return by_colour if by_colour != null else DungeonSites.FIRST
+
+# The stairs to put at the entrance of the dungeon at a world map cell.
+func entrance_stairs(world_pos: Vector2i) -> int:
+	return DungeonSites.STAIRS.get(dungeon_at(world_pos), CellType.STAIRS)
+
+func take_stairs(cell: int) -> bool:
+	if cell == CellType.STAIRS_UP: _change_floor(current_floor - 1, _current_branch, true)
+	elif not _is_stairs_cell(cell): return false
+	elif current_floor == 0: _change_floor(1, _dungeon_behind(cell))
+	elif cell == CellType.STAIRS_GOLD: _change_floor(0, 0, true) # the way out at the bottom of the beginner dungeon
+	else: _change_floor(current_floor + 1, _current_branch)
+	return true
+
+# [floor, branch] under this one; a hole on the surface opens into the nearest dungeon.
+func floor_beneath() -> Array:
+	if in_tower(): return [maxi(1, current_floor - 1), _current_branch]
+	if current_floor > 0: return [current_floor + 1, _current_branch]
+	var nearest = DungeonSites.FIRST
+	for branch in _dungeon_sites:
+		if branch == DungeonSites.TOWER: continue # that one goes up
+		if _world_player_pos.distance_squared_to(_dungeon_sites[branch]) < _world_player_pos.distance_squared_to(dungeon_entrance(nearest)): nearest = branch
+	return [1, nearest]
+
+func _fall_to_floor_below() -> void:
+	var below = floor_beneath()
+	_change_floor(below[0], below[1], false, true)
+
 func _save_current_floor_to_cache():
-	var floor_key = ""
-	if current_floor == 0:
-		floor_key = "local_overworld_%d_%d" % [_world_player_pos.x, _world_player_pos.y]
-	else:
-		floor_key = "dungeon_%d_%d_floor_%d_branch_%d" % [_world_player_pos.x, _world_player_pos.y, current_floor, _current_branch]
+	var floor_key = _floor_key(current_floor, _current_branch)
 	
 	var items_data = []
 	for item in get_tree().get_nodes_in_group("items"):
@@ -3329,6 +3574,9 @@ func _save_current_floor_to_cache():
 			var grid_pos = Vector2i(int(enemy_center.x / TILE_SIZE), int(enemy_center.y / TILE_SIZE))
 			enemies_data.append({
 				"flame_charge": enemy.flame_charge,
+				"mimic": Mimic.pack(enemy),
+				"heat": FurnaceHeat.pack(enemy),
+				"titles": Epithets.pack(enemy),
 				"grid_pos": grid_pos,
 				"enemy_id": enemy.enemy_id if "enemy_id" in enemy else "zakomushi",
 				"enemy_name": enemy.enemy_name,
@@ -3338,6 +3586,8 @@ func _save_current_floor_to_cache():
 				"fear": enemy.fear if "fear" in enemy else 0,
 				"affection": enemy.affection if "affection" in enemy else 0,
 				"is_hostile_to_player_only": enemy.is_hostile_to_player_only if "is_hostile_to_player_only" in enemy else false,
+				"noticed_player": enemy.noticed_player if "noticed_player" in enemy else false,
+				"unseen_turns": enemy.unseen_turns if "unseen_turns" in enemy else 0,
 				"attack": enemy.attack_power if "attack_power" in enemy else 5,
 				"defense": enemy.defense,
 				"skill_id": enemy.skill_id if "skill_id" in enemy else "",
@@ -3345,7 +3595,7 @@ func _save_current_floor_to_cache():
 				"skill_cooldown": enemy.skill_cooldown if "skill_cooldown" in enemy else 0,
 				"max_skill_cooldown": enemy.max_skill_cooldown if "max_skill_cooldown" in enemy else 5,
 				"level": enemy.level if "level" in enemy else 1,
-				"xp_value": enemy.xp_value if "xp_value" in enemy else 10
+				"xp_value": enemy.exp_reward
 			})
 			
 	var npcs_data = []
@@ -3370,7 +3620,8 @@ func _save_current_floor_to_cache():
 				"owner_tag": npc.owner_tag if "owner_tag" in npc else "",
 				"theft_anger": npc.theft_anger if "theft_anger" in npc else 0.5,
 				"home_rect": npc.home_rect if "home_rect" in npc else Rect2i(),
-				"thefts_seen": int(npc.get_meta("thefts_seen", 0))
+				"thefts_seen": int(npc.get_meta("thefts_seen", 0)),
+				"trade_state": npc.trade_state.duplicate() if "trade_state" in npc else {}
 			})
 			
 	_floor_caches[floor_key] = {
@@ -3383,6 +3634,9 @@ func _save_current_floor_to_cache():
 		"torches": _serialize_torch_positions(),
 		"frozen_tiles": _frozen_tiles.duplicate(),
 		"steam_tiles": _steam_tiles.duplicate(),
+		"floor_state": _pack_floor_state(),
+		"world_objects": world_objects.serialize() if world_objects else [],
+		"terrain_features": terrain_features.serialize() if terrain_features else [],
 		"items": items_data,
 		"enemies": enemies_data,
 		"npcs": npcs_data,
@@ -3394,6 +3648,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		return false
 		
 	if corpse_manager: corpse_manager.clear_all()
+	if campaign: campaign.arts.clear()
 	var cache = _floor_caches[floor_key]
 	_map_data = cache["map_data"].duplicate(true)
 	_height_data = ElevationMap.normalize(cache.get("height_data", []), MAP_WIDTH, MAP_HEIGHT)
@@ -3403,6 +3658,9 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 	_burning_grass = cache["burning_grass"].duplicate()
 	_frozen_tiles = cache["frozen_tiles"].duplicate()
 	_steam_tiles = cache["steam_tiles"].duplicate()
+	_restore_floor_state(cache.get("floor_state", {}))
+	if world_objects: world_objects.restore(cache.get("world_objects", []))
+	if terrain_features: terrain_features.restore(cache.get("terrain_features", []))
 	
 	_visible_tiles.resize(MAP_WIDTH)
 	for x in range(MAP_WIDTH):
@@ -3484,9 +3742,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 				# Reposition player on matching stairs when returning
 				# Downward (is_upward == false) -> Place on STAIRS_UP
 				# Upward (is_upward == true) -> Return to the exact stair the player
-				#   descended from (this floor's player_exit_grid). This keeps special
-				#   (coloured) stairs working and handles nested backtracking, since
-				#   each floor's cache remembers where the player left it.
+				#   descended from (this floor's player_exit_grid).
 				#   Falls back to the generic stair search below if the exit tile
 				#   is not a downward stair.
 				# This also preserves the gold entrance when returning to the village.
@@ -3498,7 +3754,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 						use_exit_stair = true
 				var target_stair_type = CellType.STAIRS if is_upward else CellType.STAIRS_UP
 				if current_floor == 0:
-					target_stair_type = CellType.STAIRS
+					target_stair_type = entrance_stairs(_world_player_pos)
 					
 				if not use_exit_stair:
 					var found_stair = false
@@ -3526,7 +3782,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 	var item_scene = load("res://items/world_item.tscn")
 	for idata in cache["items"]:
 		var item_node = item_scene.instantiate()
-		item_node.position = Vector2(idata["grid_pos"]) * TILE_SIZE - Vector2(0, 4)
+		item_node.position = Vector2(idata["grid_pos"]) * TILE_SIZE
 		item_node.item_data = idata["item_data"]
 		item_node.add_to_group("items")
 		item_node.add_to_group("entities")
@@ -3544,6 +3800,8 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		enemy_node.max_hp = edata["max_hp"]
 		enemy_node.fear = int(edata.get("fear", 0))
 		enemy_node.affection = int(edata.get("affection", 0))
+		enemy_node.noticed_player = bool(edata.get("noticed_player", false))
+		enemy_node.unseen_turns = int(edata.get("unseen_turns", 0))
 		enemy_node.is_hostile_to_player_only = bool(edata.get("is_hostile_to_player_only", false))
 		if "attack_power" in enemy_node:
 			enemy_node.attack_power = edata["attack"]
@@ -3560,6 +3818,9 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		var definition = EnemyDatabase.get_enemy_def(enemy_node.enemy_id)
 		if not definition.is_empty():
 			enemy_node.apply_behavior_definition(definition)
+		Mimic.unpack(enemy_node, edata.get("mimic", {}))
+		FurnaceHeat.unpack(enemy_node, edata.get("heat", {}))
+		Epithets.unpack(enemy_node, edata.get("titles", {}))
 		enemy_node.position = Vector2(edata["grid_pos"]) * TILE_SIZE
 		enemy_node.add_to_group("enemies")
 		enemy_node.add_to_group("entities")
@@ -3580,9 +3841,11 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		npc_node.trade_items = ndata["trade_items"]
 		npc_node.inventory_items.assign(ndata.get("inventory_items", []))
 		npc_node._inventory_initialized = ndata.get("inventory_initialized", false)
+		npc_node.trade_state = ndata.get("trade_state", {}).duplicate()
 		npc_node.owner_tag = str(ndata.get("owner_tag", ""))
 		npc_node.theft_anger = float(ndata.get("theft_anger", 0.5))
 		npc_node.home_rect = ndata.get("home_rect", Rect2i())
+		npc_node.base_color = EnemyDatabase.get_enemy_def(npc_node.enemy_id).get("color", npc_node.base_color)
 		if int(ndata.get("thefts_seen", 0)) > 0:
 			npc_node.set_meta("thefts_seen", int(ndata.get("thefts_seen", 0)))
 		npc_node.position = Vector2(ndata["grid_pos"]) * TILE_SIZE
@@ -3616,14 +3879,15 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 
 func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = false, is_pit: bool = false, target_world_pos = null):
 	if campaign:
-		if campaign.won: return
-		if target_branch == 90 and (not campaign.final_unlocked() or target_floor != 1): return
+		if campaign.is_finished(): return
+		if target_branch == 90 and (not campaign.final_unlocked() or campaign.won or target_floor != 1): return
 		if _current_branch == 90 and target_floor > 0 and target_branch != 90: return
 	# Keep stairs, falls and other transitions inside the beginner dungeon.
 	if _current_branch == 10 and target_floor > 0:
 		target_branch = 10
 		if target_floor > 3:
 			return
+	if target_branch == MapDefinitions.TOWER and (target_floor > MapDefinitions.TOWER_TOP or (is_pit and current_floor <= 1)): return
 	_floor_epoch += 1
 	_is_butchering = false
 	if corpse_manager: corpse_manager.clear_all()
@@ -3638,6 +3902,9 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	_save_current_floor_to_cache()
 	if target_world_pos is Vector2i:
 		_world_player_pos = target_world_pos
+	# However a dungeon was entered, the way back up comes out at its own entrance.
+	if target_floor > 0:
+		_world_player_pos = dungeon_entrance(target_branch)
 
 	# 階層が変わったら根付き状態と影の分身を解除する
 	if shadow_clone_manager:
@@ -3648,56 +3915,40 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	if target_floor == 0:
 		target_branch = 0
 	
-	# Save previous branch before changing
-	if not is_upward:
-		_previous_branch = _current_branch
-	
+	var left_tower = in_tower()
 	current_floor = target_floor
 	_current_branch = target_branch
 	
+	# One quiet line; the name card (announce_area) does the announcing.
 	var msg = ""
 	if is_pit:
-		msg = "落とし穴から次の階層へ落ちた！"
+		msg = "足元が崩れ、穴の底へ落ち"
 	elif is_upward:
-		if current_floor == 0:
-			msg = "洞窟を出て地上に戻った！"
-		else:
-			msg = "上り階段を上った！"
+		msg = ("塔を出て" if left_tower else "洞窟を抜け") if current_floor == 0 else "階段を下り" if in_tower() else "階段を上り"
 	else:
-		if current_floor == 1:
-			msg = "洞窟の入り口を降りた！"
-		else:
-			msg = "下り階段を下りた！"
+		msg = ("塔の扉をくぐり" if in_tower() else "洞窟の入口をくぐり") if current_floor == 1 else "階段を上り" if in_tower() else "階段を下り"
 		
 	print(msg, " Floor: ", current_floor)
 	if has_node("/root/LogUI"):
-		var color = Color(1, 0.8, 0.2)
-		if is_pit:
-			color = Color(0.9, 0.4, 0.4)
-		elif is_upward:
-			color = Color(0.2, 0.9, 0.4)
-		elif target_branch == 2: color = Color(0.2, 0.6, 1.0) # Blue
-		elif target_branch == 3: color = Color(0.2, 1.0, 0.2) # Green
-		elif target_branch == 1: color = Color(1, 0.2, 0.2) # Red
-		elif target_branch == 4: color = Color(1.0, 0.25, 0.05) # Volcanic
-		elif target_branch == 5: color = Color(0.65, 0.25, 1.0) # Crystal
-		
-		get_node("/root/LogUI").add_log("%s %sへ" % [msg, MapDefinitions.floor_label(current_floor, target_branch)], color)
+		var color = UiPalette.INFO
+		if is_pit: color = UiPalette.BAD
+		elif is_upward: color = UiPalette.GOOD
+		var where = "地上" if current_floor == 0 else MapDefinitions.floor_label(current_floor, target_branch)
+		get_node("/root/LogUI").add_log("%s、%sへ。" % [msg, where], color)
 	
 	if PlayerUi:
 		PlayerUi.update_floor(current_floor, _current_branch)
+	announce_area()
 		
 	if player and player.has_method("replenish_ammo"):
 		player.replenish_ammo(20)
 		
-	var floor_key = ""
-	if current_floor == 0:
-		floor_key = "local_overworld_%d_%d" % [_world_player_pos.x, _world_player_pos.y]
-	else:
-		floor_key = "dungeon_%d_%d_floor_%d_branch_%d" % [_world_player_pos.x, _world_player_pos.y, current_floor, _current_branch]
+	var floor_key = _floor_key(current_floor, _current_branch)
 		
 	if _load_floor_from_cache(floor_key, is_upward):
+		FallenItems.deliver(self)
 		if campaign: campaign.on_area_changed(false)
+		_record_journey.call_deferred()
 		return
 		
 	# Cache not found, generate new map
@@ -3770,7 +4021,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 				spawn_pos = _get_center_spawn_pos(spawn_pos)
 				
 			if current_floor >= 1:
-				var target_stair = _descended_stair_type if is_upward and _descended_stair_type != 0 else (CellType.STAIRS if is_upward else CellType.STAIRS_UP)
+				var target_stair = CellType.STAIRS if is_upward else CellType.STAIRS_UP
 				var found_stair = false
 				for x in range(MAP_WIDTH):
 					for y in range(MAP_HEIGHT):
@@ -3779,9 +4030,6 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 							found_stair = true
 							break
 					if found_stair: break
-				# Reset descended stair type after using it
-				if is_upward:
-					_descended_stair_type = 0
 					
 			player.position = Vector2(spawn_pos) * TILE_SIZE
 			_last_player_grid_pos = spawn_pos
@@ -3792,12 +4040,13 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 			camera.position = player.position
 			camera.reset_smoothing()
 
-	if current_floor == 0:
+	if current_floor == 0 and _world_map_data[_world_player_pos.x][_world_player_pos.y] == WorldCell.VILLAGE:
 		_spawn_village_npcs()
 	else:
 		_spawn_enemies()
 		_spawn_items()
 		_spawn_traps()
+		FallenItems.deliver(self)
 		
 	for data in ally_data:
 		_spawn_ally_near_player(data)
@@ -3809,6 +4058,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	_draw_map()
 
 	if campaign: campaign.on_area_changed(true)
+	_record_journey.call_deferred()
 
 func _serialize_torch_positions() -> Array:
 	var positions = []
@@ -3882,6 +4132,8 @@ func _spawn_items():
 						break
 				attempts -= 1
 
+	if in_tower() and current_floor == MapDefinitions.TOWER_TOP: _lay_tower_treasure()
+	var walkable = Placement.on_foot(self)
 	for i in range(1, _rooms.size()):
 		var room = _rooms[i]
 		
@@ -3892,34 +4144,33 @@ func _spawn_items():
 		var spawn_chance = 50 - (current_floor * 1)
 		spawn_chance = clamp(spawn_chance, 20, 90)
 		
-		if _current_branch == 1:
-			spawn_chance += 30 # Higher chance in dangerous branch
-			spawn_chance = min(spawn_chance, 100)
-			
 		if randi_range(0, 100) < spawn_chance:
-			var attempts = 10
-			while attempts > 0:
-				var x = randi_range(room.position.x, room.position.x + room.size.x - 1)
-				var y = randi_range(room.position.y, room.position.y + room.size.y - 1)				
-				if _map_data[x][y] == CellType.FLOOR or _map_data[x][y] == CellType.GRASS:
-					var item = WorldItemScene.instantiate()
-					item.position = Vector2(x, y) * TILE_SIZE
-					
-					var item_data
-					if _current_branch == 10:
-						item_data = ItemDatabase.get_beginner_item(current_floor)
-					else:
-						item_data = ItemDatabase.get_random_item(current_floor)
-						
-					item.set_item(item_data)
-					item.add_to_group("items")
-					item.add_to_group("entities")
-					add_child(item)
-					print("Item spawned at: ", item.position)
-					items_spawned += 1
-					break
-				attempts -= 1
+			var spot = Placement.item_cell(self, room, walkable)
+			if spot == Placement.NOWHERE:
+				continue
+			var item = WorldItemScene.instantiate()
+			item.position = Vector2(spot) * TILE_SIZE
+			
+			var item_data
+			if _current_branch == 10:
+				item_data = ItemDatabase.get_beginner_item(current_floor)
+			else:
+				item_data = ItemDatabase.get_random_item(FurnaceHeat.depth_of(self))
+				
+			item.set_item(item_data)
+			item.add_to_group("items")
+			item.add_to_group("entities")
+			add_child(item)
+			items_spawned += 1
+	Mimic.place(self)
 	print("Total items spawned: ", items_spawned)
+
+# At the top of the tower: worth the climb, but nothing one could not do without.
+func _lay_tower_treasure():
+	var walkable = Placement.on_foot(self)
+	for item in [ItemDatabase.get_fine_gear(5, 2), ItemDatabase.get_fine_gear(5, 1), ItemDatabase.get_item_by_id("high_potion")]:
+		var spot = Placement.item_cell(self, _rooms.back(), walkable)
+		if spot != Placement.NOWHERE and item: spawn_world_item(item, Vector2(spot) * TILE_SIZE + Vector2(TILE_SIZE, TILE_SIZE) / 2.0)
 
 func _spawn_traps():
 	if current_floor == 0 or _rooms.size() <= 1:
@@ -3929,10 +4180,6 @@ func _spawn_traps():
 	var trap_chance = 20 + (current_floor * 2)
 	trap_chance = clamp(trap_chance, 10, 50)
 	
-	if _current_branch == 1:
-		trap_chance += 10
-		trap_chance = min(trap_chance, 60)
-		
 	for i in range(1, _rooms.size()):
 		var room = _rooms[i]
 		if randi_range(0, 100) < trap_chance:
@@ -3988,7 +4235,7 @@ func start_look_mode():
 	if not target_manager: return
 	target_manager.start_look_targeting(player.position)
 	if has_node("/root/LogUI"):
-		get_node("/root/LogUI").add_log("観察モード (方向キーで移動, ESCまたはXでキャンセル)", Color.YELLOW)
+		get_node("/root/LogUI").add_log("観察モード (方向キーで移動, %sまたはXでキャンセル)" % InputManager.cancel_key(), Color.YELLOW)
 
 func _execute_directional_attack(direction: Vector2) -> bool:
 	if not player or ("is_moving" in player and player.is_moving):
@@ -4022,7 +4269,7 @@ func _execute_directional_attack(direction: Vector2) -> bool:
 		if not _is_hostile(player, target_entity) and not target_entity.is_in_group("npcs"):
 			if has_node("/root/LogUI"):
 				var entity_name = target_entity.enemy_name if "enemy_name" in target_entity else "味方"
-				get_node("/root/LogUI").add_log("%s を攻撃することはできません。" % entity_name, Color.GRAY)
+				get_node("/root/LogUI").add_log("%s は攻撃できない。" % entity_name, Color.GRAY)
 			return false
 		
 		# Attack the hostile entity!
@@ -4042,7 +4289,7 @@ func _execute_directional_attack(direction: Vector2) -> bool:
 		get_node("/root/LogUI").add_log("空振りした。", Color(0.7, 0.7, 0.7))
 		
 	# Fire-Grass Synergy: Ignite if grass and player's weapon has fire/burn attribute
-	if cell_type in [CellType.GRASS, CellType.WOOD_WALL]:
+	if _is_flammable_tile(target_grid):
 		var is_fire_attack = false
 		if player.has_method("get_on_hit_effects"):
 			for effects in player.get_on_hit_effects():
@@ -4054,7 +4301,7 @@ func _execute_directional_attack(direction: Vector2) -> bool:
 			_ignite_grass(target_grid)
 			
 	# Water Electrification Synergy: Electrify if water and player has spark core
-	elif cell_type == CellType.WATER:
+	elif _is_wet_tile(target_grid):
 		var is_electric_attack = false
 		if player.has_method("_check_equipment_effect") and player._check_equipment_effect("spark_core_effect"):
 			is_electric_attack = true
@@ -4153,6 +4400,7 @@ func _execute_ranged_attack(target_pos: Vector2):
 			get_node("/root/LogUI").add_log("射程外だ！", Color.GRAY)
 		return
 
+	player.look_toward(target_grid)
 	# Play Shoot Sound
 	if hit_sound_player:
 		hit_sound_player.pitch_scale = randf_range(0.95, 1.05)
@@ -4163,6 +4411,8 @@ func _execute_ranged_attack(target_pos: Vector2):
 	
 	var hit_pos = target_grid
 	var hit_entity = null
+	var stopped_by = null # the solid tile the shot ran into
+	var mana_shot = LinkEffects.take_mana_shot(player, _targeting_item)
 	
 	# Trace
 	for i in range(1, line_points.size()):
@@ -4179,8 +4429,7 @@ func _execute_ranged_attack(target_pos: Vector2):
 		# Check Wall or Door
 		if _map_data[p.x][p.y] in [CellType.WALL, CellType.WOOD_WALL] or _map_data[p.x][p.y] == CellType.DOOR_CLOSED or _map_data[p.x][p.y] == CellType.DOOR_LOCKED:
 			hit_pos = line_points[i-1]
-			if has_node("/root/LogUI") and i < line_points.size()-1:
-				pass # Wall/Door hit
+			stopped_by = p
 			break
 			
 		# Check Enemy
@@ -4219,10 +4468,12 @@ func _execute_ranged_attack(target_pos: Vector2):
 		# Calculate accuracy: Base 70% + (dexterity * 3%)
 		var base_accuracy = 0.70
 		var dex_bonus = player.dexterity * 0.03
-		var total_accuracy = clamp(base_accuracy + dex_bonus, 0.0, 0.95)
+		var total_accuracy = clamp(base_accuracy + dex_bonus - TerrainTactics.footing_penalty(self, player), 0.0, 0.95)
+		# An unaware target is a sitting duck.
+		var ambush = TerrainTactics.is_unaware(hit_entity)
 		
 		# Check if hit
-		if randf() < total_accuracy:
+		if ambush or randf() < total_accuracy:
 			var dmg = _targeting_item.attack + player.dexterity
 			
 			# Critical Check
@@ -4231,14 +4482,18 @@ func _execute_ranged_attack(target_pos: Vector2):
 				if randf() < player.crit_rate:
 					is_crit = true
 					dmg *= 2
+			if ambush:
+				dmg = TerrainTactics.ambush_damage(dmg)
 					
 			if has_node("/root/LogUI"):
 				var e_name = hit_entity.name
 				if is_instance_valid(hit_entity) and "enemy_name" in hit_entity: e_name = hit_entity.enemy_name
-				var crit_text = " (会心!)" if is_crit else ""
+				var crit_text = (" (会心!)" if is_crit else "") + (" (不意打ち!)" if ambush else "")
 				get_node("/root/LogUI").add_log("%s を撃って %s に %d ダメージ！%s" % [_targeting_item.name, e_name, dmg, crit_text], Color.ORANGE)
 			if is_instance_valid(hit_entity):
 				hit_entity.take_damage(dmg, player, ["normal"], is_crit)
+				await LinkEffects.on_shot_hit(self, player, hit_entity, hit_pos, dmg, ambush)
+				if action_floor_epoch != _floor_epoch: return
 		else:
 			# Miss
 			if has_node("/root/LogUI"):
@@ -4249,10 +4504,14 @@ func _execute_ranged_attack(target_pos: Vector2):
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("矢は虚しく飛んでいった。", Color.GRAY)
 
+	LinkEffects.on_shot_end(self, player, hit_pos, stopped_by)
+
 	# Apply cooldown or magazine system
 	var magazine_size = _targeting_item.effects.get("magazine_size", 0)
 	
-	if magazine_size > 0:
+	if mana_shot:
+		pass # paid with MP: the weapon itself stays as empty as it was
+	elif magazine_size > 0:
 		# Magazine-based weapon (Magnum, Pistol)
 		player.ranged_weapon_shots_fired += 1
 		
@@ -4295,6 +4554,7 @@ func _execute_throw(target_pos: Vector2):
 	var player_grid = tile_map.local_to_map(player.position)
 	var target_grid = tile_map.local_to_map(target_pos)
 	
+	player.look_toward(target_grid)
 	# Simple Raycast on grid
 	var line_points = _get_line_points(player_grid, target_grid)
 	
@@ -4329,16 +4589,7 @@ func _execute_throw(target_pos: Vector2):
 	
 	# 2. Visual Animation
 	var projectile_sprite = Sprite2D.new()
-	# Use item texture or a placeholder
-	if _targeting_item.texture:
-		projectile_sprite.texture = _targeting_item.texture
-		projectile_sprite.scale = Vector2(0.5, 0.5) # Smaller item
-	else:
-		# Fallback
-		var img = Image.create(16, 16, false, Image.FORMAT_RGBA8)
-		img.fill(Color.WHITE)
-		projectile_sprite.texture = ImageTexture.create_from_image(img)
-		
+	projectile_sprite.texture = ItemLooks.texture_of(_targeting_item)
 	add_child(projectile_sprite)
 	projectile_sprite.position = player.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 	
@@ -4350,8 +4601,8 @@ func _execute_throw(target_pos: Vector2):
 	await tween.finished
 	
 	# 3. Apply Effect
-	# 3. Apply Effect
 	if hit_entity:
+		Mimic.reveal(hit_entity) # whatever was thrown, it felt that
 		print("Hit entity: ", hit_entity.name)
 		
 		# Check for potion/consumable effects
@@ -4360,7 +4611,8 @@ func _execute_throw(target_pos: Vector2):
 			if hit_entity.has_method("heal"):
 				var amount = 10
 				if _targeting_item.id == "high_potion": amount = 30
-				hit_entity.heal(amount)
+				if hit_entity == player: player.heal(amount, true)
+				else: hit_entity.heal(amount)
 				if has_node("/root/LogUI"):
 					var entity_name = hit_entity.name
 					if "enemy_name" in hit_entity: entity_name = hit_entity.enemy_name
@@ -4379,9 +4631,13 @@ func _execute_throw(target_pos: Vector2):
 					if "enemy_name" in hit_entity: entity_name = hit_entity.enemy_name
 					get_node("/root/LogUI").add_log("%s は %s に当たった！ %s は何処かへ消え去った！" % [_targeting_item.name, entity_name, entity_name], Color.PURPLE)
 		
-		# Strength Potion (Throwing it wastes it or gives str?)
-		# Maybe throwing a str potion at enemy increases their str? Let's treat as waste/damage for now
-		
+		# Strength Potion (怪力の薬) - 当たった相手が怪力になる。仲間に投げるための使い道
+		elif _targeting_item.id == "potion_str":
+			var mighty = Might.give(hit_entity)
+			if has_node("/root/LogUI"):
+				var mn = hit_entity.enemy_name if "enemy_name" in hit_entity else hit_entity.name
+				get_node("/root/LogUI").add_log("%s は %s に当たって砕けた！%s" % [_targeting_item.name, mn, " %s は怪力になった！" % mn if mighty else ""], Color(0.95, 0.75, 0.4))
+
 		# Root Potion (根付きの薬) - 投げ当てると相手を根付かせる
 		elif _targeting_item.id == "potion_root":
 			if hit_entity.has_method("add_effect"):
@@ -4407,10 +4663,10 @@ func _execute_throw(target_pos: Vector2):
 			var damage = 1
 			if "attack" in _targeting_item and _targeting_item.attack > 0:
 				# Weapons and offensive parts
-				damage = _targeting_item.attack + player.strength
+				damage = _targeting_item.attack + player.strength + Might.of(player)
 			elif "defense" in _targeting_item and _targeting_item.defense > 0:
 				# Shields and armor
-				damage = _targeting_item.defense * 2 + int(player.strength * 0.5)
+				damage = _targeting_item.defense * 2 + int((player.strength + Might.of(player)) * 0.5)
 			elif _targeting_item.id in ["ring", "life_ring", "hunter_ring"]:
 				# Rings / accessories
 				damage = 2 + int(player.dexterity * 0.3)
@@ -4435,10 +4691,12 @@ func _execute_throw(target_pos: Vector2):
 				get_node("/root/LogUI").add_log("%s を投げて %s に %d ダメージ！%s" % [_targeting_item.name, entity_name, damage, crit_text], Color.ORANGE)
 			if is_instance_valid(hit_entity):
 				hit_entity.take_damage(damage, player, ["normal"], is_crit)
+	elif FallenItems.is_pit(self, hit_pos):
+		spawn_world_item(_targeting_item, Vector2(hit_pos) * TILE_SIZE)
 	else:
 		# Drop item on ground
 		var world_item = WorldItemScene.instantiate()
-		world_item.position = Vector2(hit_pos) * TILE_SIZE - Vector2(0, 4)
+		world_item.position = Vector2(hit_pos) * TILE_SIZE
 		world_item.set_item(_targeting_item)
 		world_item.add_to_group("items")
 		world_item.add_to_group("entities")
@@ -4512,14 +4770,14 @@ func _handle_talk():
 	if target_manager:
 		target_manager.start_talk_targeting(player.position)
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("話しかける相手を選択してください (方向キー/クリックで指定, ENTER/Vキー/左クリックで決定, ESC/右クリックでキャンセル)", Color.YELLOW)
+			get_node("/root/LogUI").add_log("話しかける相手を選択してください (方向キー/クリックで指定, ENTER/Vキー/左クリックで決定, %s/右クリックでキャンセル)" % InputManager.cancel_key(), Color.YELLOW)
 
 func _execute_talk_at(target_grid: Vector2i):
 	var action_floor_epoch = _floor_epoch
 	# Find npc or ally at target_grid
 	var target_entity = null
 	for entity in get_tree().get_nodes_in_group("entities"):
-		if is_instance_valid(entity):
+		if is_instance_valid(entity) and not entity.is_in_group("items"):
 			var e_grid = tile_map.local_to_map(entity.position)
 			if e_grid == target_grid:
 				target_entity = entity
@@ -4554,7 +4812,7 @@ func _execute_talk_at(target_grid: Vector2i):
 			match npc_id:
 				"wanderer_swordsman", "放浪の剣士": greeting = "「ううっ、不覚にも魔物にやられてしまった... 傷が深くて動けん...」"
 				"stray_mage", "はぐれ魔道士": greeting = "「あたた... 魔力も体力も底をついてしまった... 誰か助けてくれ...」"
-				"villager", "村人": greeting = "「痛い、痛いよぉ... 誰か、ポーションかヒールで助けてください...」"
+				"villager", "村人": greeting = "「痛い、痛いよぉ……誰か、霊薬か癒やしの光で助けてください……」"
 				"merchant", "商人": greeting = "「うう、商品も体もボロボロだ... 誰か助けてくれたら、お礼はするよ...」"
 				"elder", "村の長老": greeting = "「ごほっ、ごほっ... 年寄りにはこの寒さは堪える... 誰か助けておくれ...」"
 				"guard", "村の守備隊": greeting = "「くっ... 守備隊の誇りにかけて倒れるわけにはいかんが... もう限界だ...」"
@@ -4572,15 +4830,21 @@ func _execute_talk_at(target_grid: Vector2i):
 		var cold = NpcCrime.greeting_override(self, target_entity)
 		if cold != "" and not is_weakened:
 			greeting = cold
+		elif not is_weakened and campaign:
+			var word = campaign.requests.greeting(target_entity)
+			if word != "": greeting = word
 		# Build options array
 		var options = []
 		if is_weakened:
 			options.append("助ける")
 		else:
+			# Those who distrust the player only settle what was already agreed.
+			if campaign and (cold == "" or not campaign.requests.active_from(target_entity).is_empty()):
+				options.append_array(campaign.requests.talk_options(target_entity))
+			if VillageTrade.is_shopkeeper(self, target_entity): options.push_front(VillageTrade.OPTION)
+			elif VillageTrade.can_trade(self, target_entity): options.append(VillageTrade.OPTION)
 			options.append("仲間にする")
-			
-			
-		options.append("キャンセル")
+		options.append("やめておく")
 		
 		# Show dialog with customized title/greeting and options
 		_talk_choice_npc = target_entity
@@ -4608,7 +4872,12 @@ func _handle_dialog_choice(option: String):
 	
 	var entity_name = npc.enemy_name if "enemy_name" in npc else "誰か"
 	
-	if option == "仲間にする":
+	if campaign and is_instance_valid(npc) and campaign.requests.handle_choice(npc, option):
+		return
+	if option == VillageTrade.OPTION and is_instance_valid(npc):
+		var trade_ui = get_node_or_null("/root/GameUI")
+		if trade_ui: trade_ui.open_trade(self, npc)
+	elif option == "仲間にする":
 		_show_recruitment_demand(npc)
 	elif option == "助ける":
 		_help_npc(npc)
@@ -4635,7 +4904,7 @@ func _handle_dialog_choice(option: String):
 		_recruit_with_item(npc, "ether", "霊水")
 	elif option == "銀のグミを渡す":
 		_recruit_with_item(npc, "silver_gummy", "銀のグミ")
-	elif option == "ポーションを渡す":
+	elif option == "霊薬を渡す":
 		var item_to_remove = null
 		if player.equipment_component and player.equipment_component.bag_data:
 			for item in player.equipment_component.bag_data.items:
@@ -4645,15 +4914,15 @@ func _handle_dialog_choice(option: String):
 		if item_to_remove:
 			player.equipment_component.bag_data.remove_item(item_to_remove)
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("%s を渡しました。" % item_to_remove.name, Color.YELLOW)
+				get_node("/root/LogUI").add_log("%s を渡した。" % item_to_remove.name, Color.YELLOW)
 			_recruit_npc(npc)
 		else:
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("ポーションを持っていません！", Color.RED)
+				get_node("/root/LogUI").add_log("癒やしの霊薬を持っていない。", Color.RED)
 			await _end_player_turn(action_floor_epoch, "talk")
-	elif option == "キャンセル":
+	elif option in ["キャンセル", "やめておく"]: # Esc sends キャンセル
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("会話をキャンセルしました", Color(0.6, 0.6, 0.6))
+			get_node("/root/LogUI").add_log("話を切り上げた。", UiPalette.TEXT_DIM)
 		await _end_player_turn(action_floor_epoch, "talk")
 
 func _show_recruitment_demand(npc):
@@ -4669,31 +4938,31 @@ func _show_recruitment_demand(npc):
 		var refuse_ui = get_node_or_null("/root/GameUI")
 		if refuse_ui and refuse_ui.has_method("show_dialog_menu"):
 			refuse_ui.show_dialog_menu("[%s]
-%s" % [entity_name, refusal], ["キャンセル"])
+%s" % [entity_name, refusal], ["やめておく"])
 		return
 	
 	match npc_id:
 		"wanderer_swordsman", "放浪 of 剣士", "放浪の剣士":
 			demand_text = "「私を雇うには 100 ゴールドが必要だが、払えるかい？」"
-			options = ["100G払う", "キャンセル"]
+			options = ["100G払う", "やめておく"]
 		"stray_mage", "はぐれ魔道士":
 			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「霊水」を1個譲ってほしいね。」"
-			options = ["80G払う", "霊水を渡す", "キャンセル"]
+			options = ["80G払う", "霊水を渡す", "やめておく"]
 		"villager", "村人":
 			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀のグミ」をいただけないでしょうか？」"
-			options = ["30G払う", "銀のグミを渡す", "キャンセル"]
+			options = ["30G払う", "銀のグミを渡す", "やめておく"]
 		"merchant", "商人":
 			demand_text = "「商売を休んでお前さんについていくからには、保証金として 150 ゴールドもらうよ。」"
-			options = ["150G払う", "キャンセル"]
+			options = ["150G払う", "やめておく"]
 		"guard", "村の守備隊":
 			demand_text = "「任務外で同行するとなれば、手当として 120 ゴールド必要だ。」"
-			options = ["120G払う", "キャンセル"]
+			options = ["120G払う", "やめておく"]
 		"elder", "村の長老":
-			demand_text = "「老いた体を動かすのは骨が折れる。50 ゴールドか「ポーション」を分けてくれんかのぉ？」"
-			options = ["50G払う", "ポーションを渡す", "キャンセル"]
+			demand_text = "「老いた体を動かすのは骨が折れる。50 ゴールドか「癒やしの霊薬」を分けてくれんかのぉ？」"
+			options = ["50G払う", "霊薬を渡す", "やめておく"]
 		_:
 			demand_text = "「旅のお供をするには、50 ゴールド必要じゃ。」"
-			options = ["50G払う", "キャンセル"]
+			options = ["50G払う", "やめておく"]
 			
 	var game_ui = get_node_or_null("/root/GameUI")
 	if game_ui and game_ui.has_method("show_dialog_menu"):
@@ -4711,7 +4980,7 @@ func _recruit_with_item(npc, item_id: String, item_name: String):
 	if item_to_remove:
 		player.equipment_component.bag_data.remove_item(item_to_remove)
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("%s を渡しました。" % item_name, Color.YELLOW)
+			get_node("/root/LogUI").add_log("%s を渡した。" % item_name, Color.YELLOW)
 		_recruit_npc(npc)
 	else:
 		if has_node("/root/LogUI"):
@@ -4754,6 +5023,7 @@ func _help_npc(npc):
 	if helped:
 		# Heal the NPC to full
 		npc.heal(npc.max_hp - npc.hp)
+		if campaign: campaign.requests.on_giver_lost(npc, true)
 		
 		# Make them an ally
 		npc.add_to_group("allies")
@@ -4765,17 +5035,17 @@ func _help_npc(npc):
 		# Log the result
 		if has_node("/root/LogUI"):
 			if method_used == "potion":
-				get_node("/root/LogUI").add_log("ポーションを使って %s を治療した！" % entity_name, Color(0.3, 1.0, 0.3))
+				get_node("/root/LogUI").add_log("癒やしの霊薬で %s を手当てした。" % entity_name, Color(0.3, 1.0, 0.3))
 			else:
-				get_node("/root/LogUI").add_log("ヒールを使って %s を治療した！" % entity_name, Color(0.3, 1.0, 0.3))
+				get_node("/root/LogUI").add_log("癒やしの光で %s を手当てした。" % entity_name, Color(0.3, 1.0, 0.3))
 			get_node("/root/LogUI").add_log("%s が仲間になった！" % entity_name, Color(0.0, 1.0, 0.5))
 			
 		# Visual effect on the NPC
 		_spawn_skill_particles(npc.position + Vector2(16, 16), "heal", 0.6)
 	else:
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("%s: 「うう... ポーションかヒール魔法があれば...」" % entity_name, Color(0.8, 0.8, 0.8))
-			get_node("/root/LogUI").add_log("回復させる手段（ポーションまたはヒール魔法とMP5）がありません！", Color.RED)
+			get_node("/root/LogUI").add_log("%s: 「うう……霊薬か、癒やしの光があれば……」" % entity_name, Color(0.8, 0.8, 0.8))
+			get_node("/root/LogUI").add_log("手当ての手段（癒やしの霊薬か、癒やしの光とMP5）がない。", Color.RED)
 			
 	await _end_player_turn(action_floor_epoch, "talk")
 
@@ -4790,6 +5060,7 @@ func _recruit_npc(npc):
 		await _end_player_turn(action_floor_epoch, "talk")
 		return
 	
+	if campaign: campaign.requests.on_giver_lost(npc, true)
 	# Add NPC to allies group
 	npc.add_to_group("allies")
 	
@@ -4810,6 +5081,7 @@ func _recruit_npc(npc):
 func _execute_skill(target_pos: Vector2):
 	if not target_manager.targeting_skill: return
 	var _targeting_skill = target_manager.targeting_skill
+	player.look_toward(tile_map.local_to_map(target_pos))
 	
 	# Block input and hide line immediately
 	_current_game_state = TurnPhase.ENEMY_TURN
@@ -5416,33 +5688,16 @@ func _execute_charge_skill(target_pos: Vector2):
 		var dmg = _calculate_skill_damage(_targeting_skill, hit_entity)
 		hit_entity.take_damage(dmg, player)
 		
-		# Knockback logic (reuse from existing handle_attack knockback but forced)
-		if _targeting_skill.get("knockback", false):
-			var knock_dir = Vector2i(hit_entity.position/TILE_SIZE) - player_grid
-			knock_dir = Vector2i(sign(knock_dir.x), sign(knock_dir.y))
-			
-			# Simple push 1-2 tiles
-			var push_target = Vector2i(hit_entity.position/TILE_SIZE) + knock_dir * 2
-			# Check walls... (Simplified for now - just visual push or instant pos update if valid)
-			# Re-using _handle_attack logic would be best but it's hard to call specifically.
-			# Let's just do a simple push.
-			
-			var final_push = Vector2i(hit_entity.position/TILE_SIZE)
-			for k in range(1, 3):
-				var next = Vector2i(hit_entity.position/TILE_SIZE) + knock_dir * k
-				if not _is_grid_in_bounds(next):
-					break
-				if _map_data[next.x][next.y] not in [CellType.WALL, CellType.WOOD_WALL] and _map_data[next.x][next.y] != CellType.DOOR_CLOSED and _map_data[next.x][next.y] != CellType.DOOR_LOCKED:
-					final_push = next
-					if _map_data[next.x][next.y] == CellType.PIT:
-						break
-				else:
-					break
-			
-			hit_entity.position = Vector2(final_push) * TILE_SIZE
-			_resolve_forced_landing(hit_entity, final_push)
-			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("%s を体当たりで吹っ飛ばした！" % hit_entity.name, Color.ORANGE)
+		# The charge carries the target two tiles; walls and creatures in the
+		# way take the impact, and the ground decides where it ends up.
+		if _targeting_skill.get("knockback", false) and is_instance_valid(hit_entity) and hit_entity.hp > 0:
+			var hit_grid = tile_map.local_to_map(hit_entity.position)
+			var knock_dir = Vector2i(signi(hit_grid.x - player_grid.x), signi(hit_grid.y - player_grid.y))
+			if knock_dir != Vector2i.ZERO and not _is_rooted(hit_entity):
+				if has_node("/root/LogUI"):
+					get_node("/root/LogUI").add_log("%s を体当たりで吹っ飛ばした！" % (hit_entity.enemy_name if "enemy_name" in hit_entity else hit_entity.name), Color.ORANGE)
+				await TerrainTactics.push(self, hit_entity, knock_dir, 2, player, TerrainTactics.SLAM_BASE + int(TerrainTactics.strength_of(player) / 2))
+				if action_floor_epoch != _floor_epoch: return
 
 	# MP Cost
 	if player.has_method("on_skill_executed"):
@@ -5561,30 +5816,8 @@ func _execute_enemy_skill(enemy, target_grid: Vector2i):
 				if has_node("/root/LogUI"):
 					get_node("/root/LogUI").add_log("インベントリをかき回された！", Color.VIOLET)
 					
-				# Spawn dropped items
 				for item in dropped:
-					var world_item = WorldItemScene.instantiate()
-					world_item.position = player.position # Stack on player? Or adjacent?
-					# Find loose spot
-					var drop_pos = player.position
-					var p_grid = tile_map.local_to_map(player.position)
-					# Try to find empty spot around
-					var found = false
-					for dx in range(-1, 2):
-						for dy in range(-1, 2):
-							var check_grid = p_grid + Vector2i(dx, dy)
-							if check_grid.x >= 0 and check_grid.x < MAP_WIDTH and check_grid.y >= 0 and check_grid.y < MAP_HEIGHT:
-								if _map_data[check_grid.x][check_grid.y] not in [CellType.WALL, CellType.WOOD_WALL]:
-									drop_pos = Vector2(check_grid) * TILE_SIZE
-									found = true
-									break
-						if found: break
-					
-					world_item.position = drop_pos
-					world_item.set_item(item)
-					world_item.add_to_group("items")
-					world_item.add_to_group("entities")
-					add_child(world_item)
+					spawn_world_item(item, player.position)
 					
 					if has_node("/root/LogUI"):
 						get_node("/root/LogUI").add_log("%s が溢れて地面に落ちた！" % item.name, Color.RED)
@@ -5599,19 +5832,19 @@ func _get_visible_enemies_check() -> Array:
 			visible_enemies.append(enemy)
 	return visible_enemies
 
-func _load_game(target_path: String = ""):
+func _load_game(target_path: String = "") -> bool:
 	var start_time = Time.get_ticks_msec()
 	print("[Load] Start load_game")
 	var save_mgr = get_node_or_null("/root/SaveManager")
 	if not save_mgr:
 		print("[Load] Error: SaveManager not found")
-		return
+		return false
 	var save_data = save_mgr.load_game() if target_path == "" else save_mgr.load_game(target_path)
 	if save_data.is_empty():
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("ロードに失敗しました", Color.RED)
 		print("[Load] Error: Save data is empty")
-		return
+		return false
 	
 	print("[Load] Clearing existing game state... (Elapsed: %d ms)" % (Time.get_ticks_msec() - start_time))
 	if corpse_manager: corpse_manager.clear_all()
@@ -5631,6 +5864,7 @@ func _load_game(target_path: String = ""):
 	var world_data = save_data.get("world", {})
 	if campaign:
 		campaign.restore(world_data.get("campaign", {}))
+		campaign.requests.unsettle()
 	current_floor = int(world_data.get("current_floor", 1))
 	_current_branch = int(world_data.get("current_branch", 0))
 	_is_on_world_map = world_data.get("is_on_world_map", false)
@@ -5643,14 +5877,14 @@ func _load_game(target_path: String = ""):
 		world_data.get("starting_village_pos_x", 0),
 		world_data.get("starting_village_pos_y", 0)
 	)
-	_dungeon_village_pos = Vector2i(
-		world_data.get("dungeon_village_pos_x", 0),
-		world_data.get("dungeon_village_pos_y", 0)
-	)
 	
+	_beyond_sight.clear()
 	print("[Load] Deserializing map data... (Elapsed: %d ms)" % (Time.get_ticks_msec() - start_time))
 	# Deserialize map
 	_map_data = _deserialize_map(world_data.get("map_data", []), false)
+	DungeonSites.restore(self, world_data.get("dungeon_sites", null))
+	run_id = int(world_data.get("run_id", run_id))
+	JourneyRecord.unpack(self, world_data.get("journey", {}), campaign.elapsed_turns if campaign else 0)
 	_height_data = ElevationMap.normalize(world_data.get("height_data", []), MAP_WIDTH, MAP_HEIGHT)
 	_liquid_state.clear()
 	for entry in world_data.get("liquid_state", []):
@@ -5677,7 +5911,8 @@ func _load_game(target_path: String = ""):
 	var player_data = save_data.get("player", {})
 	_deserialize_player(player, player_data)
 	
-	# Setup pathfinding with loaded map
+	# Setup pathfinding with loaded map; paths keep clear of the traps already found
+	_restore_floor_state(world_data.get("floor_state", {}))
 	_setup_pathfinding()
 	
 	await get_tree().process_frame
@@ -5699,9 +5934,12 @@ func _load_game(target_path: String = ""):
 		await get_tree().process_frame
 	
 	print("[Load] Spawning items on ground... (Elapsed: %d ms)" % (Time.get_ticks_msec() - start_time))
-	if corpse_manager: corpse_manager.restore(world_data.get("corpses", []))
+	if corpse_manager: corpse_manager.restore(world_data.get("corpses", []), world_data.get("fallen_corpses", {}))
+	if world_objects: world_objects.restore(world_data.get("world_objects", []))
+	if terrain_features: terrain_features.restore(world_data.get("terrain_features", []))
 
 	# Load world items
+	FallenItems.restore(self, world_data.get("fallen_items", []))
 	var items = world_data.get("items", [])
 	for i in range(items.size()):
 		_deserialize_world_item(items[i])
@@ -5717,8 +5955,7 @@ func _load_game(target_path: String = ""):
 		add_child(torch)
 	
 	print("[Load] Loading hazards... (Elapsed: %d ms)" % (Time.get_ticks_msec() - start_time))
-	# Load hazards
-	_hazards.clear()
+	# Hazards of older saves; newer ones keep them in floor_state
 	for hazard_data in world_data.get("hazards", []):
 		var grid_pos = Vector2i(int(hazard_data["x"]), int(hazard_data["y"]))
 		_hazards[grid_pos] = {
@@ -5806,6 +6043,7 @@ func _load_game(target_path: String = ""):
 	# Force camera update
 	camera.position = player.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 	camera.reset_smoothing()
+	announce_area()
 	
 	if has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("ゲームをロードしました", Color.CYAN)
@@ -5814,6 +6052,7 @@ func _load_game(target_path: String = ""):
 	print("[Load] Load complete! (Total Time: %d ms)" % (Time.get_ticks_msec() - start_time))
 	player.call_deferred("_show_growth_selection")
 	if campaign: campaign.call_deferred("after_load")
+	return true
 
 func _deserialize_map(map_array: Array, is_bool_map: bool = false) -> Array:
 	var map = []
@@ -5855,6 +6094,8 @@ func _deserialize_player(p, data: Dictionary):
 	# 0. Load Class
 	var gs = p.get_node_or_null("/root/GameState")
 	if gs and data.has("player_name"): gs.player_name = str(data["player_name"])
+	if gs and data.has("custom_growth_rates"): gs.custom_growth_rates = data["custom_growth_rates"].duplicate()
+	for stat in p._growth_accumulators: p._growth_accumulators[stat] = float(data.get("growth_accumulators", {}).get(stat, 0.0))
 	if gs and data.has("player_class"):
 		gs.player_class = data["player_class"]
 		if p.has_method("_load_class_sprite"):
@@ -5878,6 +6119,10 @@ func _deserialize_player(p, data: Dictionary):
 	p._base_can_swim = data.get("base_can_swim", false)
 	p.turn_counter = data.get("turn_counter", 0)
 	p.notoriety = int(data.get("notoriety", 0))
+	# Before the equipment goes on: what it makes must already count as known.
+	p.discovered_reactions.clear()
+	for id in data.get("discovered_reactions", []): p.discovered_reactions.append(str(id))
+	p.link_state = data.get("link_state", {}).duplicate(true)
 	p.turns_since_damage = data.get("turns_since_damage", 0)
 	p.status_effects = data.get("status_effects", {}).duplicate(true)
 	p.skill_cooldowns = data.get("skill_cooldowns", {}).duplicate(true)
@@ -5890,6 +6135,7 @@ func _deserialize_player(p, data: Dictionary):
 	var saved_skills = data.get("base_known_skills", [])
 	for skill_id in saved_skills:
 		p.base_known_skills.append(skill_id)
+	p.skill_goal = str(data.get("skill_goal", ""))
 	
 	# 3. Equipment (Load this BEFORE setting HP/MP to ensure max caps are up to date)
 	if p.equipment_component:
@@ -5924,6 +6170,7 @@ func _deserialize_player(p, data: Dictionary):
 	# 4. HP/MP (Set LAST so intermediate equipment changes don't cap them incorrectly)
 	p.max_hp = data.get("max_hp", 10)
 	p.hp = data.get("hp", p.max_hp)
+	p.deep_wound = data.get("deep_wound", 0)
 	p.max_mp = data.get("max_mp", 5)
 	p.mp = data.get("mp", p.max_mp)
 	
@@ -5995,15 +6242,19 @@ func _deserialize_item(item_dict: Dictionary) -> BaseItem:
 	var definition = ItemDatabase.get_item_by_id(base_id)
 	if definition:
 		item.equipment_type = definition.equipment_type
+		# What a consumable does is not stored with it, so neither is the text about it.
+		if not definition.is_equippable(): item.description = definition.description
 		if not definition.is_equippable() and item.id != base_id:
 			var saved_position = item.grid_position
 			var ignored = item.auto_pickup_ignored
 			item = definition.duplicate(true) as BaseItem
 			item.grid_position = saved_position
 			item.auto_pickup_ignored = ignored
-	item.heal = int(item_dict.get("heal", definition.heal if definition else 0))
-	item.restore_mp = int(item_dict.get("restore_mp", definition.restore_mp if definition else 0))
-	item.restore_hunger = int(item_dict.get("restore_hunger", definition.restore_hunger if definition else 0))
+	# Nor is how much it restores, which older saves may have wrong.
+	var stored = {} if definition and not definition.is_equippable() else item_dict
+	item.heal = int(stored.get("heal", definition.heal if definition else 0))
+	item.restore_mp = int(stored.get("restore_mp", definition.restore_mp if definition else 0))
+	item.restore_hunger = int(stored.get("restore_hunger", definition.restore_hunger if definition else 0))
 	if item_dict.has("connectors"):
 		item.connectors.assign(item_dict["connectors"].duplicate(true))
 		item.connectors_initialized = true
@@ -6013,6 +6264,10 @@ func _deserialize_item(item_dict: Dictionary) -> BaseItem:
 		var legacy_rng = RandomNumberGenerator.new()
 		legacy_rng.seed = hash("%s|%s|%s" % [item.id, str(item.shape), str(item.grid_position)])
 		item.ensure_connectors(legacy_rng)
+	if str(item_dict.get("stolen_at", "")) != "":
+		item.set_meta(VillageLife.STOLEN_AT, str(item_dict.stolen_at))
+	if str(item_dict.get("owner_tag", "")) != "":
+		VillageLife.mark_owned(item, str(item_dict.owner_tag), str(item_dict.get("owner_name", "誰か")))
 	
 	return item
 
@@ -6047,12 +6302,20 @@ func _deserialize_enemy(enemy_data: Dictionary):
 	if "defense" in enemy_data: enemy.defense = int(enemy_data["defense"])
 	if "hp" in enemy_data: enemy.hp = enemy_data["hp"]
 	enemy.flame_charge = clampi(int(enemy_data.get("flame_charge", 0)), 0, 3)
+	Mimic.unpack(enemy, enemy_data.get("mimic", {}), _deserialize_item)
+	if not saved_is_npc: FurnaceHeat.unpack(enemy, enemy_data.get("heat", {}))
 	if "max_hp" in enemy_data: enemy.max_hp = enemy_data["max_hp"] # Persist max hp changes
 	if "fear" in enemy_data: enemy.fear = int(enemy_data["fear"])
+	enemy.noticed_player = bool(enemy_data.get("noticed_player", false))
+	enemy.unseen_turns = int(enemy_data.get("unseen_turns", 0))
 	if "affection" in enemy_data: enemy.affection = int(enemy_data["affection"])
 	if "is_hostile_to_player_only" in enemy_data:
 		enemy.is_hostile_to_player_only = bool(enemy_data["is_hostile_to_player_only"])
 	if "status_effects" in enemy_data: enemy.status_effects = enemy_data["status_effects"].duplicate(true)
+	enemy.owner_tag = str(enemy_data.get("owner_tag", ""))
+	enemy.theft_anger = float(enemy_data.get("theft_anger", 0.5))
+	enemy.home_rect = enemy_data.get("home_rect", Rect2i())
+	if int(enemy_data.get("thefts_seen", 0)) > 0: enemy.set_meta("thefts_seen", int(enemy_data.thefts_seen))
 	if "skill_cooldown" in enemy_data: enemy.skill_cooldown = enemy_data["skill_cooldown"]
 	if "skill_id" in enemy_data: enemy.skill_id = str(enemy_data["skill_id"])
 	if "attack_range" in enemy_data: enemy.attack_range = int(enemy_data["attack_range"])
@@ -6062,9 +6325,16 @@ func _deserialize_enemy(enemy_data: Dictionary):
 	if not def.is_empty():
 		enemy.apply_behavior_definition(def)
 		enemy.enemy_id = str(def.get("id", enemy_id))
+		if not saved_is_npc: Epithets.unpack(enemy, enemy_data.get("titles", {}))
 
 	enemy.is_npc = saved_is_npc
 	if saved_is_npc:
+		# The trade someone follows shows in their name (鍛冶屋, 宿の主人), not in their id.
+		if str(enemy_data.get("enemy_name", "")) != "": enemy.enemy_name = str(enemy_data.enemy_name)
+		enemy.trade_state = enemy_data.get("trade_state", {}).duplicate()
+		if not enemy.trade_state.is_empty():
+			enemy._inventory_initialized = true
+			for goods in enemy_data.get("goods", []): enemy.inventory_items.append(_deserialize_item(goods))
 		enemy.add_to_group("npcs")
 	else:
 		enemy.add_to_group("enemies")
@@ -6081,6 +6351,12 @@ func _deserialize_world_item(item_data: Dictionary):
 	world_item.position = Vector2(item_data.get("position_x", 0), item_data.get("position_y", 0))
 	
 	var item = _deserialize_item(item_data.get("item", {}))
+	# Older saves may hold things hovering over a pit.
+	var grid = FallenItems.grid_of(world_item)
+	if FallenItems.is_pit(self, grid) and FallenItems.drop(self, item, grid):
+		world_item.free()
+		return
+	world_item.position = Vector2(grid) * TILE_SIZE # older saves are a few pixels off
 	world_item.set_item(item)
 	
 	world_item.add_to_group("items")
@@ -6111,38 +6387,38 @@ func get_item_at_grid(grid_pos: Vector2i) -> Node2D:
 			return item
 	return null
 
+# The free tile for a dropped thing: the one asked for, else the closest one that
+# can be walked to from there, so that nothing ends up behind a wall.
 func find_nearest_empty_cell(start_grid: Vector2i, max_radius: int = 3) -> Vector2i:
-	# 1. Check start pos
-	if _is_grid_valid_for_item(start_grid) and get_item_at_grid(start_grid) == null:
-		return start_grid
-		
-	# 2. Spiral search
-	for r in range(1, max_radius + 1):
-		for x in range(start_grid.x - r, start_grid.x + r + 1):
-			for y in range(start_grid.y - r, start_grid.y + r + 1):
-				# Perimeter check only
-				if abs(x - start_grid.x) != r and abs(y - start_grid.y) != r:
-					continue
-					
-				var check_pos = Vector2i(x, y)
-				if _is_grid_valid_for_item(check_pos) and get_item_at_grid(check_pos) == null:
-					return check_pos
-						
-	return start_grid # Fallback
+	var seen = {start_grid: true}
+	var queue: Array[Vector2i] = [start_grid]
+	while not queue.is_empty():
+		var cell: Vector2i = queue.pop_front()
+		if _is_grid_valid_for_item(cell) and get_item_at_grid(cell) == null:
+			return cell
+		for step in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]:
+			var next: Vector2i = cell + step
+			if seen.has(next) or not _is_grid_in_bounds(next): continue
+			if maxi(absi(next.x - start_grid.x), absi(next.y - start_grid.y)) > max_radius: continue
+			if _map_data[next.x][next.y] in [CellType.WALL, CellType.WOOD_WALL, CellType.DOOR_LOCKED, CellType.ROCK, CellType.TREE, CellType.TREE_FRUIT]: continue
+			seen[next] = true
+			queue.append(next)
+	return start_grid # everything around is full: lie on top of what is there
 
 func _is_grid_valid_for_item(pos: Vector2i) -> bool:
 	if pos.x < 0 or pos.x >= MAP_WIDTH or pos.y < 0 or pos.y >= MAP_HEIGHT:
 		return false
 	var cell = _map_data[pos.x][pos.y]
 	# Allow Floor, Grass, Stairs (though stairs might be annoying, better than losing item)
-	return cell not in [CellType.WALL, CellType.WOOD_WALL] and cell != CellType.WATER and cell != CellType.LAVA and cell != CellType.TREE and cell != CellType.TREE_FRUIT and cell != CellType.ROCK
+	return cell not in [CellType.WALL, CellType.WOOD_WALL] and cell != CellType.WATER and cell != CellType.LAVA and cell != CellType.PIT and cell != CellType.TREE and cell != CellType.TREE_FRUIT and cell != CellType.ROCK
 
 func spawn_world_item(item: BaseItem, world_pos: Vector2):
 	var grid_pos = tile_map.local_to_map(world_pos)
+	if FallenItems.is_pit(self, grid_pos) and FallenItems.drop(self, item, grid_pos): return
 	var target_grid = find_nearest_empty_cell(grid_pos)
 	
 	var world_item = WorldItemScene.instantiate()
-	world_item.position = Vector2(target_grid) * TILE_SIZE - Vector2(0, 4)
+	world_item.position = Vector2(target_grid) * TILE_SIZE
 	world_item.set_item(item)
 	world_item.add_to_group("items")
 	world_item.add_to_group("entities")
@@ -6159,6 +6435,25 @@ func _electrify_water(start_pos: Vector2i, damage_val: int = -1):
 
 func _ignite_grass(pos: Vector2i):
 	hazard_manager.ignite_grass(pos)
+
+# Water lightning can run through: open water and shallows.
+func _is_wet_tile(pos: Vector2i) -> bool:
+	if not _is_grid_in_bounds(pos): return false
+	if _map_data[pos.x][pos.y] == CellType.WATER and not _frozen_tiles.has(pos): return true
+	return terrain_features != null and terrain_features.is_shallow(pos)
+
+# Ground fire can take hold of: grass, wooden walls and oil.
+func _is_flammable_tile(pos: Vector2i) -> bool:
+	if not _is_grid_in_bounds(pos): return false
+	if _map_data[pos.x][pos.y] in [CellType.GRASS, CellType.WOOD_WALL]: return true
+	return terrain_features != null and terrain_features.is_oil(pos)
+
+# P: shove an adjacent enemy one tile. Free if nothing can be shoved.
+func _handle_shove(direction: Vector2i) -> void:
+	var action_floor_epoch = _floor_epoch
+	if _is_on_world_map or not is_instance_valid(player): return
+	if await TerrainTactics.shove(self, direction):
+		await _end_player_turn(action_floor_epoch, "shove")
 
 func _process_burning_grass():
 	hazard_manager.process_burning_grass()
@@ -6305,29 +6600,7 @@ func _execute_enemy_skill_v2(enemy, target_grid_pos: Vector2i):
 			
 			if not dropped.is_empty():
 				if log_ui: log_ui.add_log("反動でアイテムが溢れてしまった！", Color.RED)
-				var p_grid = tile_map.local_to_map(player.position)
-				
-				for item in dropped:
-					var world_item = WorldItemScene.instantiate()
-					var drop_pos = player.position
-					var placed = false
-					
-					# Find a valid spot around player (including under player)
-					for dx in range(-1, 2):
-						for dy in range(-1, 2):
-							var neighbor = p_grid + Vector2i(dx, dy)
-							if neighbor.x >= 0 and neighbor.x < MAP_WIDTH and neighbor.y >= 0 and neighbor.y < MAP_HEIGHT:
-								if _map_data[neighbor.x][neighbor.y] not in [CellType.WALL, CellType.WOOD_WALL]:
-									drop_pos = Vector2(neighbor) * TILE_SIZE
-									placed = true
-									break 
-						if placed: break
-					
-					world_item.position = drop_pos
-					world_item.set_item(item)
-					world_item.add_to_group("items")
-					world_item.add_to_group("entities")
-					add_child(world_item)
+				for item in dropped: spawn_world_item(item, player.position)
 
 	if is_instance_valid(enemy):
 		enemy.skill_cooldown = enemy.max_skill_cooldown
@@ -6465,8 +6738,7 @@ func _apply_freeze_area(caster, target_grid: Vector2i, skill_data: Dictionary):
 	var log_ui = get_node_or_null("/root/LogUI")
 	var radius = skill_data.get("radius", 1)
 	var damage = skill_data.get("damage", 0)
-	if skill_data.get("is_magic", false) and caster != null and "intelligence" in caster:
-		damage += caster.intelligence
+	if skill_data.get("is_magic", false): damage += SpellFocus.power(caster, skill_data)
 	
 	var tiles_to_freeze = []
 	for dx in range(-radius, radius + 1):
@@ -6490,6 +6762,7 @@ func _apply_freeze_area(caster, target_grid: Vector2i, skill_data: Dictionary):
 		var entity_grid = tile_map.local_to_map(entity.position)
 		if abs(entity_grid.x - target_grid.x) <= radius and abs(entity_grid.y - target_grid.y) <= radius:
 			entity.take_damage(damage, caster, ["ice"])
+			if caster == player: SpellFocus.freeze(caster, entity)
 			damaged_count += 1
 			_spawn_skill_particles(entity.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0), "ice", 0.5)
 	
@@ -6515,7 +6788,7 @@ func _capture_lightning_positions() -> Dictionary:
 		positions[entity] = entity.position + Vector2.ONE * TILE_SIZE / 2.0
 	return positions
 
-func _find_chain_neighbors_by_pos(center_pos: Vector2, hit_list: Array, ignore_ent = null, positions: Dictionary = {}) -> Array:
+func _find_chain_neighbors_by_pos(center_pos: Vector2, hit_list: Array, ignore_ent = null, positions: Dictionary = {}, source = null) -> Array:
 	var snapshot = positions if not positions.is_empty() else _capture_lightning_positions()
 	var neighbors = []
 	var origin = tile_map.local_to_map(center_pos)
@@ -6523,9 +6796,9 @@ func _find_chain_neighbors_by_pos(center_pos: Vector2, hit_list: Array, ignore_e
 		if not is_instance_valid(entity) or entity.is_queued_for_deletion(): continue
 		if entity == ignore_ent or hit_list.has(entity): continue
 		var cell = tile_map.local_to_map(snapshot[entity])
-		var delta = cell - origin
-		# Direct neighbors only, including diagonals. Water conduction is separate.
-		if maxi(absi(delta.x), absi(delta.y)) == 1:
+		# Direct neighbors only, including diagonals, unless a staff of thunder
+		# carries it further. Water conduction is separate.
+		if SpellFocus.leaps(self, source, origin, cell, entity):
 			neighbors.append(entity)
 	return neighbors
 
@@ -6537,7 +6810,7 @@ func _apply_chain_lightning(source, current_target, damage: int, chain_left: int
 	var target_pos_center: Vector2 = snapshot[current_target]
 	hit_list.append(current_target)
 	# Select neighbors before damage, death reactions, or knockback can change them.
-	var neighbors = _find_chain_neighbors_by_pos(target_pos_center, hit_list, current_target, snapshot)
+	var neighbors = _find_chain_neighbors_by_pos(target_pos_center, hit_list, current_target, snapshot, source)
 	_spawn_skill_particles(target_pos_center, "lightning", 0.4)
 	var target_name = current_target.enemy_name if "enemy_name" in current_target else current_target.name
 	if has_node("/root/LogUI"):
@@ -6693,10 +6966,9 @@ func _handle_ranged_attack(attacker, target_grid: Vector2i, damage: int, type: S
 		if type == "paralyze" and target.has_method("apply_effect"):
 			target.apply_effect("paralysis" if target == player else "paralyze", {"duration": 2})
 		if type == "fire" and target.has_method("apply_effect") and not _is_fire_immune(target):
-			target.apply_effect("burn", {"duration": 3, "damage": 1})
+			target.apply_effect("burn", {"duration": 3, "damage": 1, "creeping": true})
 	if type == "fire" and target_grid.x >= 0 and target_grid.x < MAP_WIDTH and target_grid.y >= 0 and target_grid.y < MAP_HEIGHT:
-		if _map_data[target_grid.x][target_grid.y] in [CellType.GRASS, CellType.WOOD_WALL]:
-			_ignite_grass(target_grid)
+		hazard_manager.land_fire(target_grid)
 	
 	# 着弾パーティクル
 	var impact_particles = CPUParticles2D.new()
@@ -6774,6 +7046,19 @@ func _create_ascii_stairs_texture(color: Color) -> Texture2D:
 func _get_stairs_bitmap() -> Array:
 	return [".....", "....#", "...##", "..###", ".####", ".....", "....."]
 
+# The coloured stairs have the floor as their tile and are drawn over it;
+# remembered ones are darker and without particles.
+func _draw_colored_stairs_at(cell_type: int, grid_pos: Vector2i, in_view: bool):
+	match cell_type:
+		CellType.STAIRS_GREEN:
+			_draw_custom_stairs(grid_pos, Color(0.1, 1.0, 0.1) if in_view else Color(0.2, 0.6, 0.2), in_view)
+		CellType.STAIRS_BLUE:
+			_draw_custom_stairs(grid_pos, Color(0.1, 0.4, 1.0) if in_view else Color(0.2, 0.3, 0.7), in_view)
+		CellType.STAIRS_RED:
+			_draw_custom_stairs(grid_pos, Color(1.0, 0.2, 0.05) if in_view else Color(0.6, 0.18, 0.08), in_view)
+		CellType.STAIRS_PURPLE:
+			_draw_custom_stairs(grid_pos, Color(0.65, 0.25, 1.0) if in_view else Color(0.35, 0.18, 0.55), in_view)
+
 func _draw_custom_stairs(grid_pos: Vector2i, color: Color, with_particles: bool):
 	var sprite = Sprite2D.new()
 	
@@ -6818,7 +7103,7 @@ func _calculate_skill_damage(skill: Dictionary, target_entity) -> int:
 	if skill.get("is_magic", false):
 		dmg = base_dmg
 		if player:
-			dmg += player.get_total_intelligence() if player.has_method("get_total_intelligence") else player.intelligence
+			dmg += SpellFocus.power(player, skill)
 	else:
 		# 物理スキル: 通常攻撃力に倍率を掛ける
 		if player:
@@ -6982,7 +7267,7 @@ func _execute_wall_skill(target_grid: Vector2i, _targeting_skill: Dictionary):
 func _apply_water_escape(target_grid: Vector2i, skill: Dictionary) -> bool:
 	var player_grid = tile_map.local_to_map(player.position)
 	var failure = ""
-	if player.mp < skill.get("mp_cost", 5):
+	if LinkEffects.blood_price(player, skill.get("mp_cost", 5)) < 0:
 		failure = "MPが足りない"
 	elif not _is_grid_in_bounds(target_grid):
 		failure = "そこには水遁を使えない"
@@ -7023,11 +7308,25 @@ func _execute_water_escape(target_grid: Vector2i, skill: Dictionary):
 	target_manager.cancel_targeting()
 	await _end_player_turn(action_floor_epoch, "skill:water_escape")
 
+# One that only goes off some turns later (see world/delayed_arts.gd).
+func _execute_delayed_skill(target_grid: Vector2i, skill: Dictionary):
+	var action_floor_epoch = _floor_epoch
+	if LinkEffects.blood_price(player, skill.mp_cost) < 0 or not campaign.arts.cast(skill, target_grid):
+		_current_game_state = TurnPhase.PLAYER_TURN
+		if target_manager: target_manager._update_visuals()
+		return
+	player.on_skill_executed(skill, false)
+	target_manager.cancel_targeting()
+	await _end_player_turn(action_floor_epoch, "skill:" + str(skill.id))
+
 func _execute_point_skill(target_pos: Vector2, _targeting_skill: Dictionary):
 	var action_floor_epoch = _floor_epoch
 	var target_grid = tile_map.local_to_map(target_pos)
 	if _targeting_skill.get("id", "") == "water_escape":
 		await _execute_water_escape(target_grid, _targeting_skill)
+		return
+	if _targeting_skill.has("delay"):
+		await _execute_delayed_skill(target_grid, _targeting_skill)
 		return
 	
 	# LOS Check (Optional, but good for balance)
@@ -7129,6 +7428,25 @@ func _execute_point_skill(target_pos: Vector2, _targeting_skill: Dictionary):
 			is_crit = true
 			dmg *= 2
 		
+	var hit_count = _burst_at(target_grid, radius, dmg, _targeting_skill, is_crit)
+
+	# 影の行動記録（範囲スキル）
+	if shadow_clone_manager:
+		shadow_clone_manager.record(player, {"type": "skill", "kind": "burst", "target_grid": target_grid, "damage": dmg, "radius": radius, "elements": _get_skill_elements(_targeting_skill), "particle": "fire"})
+
+	if hit_count == 0:
+		if has_node("/root/LogUI"):
+			get_node("/root/LogUI").add_log("爆発は虚しく響いた。", Color.GRAY)
+
+	# Consueme MP & End
+	if player.has_method("on_skill_executed"):
+		player.on_skill_executed(_targeting_skill, false)
+	target_manager.cancel_targeting()
+	await _end_player_turn(action_floor_epoch, "skill:" + str(_targeting_skill.get("id", "point")))
+
+# A blast of the player's: fire takes hold, ice melts and everyone on those
+# tiles is hurt, the player too. Returns how many were hit.
+func _burst_at(target_grid: Vector2i, radius: int, dmg: int, _targeting_skill: Dictionary, is_crit: bool) -> int:
 	var hit_count = 0
 	
 	for x in range(target_grid.x - radius, target_grid.x + radius + 1):
@@ -7142,7 +7460,7 @@ func _execute_point_skill(target_pos: Vector2, _targeting_skill: Dictionary):
 			# Melt ice if fire skill
 			if _map_data[check_pos.x][check_pos.y] == CellType.ICE and _frozen_tiles.has(check_pos):
 				var skill_id = _targeting_skill.get("id", "")
-				if skill_id in ["explosion", "meteor", "fireball"]:
+				if skill_id in ["explosion", "meteor", "fireball", "rune_mark"]:
 					_map_data[check_pos.x][check_pos.y] = CellType.WATER
 					_frozen_tiles.erase(check_pos)
 					if has_node("/root/LogUI"):
@@ -7178,20 +7496,7 @@ func _execute_point_skill(target_pos: Vector2, _targeting_skill: Dictionary):
 							if has_node("/root/LogUI"):
 								var crit_text = " (会心!)" if is_crit else ""
 								get_node("/root/LogUI").add_log("%s に爆発が命中！(%dダメ)%s" % [e_name, dmg, crit_text], Color.ORANGE)
-
-	# 影の行動記録（範囲スキル）
-	if shadow_clone_manager:
-		shadow_clone_manager.record(player, {"type": "skill", "kind": "burst", "target_grid": target_grid, "damage": dmg, "radius": radius, "elements": _get_skill_elements(_targeting_skill), "particle": "fire"})
-
-	if hit_count == 0:
-		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("爆発は虚しく響いた。", Color.GRAY)
-
-	# Consueme MP & End
-	if player.has_method("on_skill_executed"):
-		player.on_skill_executed(_targeting_skill, false)
-	target_manager.cancel_targeting()
-	await _end_player_turn(action_floor_epoch, "skill:" + str(_targeting_skill.get("id", "point")))
+	return hit_count
 
 func _execute_collapse_skill(target_pos: Vector2, _targeting_skill: Dictionary):
 	var action_floor_epoch = _floor_epoch
@@ -7314,7 +7619,10 @@ func _execute_gale_thrust_skill(target_pos: Vector2, skill: Dictionary):
 	if has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("「烈風突き」を放った！", Color.GOLD)
 		
-	for p in affected_points:
+	# Farthest first, so a line of enemies is driven back together.
+	var struck_points = affected_points.duplicate()
+	struck_points.reverse()
+	for p in struck_points:
 		for entity in get_tree().get_nodes_in_group("entities"):
 			if is_instance_valid(entity) and entity != player and "hp" in entity:
 				var e_grid = tile_map.local_to_map(entity.position)
@@ -7327,25 +7635,12 @@ func _execute_gale_thrust_skill(target_pos: Vector2, skill: Dictionary):
 					if has_node("/root/LogUI"):
 						get_node("/root/LogUI").add_log("%s に %d ダメージ！" % [e_name, dmg], Color.ORANGE)
 						
-					if is_instance_valid(entity) and entity.hp > 0:
-						var dest = p + Vector2i(direction)
-						if _is_grid_in_bounds(dest):
-							var cell = _map_data[dest.x][dest.y]
-							if cell not in [CellType.WALL, CellType.WOOD_WALL] and cell != CellType.DOOR_CLOSED and cell != CellType.DOOR_LOCKED and cell != CellType.LAVA:
-								var occupied = false
-								for other in get_tree().get_nodes_in_group("entities"):
-									if is_instance_valid(other) and "hp" in other:
-										var o_grid = tile_map.local_to_map(other.position)
-										if o_grid == dest:
-											occupied = true
-											break
-								if not occupied:
-									var dest_world_pos = Vector2(dest) * TILE_SIZE
-									var move_tween = GridVisualMotion.slide(entity, dest_world_pos, 0.1)
-									move_tween.finished.connect(_resolve_forced_landing.bind(entity, dest))
-									if has_node("/root/LogUI"):
-										get_node("/root/LogUI").add_log("%s は後ろに押し戻された！" % e_name, Color.YELLOW)
-										
+					if is_instance_valid(entity) and entity.hp > 0 and not _is_rooted(entity):
+						# One tile back; a wall or a creature behind turns it into a slam.
+						var dex = player.get_total_dexterity() if player.has_method("get_total_dexterity") else 0
+						await TerrainTactics.push(self, entity, Vector2i(direction), 1, player, TerrainTactics.SLAM_BASE + int(dex / 2))
+						if action_floor_epoch != _floor_epoch: return
+
 	if player.has_method("on_skill_executed"):
 		player.on_skill_executed(skill, false)
 	target_manager.cancel_targeting()
@@ -7768,7 +8063,9 @@ func _execute_directional_skill(target_pos: Vector2, _targeting_skill: Dictionar
 		var effect = _targeting_skill.get("effect", "")
 		if effect != "" and is_instance_valid(hit_entity) and hit_entity.has_method("apply_effect"):
 			if effect == "burn":
-				hit_entity.apply_effect("burn", {"duration": 5, "damage": 2}) # Strong burn
+				hit_entity.apply_effect("burn", SpellFocus.burn(player)) # Strong burn
+			elif effect == "freeze":
+				SpellFocus.freeze(player, hit_entity)
 			elif effect == "paralyze":
 				hit_entity.apply_effect("paralyze", {"duration": 3})
 
@@ -7789,6 +8086,7 @@ func _execute_directional_skill(target_pos: Vector2, _targeting_skill: Dictionar
 			# 状態異常転移: プレイヤーの全状態異常を対象に付与
 			if is_instance_valid(hit_entity) and _targeting_skill.get("transfer_status", false) and "status_effects" in player:
 				for eff_id in player.status_effects.keys():
+					if eff_id == Might.ID: continue # a boon, not an ailment
 					if hit_entity.has_method("apply_effect"):
 						var eff_data = player.status_effects[eff_id].duplicate()
 						hit_entity.apply_effect(eff_id, eff_data)
@@ -7822,24 +8120,23 @@ func _execute_directional_skill(target_pos: Vector2, _targeting_skill: Dictionar
 			var center_pos = Vector2(hit_pos) * TILE_SIZE + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 			var chain_dmg = _targeting_skill.get("damage", 0)
 			if _targeting_skill.get("is_magic", false) and player:
-				chain_dmg += player.intelligence
+				chain_dmg += SpellFocus.power(player, _targeting_skill)
 			var ignore = hit_entity if is_instance_valid(hit_entity) else null
 			var hit_list = []
 			if ignore: hit_list.append(ignore)
-			var neighbors = _find_chain_neighbors_by_pos(center_pos, hit_list, ignore, lightning_positions)
+			var neighbors = _find_chain_neighbors_by_pos(center_pos, hit_list, ignore, lightning_positions, player)
 			for n in neighbors:
 				_apply_chain_lightning(player, n, chain_dmg, 3, hit_list, lightning_positions)
 
-		var hit_cell = _map_data[hit_pos.x][hit_pos.y]
-		if hit_cell == CellType.WATER:
+		if _is_wet_tile(hit_pos):
 			_electrify_water(hit_pos)
 	
 	# Fire-Grass Synergy: Ignite grass tiles
 	var effect = _targeting_skill.get("effect", "")
 	if effect == "burn" or "fire" in _get_skill_elements(_targeting_skill):
 		var hit_cell = _map_data[hit_pos.x][hit_pos.y]
-		if hit_cell in [CellType.GRASS, CellType.WOOD_WALL]:
-			_ignite_grass(hit_pos)
+		if _is_flammable_tile(hit_pos):
+			hazard_manager.land_fire(hit_pos)
 		elif hit_cell == CellType.WATER:
 			# Fire-Water Synergy: Create steam
 			_create_steam(hit_pos)
@@ -7888,70 +8185,24 @@ func _init_world_map():
 	_starting_village_pos = start_pos
 	_is_on_world_map = false
 	
-	# Find other villages to assign the dungeon village
-	var other_villages = []
-	for x in range(MAP_WIDTH):
-		for y in range(MAP_HEIGHT):
-			if _world_map_data[x][y] == WorldCell.VILLAGE and Vector2i(x, y) != start_pos:
-				other_villages.append(Vector2i(x, y))
-	
-	if not other_villages.is_empty():
-		_dungeon_village_pos = other_villages.pick_random()
-	else:
-		# If no other villages, place dungeon village randomly but far from start
-		var placed = false
-		for _i in range(100):
-			var x = randi_range(5, MAP_WIDTH - 6)
-			var y = randi_range(5, MAP_HEIGHT - 6)
-			var pos = Vector2i(x, y)
-			if pos.distance_to(start_pos) > 15:
-				_dungeon_village_pos = pos
-				_world_map_data[x][y] = WorldCell.VILLAGE
-				placed = true
-				break
-		if not placed:
-			_dungeon_village_pos = Vector2i(MAP_WIDTH - 5, MAP_HEIGHT - 5)
-
-	# Place the dungeon entrance on the world map
-	var dungeon_placed = false
-	var attempts = 200
-	while not dungeon_placed and attempts > 0:
-		var x = randi_range(1, MAP_WIDTH - 2)
-		var y = randi_range(1, MAP_HEIGHT - 2)
-		var pos = Vector2i(x, y)
-		var cell = _world_map_data[x][y]
-
-		# Place on grass or forest, but not too close to important villages
-		# 街道の上にもダンジョンを生成できるように修正
-		if (cell == WorldCell.GRASS or cell == WorldCell.FOREST or cell == WorldCell.ROAD) and pos.distance_to(_starting_village_pos) > 10 and \
-		(_dungeon_village_pos == Vector2i.ZERO or pos.distance_to(_dungeon_village_pos) > 10):
-			_world_map_data[x][y] = WorldCell.DUNGEON
-			dungeon_placed = true
-			print("Dungeon placed at: ", pos)
-
-		attempts -= 1
-
-	if not dungeon_placed:
-		print("Warning: Failed to place dungeon on the world map. Placing fallback.")
-		for x in range(MAP_WIDTH -1, 0, -1):
-			var found = false
-			for y in range(MAP_HEIGHT -1, 0, -1):
-				var pos = Vector2i(x,y)
-				var cell = _world_map_data[x][y]
-				if (cell == WorldCell.GRASS or cell == WorldCell.FOREST):
-					_world_map_data[x][y] = WorldCell.DUNGEON
-					found = true
-					print("Fallback Dungeon placed at: ", pos)
-					break
-			if found:
-				break
+	_dungeon_sites = DungeonSites.settle(_world_map_data, start_pos)
+	# There is always another village to find.
+	var villages = 0
+	for column in _world_map_data: villages += column.count(WorldCell.VILLAGE)
+	if villages < 2:
+		var taken: Array[Vector2i] = []
+		taken.assign(_dungeon_sites.values())
+		var spot = DungeonSites.free_spot(_world_map_data, start_pos, taken)
+		_world_map_data[spot.x][spot.y] = WorldCell.VILLAGE
 
 	# Generate local overworld for the starting village
-	var result = generator.generate_map(0, 0, WorldCell.VILLAGE, self, true, false)
+	var result = generator.generate_map(0, 0, WorldCell.VILLAGE, self, true)
 	_map_data = result["map_data"]
 	_height_data = ElevationMap.generate(_map_data)
 	_rooms = result["rooms"]
 	_village_data = result.get("village", {})
+	if world_objects: world_objects.load_generated(result.get("world_objects", []))
+	if terrain_features: terrain_features.load_generated(result.get("terrain_features", []))
 	generator.free()
 	
 	_visible_tiles.resize(MAP_WIDTH)
@@ -7980,6 +8231,9 @@ func _zoom_out_to_world_map():
 	# Save current local map to cache
 	if corpse_manager: corpse_manager.clear_all()
 	_save_current_floor_to_cache()
+	_clear_floor_state()
+	if world_objects: world_objects.clear_all()
+	if terrain_features: terrain_features.clear_all()
 	
 	# Gather allies data so they travel with the player
 	_saved_allies.clear()
@@ -8038,9 +8292,11 @@ func _zoom_out_to_world_map():
 	
 	if PlayerUi:
 		PlayerUi.update_floor("ワールド")
+	announce_area()
 		
 	if has_node("/root/LogUI"):
-		get_node("/root/LogUI").add_log("ワールドマップにズームアウトした。", Color(0.2, 0.7, 0.9))
+		get_node("/root/LogUI").add_log("地図を広げ、旅路に出た。", UiPalette.INFO)
+	_record_journey.call_deferred()
 
 func _zoom_in_to_local_map():
 	if not _is_on_world_map:
@@ -8113,20 +8369,16 @@ func _zoom_in_to_local_map():
 	
 	if PlayerUi:
 		PlayerUi.update_floor(0)
-		
-	var cell_names = {
-		WorldCell.GRASS: "平原",
-		WorldCell.FOREST: "森",
-		WorldCell.VILLAGE: "村",
-		WorldCell.DUNGEON: "ダンジョンの入口",
-		WorldCell.ROAD: "街道"
-	}
+	announce_area()
 	if has_node("/root/LogUI"):
-		get_node("/root/LogUI").add_log("%s にズームインした。" % cell_names.get(cell_type, "地上"), Color(0.2, 0.9, 0.4))
+		get_node("/root/LogUI").add_log("%sに足を踏み入れた。" % area_display_name()[0], UiPalette.GOOD)
+	_record_journey.call_deferred()
 
 func _draw_world_map():
 	tile_map.clear_layer(LAYER_VISIBLE)
 	tile_map.clear_layer(LAYER_MEMORY)
+	# Remembered tiles of the local map we just left must not show through.
+	if is_instance_valid(memory_tile_map): memory_tile_map.clear()
 	
 	# Clear old overlays
 	get_tree().call_group("fire_overlays", "queue_free")
@@ -8151,29 +8403,9 @@ func _draw_world_map():
 		
 	for x in range(MAP_WIDTH):
 		for y in range(MAP_HEIGHT):
-			var cell = _world_map_data[x][y]
+			# Every land has its own look (desert, snow, rivers ...), see WorldMapTiles.
 			var tile_coords = Vector2i(x, y)
-			var atlas_coords = Vector2i(0, 0)
-			
-			match cell:
-				WorldCell.SEA:
-					atlas_coords.x = 83
-				WorldCell.GRASS:
-					atlas_coords.x = 84
-				WorldCell.FOREST:
-					atlas_coords.x = 85
-				WorldCell.MOUNTAIN:
-					atlas_coords.x = 86
-				WorldCell.VILLAGE:
-					atlas_coords.x = 87
-				WorldCell.DUNGEON:
-					atlas_coords.x = 88
-				WorldCell.ROAD:
-					atlas_coords.x = 89
-				_:
-					atlas_coords.x = 84
-					
-			tile_map.set_cell(LAYER_VISIBLE, tile_coords, 0, atlas_coords)
+			tile_map.set_cell(LAYER_VISIBLE, tile_coords, 0, WorldMapTiles.atlas_for(_world_map_data[x][y], tile_coords))
 			
 	_draw_height_overlay()
 	if minimap_controller:
@@ -8313,7 +8545,7 @@ func _update_lighting_for_map_type():
 	
 	if canvas_modulate:
 		canvas_modulate.visible = true
-		canvas_modulate.color = VISION_AMBIENT_COLOR
+		canvas_modulate.color = _area_lighting()[0]
 	
 	if is_instance_valid(player):
 		var p_light = player.get_node_or_null("PointLight2D")
@@ -8324,11 +8556,52 @@ func _update_lighting_for_map_type():
 			_apply_floor_lighting(p_light, canvas_modulate)
 
 func _apply_floor_lighting(p_light: PointLight2D, canvas_modulate):
-	p_light.color = VISION_LIGHT_COLOR
+	var lighting = _area_lighting()
+	p_light.color = lighting[1]
 	p_light.energy = VISION_LIGHT_ENERGY
 	
 	if canvas_modulate:
-		canvas_modulate.color = VISION_AMBIENT_COLOR
+		canvas_modulate.color = lighting[0]
+
+# Each place has its own air: [darkness tint, torchlight tint]. Only the hue
+# changes; brightness is matched to the shared values so every floor (and a
+# loaded game) stays equally easy to see.
+const AREA_TINTS = {
+	"surface": [Color(0.20, 0.22, 0.30), Color(1.0, 0.80, 0.58)], # moonlit
+	2: [Color(0.19, 0.23, 0.31), Color(0.94, 0.84, 0.70)], # 水
+	3: [Color(0.20, 0.24, 0.23), Color(1.0, 0.83, 0.58)], # 森
+	4: [Color(0.27, 0.20, 0.19), Color(1.0, 0.76, 0.52)], # 火山
+	5: [Color(0.19, 0.22, 0.31), Color(0.92, 0.86, 0.80)], # 結晶
+	90: [Color(0.29, 0.19, 0.17), Color(1.0, 0.74, 0.50)], # 深層の炉
+}
+
+func _area_lighting() -> Array:
+	var tint = [VISION_AMBIENT_COLOR, VISION_LIGHT_COLOR]
+	if current_floor <= 0: tint = AREA_TINTS.surface
+	elif AREA_TINTS.has(_current_branch): tint = AREA_TINTS[_current_branch]
+	return [_with_luma(tint[0], VISION_AMBIENT_COLOR), _with_luma(tint[1], VISION_LIGHT_COLOR)]
+
+static func _with_luma(color: Color, reference: Color) -> Color:
+	var luma = color.get_luminance()
+	if luma <= 0.0: return reference
+	var k = reference.get_luminance() / luma
+	return Color(clampf(color.r * k, 0.0, 1.0), clampf(color.g * k, 0.0, 1.0), clampf(color.b * k, 0.0, 1.0), reference.a)
+
+const TRAP_GLYPH = [".....", ".....", "..#..", "#.#.#", "#.#.#", "#####", "....."]
+const TRAP_MARK_COLOR = Color(0.80, 0.52, 0.86)
+const TRAP_MARK_MEMORY_COLOR = Color(0.42, 0.30, 0.48, 0.75)
+
+# A revealed trap: spikes drawn in the tiles' own glyph style, dimmed like the
+# rest of the memory map when out of sight. Both map renderers call this.
+func _draw_trap_at(pos: Vector2i, tile_coords: Vector2i, in_sight: bool):
+	if not _traps.has(pos) or not _traps[pos].get("is_revealed", false): return
+	var mark = Sprite2D.new()
+	mark.texture = TilesetManager.overlay_glyph(TRAP_GLYPH, TRAP_MARK_COLOR if in_sight else TRAP_MARK_MEMORY_COLOR)
+	mark.centered = false
+	mark.position = Vector2(tile_coords) * TILE_SIZE
+	mark.z_index = 1
+	mark.add_to_group("fire_overlays")
+	add_child(mark)
 
 func _update_shadow_cell(cell: Vector2i):
 	if not shadow_manager or _is_on_world_map:
@@ -8362,6 +8635,8 @@ func set_tile_height(pos: Vector2i, value: int):
 
 func _draw_height_overlay():
 	if corpse_manager: corpse_manager.refresh_visibility()
+	if world_objects: world_objects.refresh_visibility()
+	if terrain_features: terrain_features.refresh_visibility()
 	if not ElevationMap.ENABLED:
 		if is_instance_valid(_elevation_overlay): _elevation_overlay.hide()
 		return

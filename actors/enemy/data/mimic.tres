@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://actors/enemy/enemy_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "mimic"
+name = "品まね"
+hp = 26
+attack = 7
+defense = 2
+color = Color(0.8, 0.42, 0.4, 1)
+exp = 12
+weak = ["fire"]

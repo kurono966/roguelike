@@ -5,18 +5,31 @@ const WorldCell = MapDefinitions.WorldCell
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
 const CellType = MapDefinitions.CellType
+const TerrainFeatureRules = preload("res://world/terrain_features.gd")
+
+# The water dungeon's ways on foot (_lay_fords).
+const FORD_COST = 4.0 # a tile of deep water counts as this many of ground
+const BANKS = [0.5, 0.3] # each pass, the chance of deep water beside ground to become ground
+const ROOMS_ACROSS_WATER = 2 # at most so many rooms are left to swimmers
+const LAVA_COST = 8.0 # a way across a pool counts as this many tiles of way round
+const LAVA_CHANCE = 54 # percent to begin with; about a tenth of the ground ends up as lava
 
 var _floor: int = 0
 var _branch: int = 0
 
-func generate_map(current_floor: int, current_branch: int, local_type: int = -1, main_inst: Node2D = null, is_starting_village: bool = false, is_dungeon_village: bool = false) -> Dictionary:
+func generate_map(current_floor: int, current_branch: int, local_type: int = -1, main_inst: Node2D = null, is_starting_village: bool = false) -> Dictionary:
 	_floor = current_floor
 	_branch = current_branch
 	
 	if current_floor == 0:
-		var res = generate_local_overworld(local_type, main_inst, is_starting_village, is_dungeon_village)
+		var res = generate_local_overworld(local_type, main_inst, is_starting_village)
 		_make_edges_walkable(res["map_data"])
 		_blend_overworld_edges(res["map_data"], local_type, main_inst)
+		# Last, so edge blending cannot overwrite the boulders/wells objects may add.
+		var object_rng = RandomNumberGenerator.new()
+		object_rng.randomize()
+		res["world_objects"] = WorldObjectDefs.place(res["map_data"], res["rooms"], local_type, object_rng)
+		res["terrain_features"] = TerrainFeatureRules.generate(res["map_data"], res["rooms"], 0, current_branch, local_type, object_rng)
 		return res
 	if current_floor == 6:
 		return _generate_village()
@@ -34,6 +47,8 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 	var max_rooms = MapDefinitions.ROOM_MAX_COUNT
 	if current_branch == 10:
 		max_rooms = 8
+	elif current_branch == MapDefinitions.TOWER:
+		max_rooms = 14
 		
 	# Generate Rooms
 	for i in range(max_rooms):
@@ -67,10 +82,7 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 	var water_steps = 4
 	var grass_chance = 10
 	
-	if current_branch == 1:
-		water_chance = min(90, 65 + current_floor)
-		grass_chance = 10
-	elif current_branch == 2: # Blue Branch (Water Area)
+	if current_branch == 2: # Blue Branch (Water Area)
 		water_chance = 80 # Very high water chance
 		grass_chance = 5
 		water_steps = 3
@@ -86,6 +98,10 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 		water_chance = 5
 		grass_chance = 0
 		water_steps = 1
+	elif current_branch == MapDefinitions.TOWER:
+		water_chance = 0
+		water_steps = 0
+		grass_chance = 8
 	elif current_branch == 10: # Beginner Branch
 		water_chance = 15
 		grass_chance = 60
@@ -96,9 +112,10 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 		grass_chance = clamp(25 - depth_factor, 10, 25)
 		
 	_generate_water(map_data, water_chance, water_steps)
+	var ways = {} # tiles that must stay ground
 	if current_branch == 4:
 		_generate_volcanic_ash(map_data, 85)
-		_generate_lava(map_data, 38, 3)
+		ways = _generate_lava(map_data, rooms, LAVA_CHANCE, 3)
 	elif current_branch == 5:
 		_generate_crystal_floor(map_data, 55, 4)
 	
@@ -116,6 +133,7 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 	
 	if not rooms.is_empty():
 		_ensure_dry_path(map_data, rooms[0].get_center(), rooms.back().get_center())
+	if current_branch == 2: ways = _lay_fords(map_data, rooms)
 		
 	_generate_grass(map_data, grass_chance, 5)
 	
@@ -135,25 +153,12 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 				map_data[last_room_center.x][last_room_center.y] = CellType.STAIRS_GOLD
 			else:
 				map_data[last_room_center.x][last_room_center.y] = CellType.STAIRS
+		elif current_branch == MapDefinitions.TOWER and current_floor >= MapDefinitions.TOWER_TOP:
+			map_data[last_room_center.x][last_room_center.y] = CellType.STAIRS_GOLD # the top: the way out
 		else:
-			# Place STAIRS (Normal) - ALWAYS
 			map_data[last_room_center.x][last_room_center.y] = CellType.STAIRS
-			
-			# Place Branch Stairs
-			var branch_stairs = [CellType.STAIRS_BLUE, CellType.STAIRS_GREEN, CellType.STAIRS_RED, CellType.STAIRS_PURPLE]
-			var special_stair_type = branch_stairs.pick_random()
-				
-			var neighbors = [Vector2i(2,0), Vector2i(-2,0), Vector2i(0,2), Vector2i(0,-2), Vector2i(1,1), Vector2i(-1,-1)]
-			neighbors.shuffle()
-			for n in neighbors:
-				var target = last_room_center + n
-				if target.x >= 0 and target.x < MAP_WIDTH and target.y >= 0 and target.y < MAP_HEIGHT:
-					var cell = map_data[target.x][target.y]
-					if cell == CellType.FLOOR or cell == CellType.GRASS or cell == CellType.ASH or cell == CellType.VOLCANIC_ASH or cell == CellType.CRYSTAL_FLOOR or cell == CellType.PLANK_FLOOR:
-						map_data[target.x][target.y] = special_stair_type
-						break
 					
-	if current_branch != 10:
+	if current_branch != 10 and current_branch != MapDefinitions.TOWER:
 		# Calculate main path between stairs before generating pits
 		var main_path = []
 		if not rooms.is_empty():
@@ -173,18 +178,25 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 			var start_pos = rooms[0].get_center()
 			var end_pos = rooms.back().get_center()
 			main_path = astar.get_id_path(start_pos, end_pos)
+		main_path.append_array(ways.keys())
 		
 		_generate_pits(map_data, rooms, main_path)
 	_place_doors(map_data, rooms)
 	
 	if not rooms.is_empty():
-		_prevent_locked_doors_on_main_path(map_data, rooms[0].get_center(), rooms.back().get_center())
+		_clear_main_path(map_data, rooms[0].get_center(), rooms.back().get_center())
 	
 	_generate_wood_walls(map_data, 0.65 if current_branch == 3 else 0.08)
 
+	var feature_rng = RandomNumberGenerator.new()
+	feature_rng.randomize()
+	var features = TerrainFeatureRules.generate(map_data, rooms, current_floor, current_branch, local_type, feature_rng)
+	if not ways.is_empty():
+		features = features.filter(func(f): return f.kind != TerrainFeatureRules.CRACKED or not ways.has(Vector2i(f.x, f.y)))
 	return {
 		"map_data": map_data,
-		"rooms": rooms
+		"rooms": rooms,
+		"terrain_features": features
 	}
 
 func _generate_wood_walls(map_data: Array, chance: float):
@@ -194,7 +206,7 @@ func _generate_wood_walls(map_data: Array, chance: float):
 			if map_data[x][y] == CellType.WALL and randf() < chance:
 				map_data[x][y] = CellType.WOOD_WALL
 
-func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = false, is_dungeon_village: bool = false) -> Dictionary:
+func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = false) -> Dictionary:
 	var map_data = []
 	map_data.resize(MAP_WIDTH)
 	for x in range(MAP_WIDTH):
@@ -251,9 +263,6 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 	# 洞窟の入口（階段）の配置 - 道路生成の前に配置して保護する
 	if is_starting_village:
 		map_data[cave_entrance.x][cave_entrance.y] = CellType.STAIRS_GOLD
-	elif is_dungeon_village:
-		# ダンジョン村は独自のブランチ（青い階段→ブランチ2）に繋がる
-		map_data[cave_entrance.x][cave_entrance.y] = CellType.STAIRS_BLUE
 	else:
 		map_data[cave_entrance.x][cave_entrance.y] = CellType.FLOOR
 		
@@ -776,45 +785,95 @@ func _generate_volcanic_ash(map_data: Array, initial_chance: int):
 				if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
 					map_data[x][y] = CellType.VOLCANIC_ASH
 
-func _generate_lava(map_data: Array, initial_chance: int, simulation_steps: int):
-	var temp_map = []
-	temp_map.resize(MAP_WIDTH)
-	for x in range(MAP_WIDTH):
-		temp_map[x] = []
-		temp_map[x].resize(MAP_HEIGHT)
-		for y in range(MAP_HEIGHT):
-			temp_map[x][y] = map_data[x][y]
-			if (map_data[x][y] == CellType.FLOOR or map_data[x][y] == CellType.ASH) and randi() % 100 < initial_chance:
-				temp_map[x][y] = CellType.LAVA
-
+# Pools of lava in the volcano's rooms. Nobody can walk or swim across lava, so
+# corridors, their mouths and the stairs stay clear of it, and all the ground
+# that could be walked to before still can be. Returns the tiles that lead from
+# room to room; nothing may open up or give way under them.
+func _generate_lava(map_data: Array, rooms: Array, initial_chance: int, simulation_steps: int) -> Dictionary:
+	if rooms.is_empty(): return {}
+	var start: Vector2i = rooms[0].get_center()
+	var reachable = _ground_from(map_data, start)
+	var place = _place_for_lava(map_data, rooms)
+	var lava = {}
+	for cell in place:
+		if randi() % 100 < initial_chance: lava[cell] = true
 	for i in range(simulation_steps):
-		var next_map = []
-		next_map.resize(MAP_WIDTH)
-		for x in range(MAP_WIDTH):
-			next_map[x] = []
-			next_map[x].resize(MAP_HEIGHT)
-		for x in range(1, MAP_WIDTH - 1):
-			for y in range(1, MAP_HEIGHT - 1):
-				var lava_neighbors = 0
-				for nx in range(x - 1, x + 2):
-					for ny in range(y - 1, y + 2):
-						if nx == x and ny == y: continue
-						if temp_map[nx][ny] == CellType.LAVA:
-							lava_neighbors += 1
-				if temp_map[x][y] == CellType.LAVA:
-					next_map[x][y] = CellType.LAVA if lava_neighbors >= 3 else CellType.ASH
-				elif temp_map[x][y] == CellType.FLOOR or temp_map[x][y] == CellType.ASH:
-					next_map[x][y] = CellType.LAVA if lava_neighbors >= 5 else temp_map[x][y]
-				else:
-					next_map[x][y] = temp_map[x][y]
-		temp_map = next_map
+		var next = {}
+		for cell in place:
+			var beside = 0
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					if (dx != 0 or dy != 0) and lava.has(cell + Vector2i(dx, dy)): beside += 1
+			if beside >= (3 if lava.has(cell) else 5): next[cell] = true
+		lava = next
+	for cell in lava: map_data[cell.x][cell.y] = CellType.LAVA
 
-	for x in range(1, MAP_WIDTH - 1):
-		for y in range(1, MAP_HEIGHT - 1):
-			var cur = map_data[x][y]
-			if temp_map[x][y] == CellType.LAVA and map_data[x][y] != CellType.WALL:
-				if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-					map_data[x][y] = CellType.LAVA
+	var grid = AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	for x in range(MAP_WIDTH):
+		for y in range(MAP_HEIGHT):
+			if map_data[x][y] == CellType.WALL: grid.set_point_solid(Vector2i(x, y), true)
+	for cell in lava: grid.set_point_weight_scale(cell, LAVA_COST)
+	# Ground the pools have cut off gets a way across.
+	var joined = _ground_from(map_data, start)
+	for cell in reachable:
+		if joined.has(cell) or lava.has(cell): continue
+		for step in grid.get_id_path(start, cell):
+			if map_data[step.x][step.y] != CellType.LAVA: continue
+			map_data[step.x][step.y] = CellType.VOLCANIC_ASH
+			grid.set_point_weight_scale(step, 1.0)
+		joined = _ground_from(map_data, start)
+
+	for cell in lava:
+		if map_data[cell.x][cell.y] == CellType.LAVA: grid.set_point_solid(cell, true)
+	var ways = {}
+	var from = start
+	for room in rooms.slice(1):
+		var to = _ground_nearest_center(room, joined)
+		if to == Vector2i.ZERO: continue
+		for cell in grid.get_id_path(from, to): ways[cell] = true
+		from = to
+	return ways
+
+# Room tiles that may turn to lava: not at the mouth of a corridor, where a door
+# may come, and not beside the stairs.
+func _place_for_lava(map_data: Array, rooms: Array) -> Array:
+	var inside = {}
+	for room in rooms:
+		for x in range(room.position.x, room.end.x):
+			for y in range(room.position.y, room.end.y):
+				if map_data[x][y] in [CellType.FLOOR, CellType.VOLCANIC_ASH]: inside[Vector2i(x, y)] = true
+	var stairs = [rooms[0].get_center(), rooms.back().get_center()]
+	return inside.keys().filter(func(cell):
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var near = cell + Vector2i(dx, dy)
+				if near in stairs or map_data[near.x][near.y] != CellType.WALL and not inside.has(near): return false
+		return true)
+
+# All that can be walked to from a tile, before doors are set.
+func _ground_from(map_data: Array, start: Vector2i) -> Dictionary:
+	var seen = {start: true}
+	var queue = [start]
+	while not queue.is_empty():
+		var cell = queue.pop_back()
+		for step in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var next = cell + step
+			if seen.has(next) or map_data[next.x][next.y] in [CellType.WALL, CellType.WATER, CellType.LAVA]: continue
+			seen[next] = true
+			queue.append(next)
+	return seen
+
+func _ground_nearest_center(room: Rect2i, ground: Dictionary) -> Vector2i:
+	var best = Vector2i.ZERO
+	var center: Vector2i = room.get_center()
+	for x in range(room.position.x, room.end.x):
+		for y in range(room.position.y, room.end.y):
+			var cell = Vector2i(x, y)
+			if ground.has(cell) and (best == Vector2i.ZERO or center.distance_squared_to(cell) < center.distance_squared_to(best)): best = cell
+	return best
 
 func _generate_crystal_floor(map_data: Array, initial_chance: int, simulation_steps: int):
 	var current_map = []
@@ -880,6 +939,84 @@ func _ensure_dry_path(map_data: Array, start: Vector2i, end: Vector2i):
 			if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
 				map_data[point.x][point.y] = CellType.FLOOR
 
+# The water dungeon is flooded, but not for swimmers only: ground leads from
+# room to room with banks along it (the shore band then makes most of its
+# edges shallows). A room or two stay islands across deep water. Returns the
+# tiles of the ways and islands; nothing may open up or give way under them.
+func _lay_fords(map_data: Array, rooms: Array) -> Dictionary:
+	var ways = {}
+	if rooms.size() < 2: return ways
+	var islands = _pick_islands(map_data, rooms)
+	var grid = AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	for x in range(MAP_WIDTH):
+		for y in range(MAP_HEIGHT):
+			var cell = Vector2i(x, y)
+			if map_data[x][y] == CellType.WALL or islands.any(func(room): return room.has_point(cell)):
+				grid.set_point_solid(cell, true)
+			elif map_data[x][y] == CellType.WATER:
+				grid.set_point_weight_scale(cell, FORD_COST)
+
+	var from: Vector2i = rooms[0].get_center()
+	for room in rooms.slice(1):
+		if islands.has(room): continue
+		for cell in grid.get_id_path(from, room.get_center()):
+			ways[cell] = true
+			if map_data[cell.x][cell.y] == CellType.WATER:
+				map_data[cell.x][cell.y] = CellType.FLOOR
+				grid.set_point_weight_scale(cell, 1.0)
+		from = room.get_center()
+
+	for chance in BANKS:
+		var banks = []
+		for room in rooms:
+			if islands.has(room): continue
+			for x in range(room.position.x, room.end.x):
+				for y in range(room.position.y, room.end.y):
+					if map_data[x][y] != CellType.WATER or randf() >= chance: continue
+					for step in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+						if map_data[x + step.x][y + step.y] == CellType.FLOOR:
+							banks.append(Vector2i(x, y))
+							break
+		for cell in banks: map_data[cell.x][cell.y] = CellType.FLOOR
+
+	# Something to stand on for those who swim across.
+	for room in islands:
+		var center: Vector2i = room.get_center()
+		for cell in [center, center + Vector2i.RIGHT, center + Vector2i.LEFT, center + Vector2i.DOWN]:
+			if map_data[cell.x][cell.y] == CellType.WATER: map_data[cell.x][cell.y] = CellType.FLOOR
+			ways[cell] = true
+	return ways
+
+# Rooms the others can do without: every other room is still joined to the
+# first when they are left out. Never the first or the last, where the stairs are.
+func _pick_islands(map_data: Array, rooms: Array) -> Array:
+	var islands = []
+	var candidates = rooms.slice(1, -1)
+	candidates.shuffle()
+	for room in candidates:
+		if islands.size() >= ROOMS_ACROSS_WATER: break
+		if _joined_without(map_data, rooms, islands + [room]): islands.append(room)
+	return islands
+
+func _joined_without(map_data: Array, rooms: Array, left_out: Array) -> bool:
+	var seen = {}
+	for room in left_out:
+		for x in range(room.position.x, room.end.x):
+			for y in range(room.position.y, room.end.y): seen[Vector2i(x, y)] = false
+	var queue = [rooms[0].get_center()]
+	seen[queue[0]] = true
+	while not queue.is_empty():
+		var cell = queue.pop_back()
+		for step in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var next = cell + step
+			if seen.has(next) or map_data[next.x][next.y] == CellType.WALL: continue
+			seen[next] = true
+			queue.append(next)
+	return rooms.all(func(room): return left_out.has(room) or seen.get(room.get_center(), false))
+
 func _ensure_connectivity(map_data: Array, start: Vector2i, end: Vector2i):
 	var path_grid = AStarGrid2D.new()
 	path_grid.region = Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT)
@@ -904,7 +1041,9 @@ func _ensure_connectivity(map_data: Array, start: Vector2i, end: Vector2i):
 			if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
 				map_data[pos.x][pos.y] = CellType.FLOOR
 
-func _prevent_locked_doors_on_main_path(map_data: Array, start: Vector2i, end: Vector2i):
+# The stairs down can always be walked to: no lock on the way there, and where
+# water or a pit has left no other way, ground across it.
+func _clear_main_path(map_data: Array, start: Vector2i, end: Vector2i):
 	var astar = AStarGrid2D.new()
 	astar.region = Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT)
 	astar.cell_size = Vector2(1, 1)
@@ -916,8 +1055,8 @@ func _prevent_locked_doors_on_main_path(map_data: Array, start: Vector2i, end: V
 			var cell = map_data[x][y]
 			if cell == CellType.WALL:
 				astar.set_point_solid(Vector2i(x, y), true)
-			elif cell == CellType.WATER or cell == CellType.LAVA:
-				astar.set_point_weight_scale(Vector2i(x, y), 10.0)
+			elif cell in [CellType.WATER, CellType.LAVA, CellType.PIT]:
+				astar.set_point_weight_scale(Vector2i(x, y), 5000.0) # longer than any way round
 			else:
 				astar.set_point_weight_scale(Vector2i(x, y), 1.0)
 
@@ -926,6 +1065,8 @@ func _prevent_locked_doors_on_main_path(map_data: Array, start: Vector2i, end: V
 		if map_data[point.x][point.y] == CellType.DOOR_LOCKED:
 			map_data[point.x][point.y] = CellType.DOOR_CLOSED
 			print("DungeonGenerator: Unlocked a door on main path at ", point)
+		elif map_data[point.x][point.y] in [CellType.WATER, CellType.LAVA, CellType.PIT]:
+			map_data[point.x][point.y] = CellType.FLOOR
 
 func _generate_pits(map_data: Array, rooms: Array, main_path: Array = []):
 	if rooms.is_empty():
@@ -955,6 +1096,8 @@ func _generate_pits(map_data: Array, rooms: Array, main_path: Array = []):
 			continue
 			
 		if seed_pos.distance_to(spawn_center) < 6.0:
+			continue
+		if map_data[cx][cy] == CellType.LAVA:
 			continue
 			
 		# BFS expansion to grow pit cluster (size between 3 and 7 tiles)
@@ -1059,10 +1202,10 @@ func _generate_elevation_map(local_type: int) -> Array:
 	
 	return elevation
 
-func generate_local_overworld(local_type: int, main_inst: Node2D = null, is_starting_village: bool = false, is_dungeon_village: bool = false) -> Dictionary:
+func generate_local_overworld(local_type: int, main_inst: Node2D = null, is_starting_village: bool = false) -> Dictionary:
 	# If village, use the standard overworld village generation
 	if local_type == WorldCell.VILLAGE:
-		return _generate_overworld(main_inst, is_starting_village, is_dungeon_village)
+		return _generate_overworld(main_inst, is_starting_village)
 		
 	# Generate elevation data first
 	var elevation = _generate_elevation_map(local_type)
@@ -1314,7 +1457,7 @@ func generate_local_overworld(local_type: int, main_inst: Node2D = null, is_star
 						map_data[x][y] = CellType.WALL
 				else:
 					map_data[x][y] = CellType.FLOOR
-		map_data[cx][cy] = CellType.STAIRS
+		map_data[cx][cy] = main_inst.entrance_stairs(main_inst._world_player_pos) if main_inst else CellType.STAIRS
 
 	return {
 		"map_data": map_data,
@@ -1680,7 +1823,7 @@ func generate_world_map() -> Array:
 	var villages = _place_villages(world)
 	
 	# Place dungeons
-	var dungeons = _place_dungeons(world, villages)
+	var dungeons = DungeonSites.choose(world, villages)
 	
 	# Place roads
 	_place_roads(world, villages, dungeons)
@@ -2156,34 +2299,6 @@ func _place_villages(world: Array) -> Array:
 	
 	return villages
 
-func _place_dungeons(world: Array, villages: Array) -> Array:
-	var dungeons = []
-	var attempts = 300
-	
-	while dungeons.size() < 4 and attempts > 0:
-		attempts -= 1
-		var dx = randi_range(3, MAP_WIDTH - 4)
-		var dy = randi_range(3, MAP_HEIGHT - 4)
-		var cell = world[dx][dy]
-		
-		# Dungeons can be in various biomes but not in villages or sea
-		if cell != WorldCell.SEA and cell != WorldCell.VILLAGE and cell != WorldCell.ANOMALY_ZONE:
-			var too_close = false
-			for v in villages:
-				if Vector2i(dx, dy).distance_to(v) < 8.0:
-					too_close = true
-					break
-			for d in dungeons:
-				if Vector2i(dx, dy).distance_to(d) < 10.0:
-					too_close = true
-					break
-			
-			if not too_close:
-				world[dx][dy] = WorldCell.DUNGEON
-				dungeons.append(Vector2i(dx, dy))
-	
-	return dungeons
-
 func _place_roads(world: Array, villages: Array, dungeons: Array):
 	# Connect villages with roads
 	for i in range(villages.size()):
@@ -2279,7 +2394,7 @@ func _place_rare_special_locations(world: Array, seed: int):
 	if randf() < 0.12:
 		var rx = randi_range(5, MAP_WIDTH - 6)
 		var ry = randi_range(5, MAP_HEIGHT - 6)
-		if world[rx][ry] != WorldCell.SEA and world[rx][ry] != WorldCell.MOUNTAIN and world[rx][ry] != WorldCell.VILLAGE:
+		if world[rx][ry] not in [WorldCell.SEA, WorldCell.MOUNTAIN, WorldCell.VILLAGE, WorldCell.DUNGEON]:
 			world[rx][ry] = WorldCell.WASTELAND  # Ruins appear as wasteland on world map
 
 func _apply_biome_internal_variations(world: Array, seed: int):
@@ -2330,7 +2445,8 @@ func _generate_coastal_features(world: Array, elevation: Array):
 	# Generate coastal features like beaches, cliffs, and rocky shores
 	for x in range(1, MAP_WIDTH - 1):
 		for y in range(1, MAP_HEIGHT - 1):
-			if world[x][y] == WorldCell.SEA:
+			# Seaside villages and dungeon entrances stay what they are.
+			if world[x][y] in [WorldCell.SEA, WorldCell.VILLAGE, WorldCell.DUNGEON]:
 				continue
 			
 			# Check if adjacent to sea

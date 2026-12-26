@@ -5,7 +5,7 @@ class SpawnManager extends EnemyManager:
 	var spawn_grid = Vector2i(28, 25)
 	func _get_random_enemy_data() -> Dictionary:
 		return definition
-	func _get_random_position_in_room(_room: Rect2i) -> Vector2i:
+	func _get_random_position_in_room(_room: Rect2i, _enemy_data: Dictionary = {}) -> Vector2i:
 		return spawn_grid
 
 class TestTurns extends TurnManager:
@@ -30,6 +30,7 @@ func _spawn(id: String):
 	return get_tree().get_nodes_in_group("enemies").back()
 
 func _run():
+	preload("res://actors/enemy/epithets.gd").chance = 0.0 # plain foes only
 	main = load("res://world/main.tscn").instantiate()
 	add_child(main)
 	main.set_process(false)

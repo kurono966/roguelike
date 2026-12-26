@@ -1,6 +1,14 @@
 extends CharacterBody2D
 
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
+const Mimic = preload("res://actors/enemy/mimic.gd")
+const TurnbackStatue = preload("res://actors/enemy/turnback_statue.gd")
+const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
+const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const SealWardens = preload("res://world/seal_wardens.gd")
+const Epithets = preload("res://actors/enemy/epithets.gd")
+const Frost = preload("res://actors/frost.gd")
+const FallenHeroes = preload("res://world/fallen_heroes.gd")
 
 const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 
@@ -22,6 +30,7 @@ var on_hit_effects: Dictionary = {} # e.g., {"paralyze": {"chance": 0.3, "durati
 var trade_items: Array = [] # Items available for trade: [{"id": "potion", "price": 15}, ...]
 var inventory_items: Array[BaseItem] = []
 var _inventory_initialized: bool = false
+var trade_state: Dictionary = {} # VillageTrade: the purse and when the goods change
 var attack_range: int = 1 # Default melee range
 var skill_id: String = "" # ID of skill (if any) enemy can use
 var skill_cooldown: int = 0
@@ -42,7 +51,44 @@ var grass_ignition_chance: float = 0.0
 var grass_heal: int = 0
 var is_gravekeeper: bool = false
 var _death_processed: bool = false
-var flame_charge: int = 0
+var flame_charge: int = 0: # candle eater: fires swallowed, shown as lit candles
+	set(value):
+		if value == flame_charge: return
+		flame_charge = value
+		if enemy_id == "candle_eater" and is_node_ready(): _load_enemy_sprite()
+var disguised: bool = false: # mimic: passes for the item it holds (see Mimic)
+	set(value):
+		if value == disguised: return
+		disguised = value
+		if is_node_ready():
+			_load_enemy_sprite()
+			queue_redraw()
+var eyes_open: bool = false: # turnback statue: nobody is watching it, so it moves
+	set(value):
+		if value == eyes_open: return
+		eyes_open = value
+		if is_node_ready(): _load_enemy_sprite()
+
+var fevered: bool = false: # soaked in the furnace's heat (see FurnaceHeat): stronger, and shows it
+	set(value):
+		if value == fevered: return
+		fevered = value
+		if is_node_ready():
+			_load_enemy_sprite()
+			queue_redraw()
+var titles: Dictionary = {}: # one of the rare ones with a title to its name (see Epithets)
+	set(value):
+		titles = value
+		if is_node_ready():
+			_load_enemy_sprite()
+			queue_redraw()
+var hero: Dictionary = {}: # who it was in life, for one who fell in an earlier journey (see FallenHeroes)
+	set(value):
+		hero = value
+		if is_node_ready(): _load_enemy_sprite()
+var heat: int = 0 # the degree of the furnace's heat it was made at
+var warden: Dictionary = {} # what those with ways of their own are up to (SealWardens, TrialMonsters)
+var hunting: bool = false # on its way to the player, wherever they are, until it sees them
 
 var enemy_id: String = "zakomushi" # For save/load to pick the right scene
 var turns_since_damage: int = 0
@@ -51,6 +97,13 @@ var _idle_tween: Tween
 var _move_tween: Tween
 var _base_scale: Vector2 = Vector2.ZERO
 var last_known_player_pos = null # Stores Vector2i of last seen player location
+# Whether this monster knows where you are. Unaware ones can be ambushed.
+var noticed_player: bool = false:
+	set(value):
+		if noticed_player == value: return
+		noticed_player = value
+		queue_redraw()
+var unseen_turns: int = 0
 var penetration_rate: float = 0.0 # Defense penetration (0.0 - 1.0)
 var intelligence: int = 0
 var _use_fallback_draw: bool = false
@@ -131,6 +184,7 @@ func remove_inventory_item(item: BaseItem) -> bool:
 
 # status_effects methods
 func add_effect(effect_id: String, duration: int, data: Dictionary = {}):
+	if disguised: Mimic.reveal(self)
 	if effect_id == "burn" and fire_immune:
 		return
 	if status_effects.has(effect_id):
@@ -141,11 +195,9 @@ func add_effect(effect_id: String, duration: int, data: Dictionary = {}):
 	status_effects[effect_id] = effect_data
 	
 	if effect_id == "paralyze":
-		print(enemy_name, " is paralyzed!")
 		if get_node_or_null("/root/LogUI"):
 			get_node_or_null("/root/LogUI").add_log("%s は麻痺して動けない！" % enemy_name, Color.YELLOW)
 	elif effect_id == "blind":
-		print(enemy_name, " is blinded!")
 		if get_node_or_null("/root/LogUI"):
 			get_node_or_null("/root/LogUI").add_log("%s は視界を失った！" % enemy_name, Color(0.6, 0.1, 0.6))
 
@@ -158,7 +210,6 @@ func apply_effect(effect_name: String, params: Dictionary):
 
 func remove_effect(effect_name: String):
 	if status_effects.erase(effect_name):
-		print(enemy_name, " is no longer ", effect_name)
 		_update_status_visuals()
 
 func process_turn_effects():
@@ -175,6 +226,16 @@ func process_turn_effects():
 			take_damage(damage)
 			if get_node_or_null("/root/LogUI"):
 				get_node_or_null("/root/LogUI").add_log("%s は炎上のダメージを受けた (%d)" % [enemy_name, damage], Color(1.0, 0.5, 0.0))
+			if hp <= 0: return
+
+		elif effect_name == "poison":
+			var damage = maxi(1, int(data.get("damage", 1)))
+			take_damage(damage, null, ["poison"])
+			var world = get_parent()
+			var in_sight = not (world and world.has_method("_can_player_recognize_entity")) or world._can_player_recognize_entity(self)
+			if in_sight and get_node_or_null("/root/LogUI"):
+				get_node_or_null("/root/LogUI").add_log("%s は毒のダメージを受けた (%d)" % [enemy_name, damage], Color(0.6, 0.2, 0.8))
+			if hp <= 0: return
 		
 		elif effect_name == "paralyze":
 			# Paralyze just ticks down, effect is handled in Main turn logic
@@ -192,8 +253,17 @@ func process_turn_effects():
 		if e == "blind":
 			if get_node_or_null("/root/LogUI"):
 				get_node_or_null("/root/LogUI").add_log("%s の視界が戻った。" % enemy_name, Color(0.7, 0.4, 0.9))
+		elif e == Might.ID:
+			var world = get_parent()
+			var in_sight = not (world and world.has_method("_can_player_recognize_entity")) or world._can_player_recognize_entity(self)
+			if in_sight and get_node_or_null("/root/LogUI"):
+				get_node_or_null("/root/LogUI").add_log("%s の怪力が切れた。" % enemy_name, Color(0.85, 0.75, 0.55))
+		elif e == Frost.ID:
+			Frost.thaw(self)
+			continue
 		remove_effect(e)
 
+	Epithets.regrow(self)
 	# HP recovery process (same criteria as player)
 	if hp < max_hp and hp > 0:
 		turns_since_damage += 1
@@ -202,18 +272,22 @@ func process_turn_effects():
 			heal(regen_amount)
 
 func is_paralyzed() -> bool:
-	return status_effects.has("paralyze")
+	return status_effects.has("paralyze") or status_effects.has("floundering") or status_effects.has(Frost.ID)
 
 func is_blinded() -> bool:
 	return status_effects.has("blind")
 
 func _update_status_visuals():
-	if status_effects.has("blind"):
+	if status_effects.has(Frost.ID):
+		modulate = Color(0.5, 0.85, 1.3) # Shut in ice
+	elif status_effects.has("blind"):
 		modulate = Color(0.5, 0.2, 0.6) # Dark purple tint
 	elif status_effects.has("paralyze"):
 		modulate = Color(1.0, 1.0, 0.3) # Yellowish
 	elif status_effects.has("burn"):
 		modulate = Color(1.0, 0.5, 0.5) # Red tint
+	elif status_effects.has("floundering"):
+		modulate = Color(0.6, 0.8, 1.0) # Soaked, struggling in water
 	else:
 		modulate = Color(1, 1, 1)
 
@@ -262,20 +336,34 @@ func _load_enemy_sprite():
 			"ember_lizard": Color(0.9, 0.3, 0.05),
 			"crystal_shard": Color(0.7, 0.7, 0.95),
 			"lava_crab": Color(0.9, 0.4, 0.15),
+			"gravekeeper": Color(0.50, 0.38, 0.62),
+			"candle_eater": Color(0.80, 0.56, 0.24),
+			"turnback_statue": Color(0.58, 0.60, 0.56),
+			"mimic": Color(0.80, 0.42, 0.40),
 		}
 		if unique_colors.has(id):
 			base_color = unique_colors[id]
 	
 	var ascii_char = _get_ascii_char()
-	var has_glow = id in ["lava_crab", "hitodama", "crystal_golem", "ice_spirit", "spark_slime", "flame_scatterer", "ember_lizard", "crystal_shard", "dragon", "grim_reaper"]
-	sprite.texture = AsciiArtGenerator.create_ascii_sprite(ascii_char, base_color.lightened(0.25), has_glow)
-	if id == "gravekeeper" and not is_npc and not is_hostile_to_player_only:
-		sprite.texture = AsciiArtGenerator.create_gravekeeper_sprite()
-	if id == "candle_eater":
-		sprite.texture = AsciiArtGenerator.create_candle_eater_sprite()
+	var titled = Epithets.is_titled(self)
+	var ink = (base_color.lerp(FurnaceHeat.FEVER_COLOR, 0.6) if fevered else base_color.lerp(Epithets.color_of(self), 0.5) if titled else base_color).lightened(0.25)
+	var has_glow = fevered or titled or id in ["lava_crab", "hitodama", "crystal_golem", "ice_spirit", "spark_slime", "flame_scatterer", "ember_lizard", "crystal_shard", "dragon", "grim_reaper"]
+	sprite.texture = AsciiArtGenerator.create_ascii_sprite(ascii_char, ink, has_glow)
+	if ascii_char == "k":
+		sprite.texture = AsciiArtGenerator.create_candle_eater_sprite(ink, flame_charge)
+	elif enemy_id == TurnbackStatue.ID and eyes_open:
+		sprite.texture = AsciiArtGenerator.create_open_eyed_statue(ink)
+	elif disguised and Mimic.prize(self):
+		sprite.texture = ItemLooks.texture_of(Mimic.prize(self))
 	sprite.modulate = Color.WHITE
 	sprite.position = Vector2(16, 16)
-	sprite.scale = Vector2.ONE
+	sprite.scale = Vector2.ONE * (1.3 if Epithets.has(self, "giant") else 1.0)
+	var own_look = FallenHeroes.look_of(hero) if not hero.is_empty() else null
+	if own_look:
+		sprite.texture = own_look
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sprite.scale = Vector2.ONE * PlayerAppearance.map_scale(own_look)
+	_base_scale = sprite.scale
 	_use_fallback_draw = false
 	_start_idle_animation()
 	return
@@ -321,11 +409,7 @@ func _generate_fallback_sprite():
 	queue_redraw()
 
 func _draw():
-	if enemy_id == "candle_eater":
-		for index in range(3):
-			var center = Vector2(8 + index * 8, 5)
-			draw_circle(center, 3.5, Color("251b12"))
-			draw_circle(center, 2.5, Color("fff2a0") if index < flame_charge else Color("67513b"))
+	if disguised: return # things have no health bar
 	if _use_fallback_draw:
 		var center = Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
 		var radius = TILE_SIZE/2.0 - 2
@@ -346,6 +430,11 @@ func _draw():
 				# Draw text shadow for readability
 				draw_string(font, text_pos + Vector2(1, 1), chara, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0,0,0,0.5))
 				draw_string(font, text_pos, chara, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+
+	if fevered: _draw_corners(FurnaceHeat.FEVER_COLOR)
+	if Epithets.is_titled(self): _draw_title_mark()
+	if _shows_unaware_mark():
+		_draw_unaware_mark()
 
 	# --- HP Bar Drawing ---
 	if max_hp > 0:
@@ -377,6 +466,7 @@ func _draw():
 func _get_ascii_char() -> String:
 	if enemy_id.begins_with("seal_warden_"): return "Y"
 	if enemy_id == "furnace_guardian": return "U"
+	if TrialMonsters.is_one(self): return TrialMonsters.GLYPHS[enemy_id]
 	if is_hostile_to_player_only:
 		return "hostile_npc"
 	if is_npc:
@@ -414,8 +504,10 @@ func _get_ascii_char() -> String:
 		"spark_slime": "P",
 		"forest_zakomushi": "F",
 		"root_eater": "v",
-		"candle_eater": "C",
-		"gravekeeper": "G",
+		"candle_eater": "k",
+		"turnback_statue": "j",
+		"mimic": "i",
+		"gravekeeper": "V",
 		"flame_scatterer": "L",
 		"trent": "t",
 		"baby_jellyfish": "B",
@@ -423,6 +515,8 @@ func _get_ascii_char() -> String:
 		"ember_lizard": "e",
 		"crystal_shard": "C",
 		"lava_crab": "c",
+		"warden_sprout": "y",
+		"fallen_hero": "risen",
 	}
 	
 	if char_map.has(id):
@@ -496,8 +590,13 @@ var defense: int = 0
 var hit_rate: float = 0.85
 
 func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: bool = false):
+	if disguised: Mimic.reveal(self)
 	if typeof(elements) == TYPE_STRING:
 		elements = [elements]
+	var cover = TrialMonsters.cover_for(self, attacker)
+	if cover:
+		TrialMonsters.take_for(cover, self, amount, attacker, elements)
+		return
 
 	var multiplier = 1.0
 	var ext_text = ""
@@ -515,12 +614,21 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	# 根付き状態: 受けるダメージを約10%に軽減
 	if status_effects.has("rooted") and final_amount > 0:
 		final_amount = max(1, int(round(float(final_amount) * 0.1)))
+	final_amount = Frost.on_struck(self, final_amount, attacker, elements)
+	if enemy_id == "furnace_guardian" and get_parent() and "campaign" in get_parent() and get_parent().campaign: final_amount = get_parent().campaign.guardian.soften(self, final_amount, attacker)
+	if SealWardens.is_one(self): final_amount = SealWardens.soften(self, final_amount, attacker, elements)
 
 	hp -= final_amount
+	Epithets.on_hurt(self, get_parent())
+	TrialMonsters.on_hurt(self, get_parent(), elements)
 	turns_since_damage = 0
 	queue_redraw()
 	if attacker != null:
 		last_attacker = attacker
+		if is_instance_valid(attacker) and attacker.is_in_group("player"):
+			noticed_player = true
+			unseen_turns = 0
+			last_known_player_pos = Vector2i((attacker.position / TILE_SIZE).round())
 		# Direct violence has a much stronger personal effect than witnessing it.
 		if is_npc and attacker.is_in_group("player"):
 			affection = clampi(affection - 100, -100, 100)
@@ -532,7 +640,6 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 			if affection <= -50:
 				_make_hostile()
 			
-	print("Enemy took ", final_amount, " damage. HP: ", hp)
 	
 	# Log weakness/resistance info
 	if ext_text != "" and has_node("/root/LogUI"):
@@ -624,12 +731,13 @@ func die():
 	var main = get_parent()
 	if main and "campaign" in main and main.campaign and is_in_group("enemies"):
 		main.campaign.on_enemy_defeated(self)
+	if main and "campaign" in main and main.campaign and is_npc: main.campaign.requests.on_giver_lost(self)
 	if enemy_id == "candle_eater" and main and main.has_method("_ignite_grass"):
 		preload("res://actors/enemy/candle_eater.gd").release_fire(self, main)
 	var corpse = null
-	if main and "corpse_manager" in main and main.corpse_manager:
+	var is_ash = TrialMonsters.on_fall(self, main) or TrialMonsters.has_no_body(self)
+	if main and "corpse_manager" in main and main.corpse_manager and enemy_id not in [SealWardens.SPROUT, FallenHeroes.ID] and not is_ash:
 		corpse = main.corpse_manager.add_corpse(enemy_id, enemy_name, position)
-	print("Enemy defeated!")
 	
 	if get_node_or_null("/root/LogUI"):
 		get_node_or_null("/root/LogUI").add_log("%s を倒した！" % enemy_name, Color.YELLOW)
@@ -652,7 +760,8 @@ func die():
 		if players.size() > 0:
 			var player = players[0]
 			# 影の分身がとどめを刺した場合は、その源（プレイヤー）を倒した者として扱う
-			var credited = last_attacker
+			# Whoever wounded it last may be gone by now; then what finished it had no attacker.
+			var credited = last_attacker if is_instance_valid(last_attacker) else null
 			if credited is ShadowClone and is_instance_valid(credited.source):
 				credited = credited.source
 			# Grant EXP only if killed by the player, not by an NPC ally
@@ -662,6 +771,9 @@ func die():
 				player.gain_exp(exp_reward)
 			if killer_is_player and NpcCrime.is_person(self) and main and "turn_manager" in main and main.turn_manager:
 				NpcCrime.on_person_killed(main, self, corpse)
+			if killer_is_player and main and "current_floor" in main: LinkEffects.on_kill(main, player, self)
+	# Only now: witnesses and evidence are settled where the kill happened.
+	if corpse: main.corpse_manager.settle(corpse)
 	
 	# --- Loot Drop Logic ---
 	if not loot_table.is_empty():
@@ -682,7 +794,6 @@ func die():
 					var parent = get_parent()
 					if parent.has_method("spawn_world_item"):
 						parent.spawn_world_item(target_item, position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0))
-						print("Dropped item: ", target_item.name)
 					else:
 						# Fallback
 						var world_item = WorldItemScene.instantiate()
@@ -693,6 +804,11 @@ func die():
 						world_item.add_to_group("items")
 						world_item.add_to_group("entities")
 				break
+
+	Epithets.on_death(self, main)
+	if fevered and main and "world_objects" in main and main.world_objects:
+		var prize = FurnaceHeat.prize(main)
+		if prize: main.spawn_world_item(prize, position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0))
 
 	# NPC inventory is physical: every item still owned is dropped on death.
 	ensure_inventory_initialized()
@@ -709,6 +825,8 @@ func die():
 func _make_hostile():
 	if not is_npc: return
 	set_meta("townsfolk", true)
+	var main = get_parent()
+	if main and "campaign" in main and main.campaign: main.campaign.requests.on_giver_lost(self)
 	is_hostile_to_player_only = true
 	is_npc = false
 	if is_in_group("npcs"):
@@ -730,7 +848,6 @@ func heal(amount: int, allow_overheal: bool = false):
 	if amount <= 0 or hp <= 0: return
 	hp = hp + amount if allow_overheal else maxi(hp, mini(hp + amount, max_hp))
 	queue_redraw()
-	print("Enemy healed ", amount, " HP. HP: ", hp)
 	
 	var float_text_scene = load("res://ui/floating_text.tscn")
 	if float_text_scene:
@@ -753,6 +870,7 @@ func set_ally(target: CharacterBody2D):
 	ally_target = target
 	# Change AI behavior to follow player
 	ai_type = AiType.ALLY_FOLLOW
+	queue_redraw()
 	# Change sprite color to indicate ally status
 	if sprite:
 		sprite.modulate = Color(0.3, 1.0, 0.3)  # Green tint for allies
@@ -766,6 +884,9 @@ func _start_idle_animation():
 	
 	if _idle_tween and _idle_tween.is_valid():
 		_idle_tween.kill()
+	if enemy_id == TurnbackStatue.ID: # stone does not breathe
+		sprite.scale = _base_scale
+		return
 	
 	_idle_tween = create_tween().set_loops()
 	
@@ -813,3 +934,34 @@ func move_to_grid(target_grid: Vector2i, is_auto: bool = false):
 	scale_tween.tween_property(sprite, "scale", squash_scale, anim_time * 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	scale_tween.tween_property(sprite, "scale", _base_scale, anim_time * 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	scale_tween.tween_callback(_start_idle_animation)
+
+# A small steady "…" bubble: this one has not noticed you (ambush chance).
+func _shows_unaware_mark() -> bool:
+	if noticed_player or is_npc or hp <= 0: return false
+	return is_in_group("enemies") and not is_in_group("allies")
+
+# Glowing corners round the tile, so that it stands out before it is too late.
+func _draw_corners(color: Color):
+	for corner in [Vector2(1, 1), Vector2(TILE_SIZE - 1, 1), Vector2(1, TILE_SIZE - 1), Vector2(TILE_SIZE - 1, TILE_SIZE - 1)]:
+		var inward = Vector2(signf(TILE_SIZE / 2.0 - corner.x), signf(TILE_SIZE / 2.0 - corner.y))
+		draw_polyline(PackedVector2Array([corner + Vector2(inward.x * 7, 0), corner, corner + Vector2(0, inward.y * 7)]), color, 2.0)
+
+# A small crown, taller by a band for those with two titles, and corners in the
+# title's colour.
+func _draw_title_mark():
+	var color = Epithets.color_of(self)
+	_draw_corners(color)
+	var height = 13 if Epithets.borne(self).size() > 1 else 8
+	var top = Vector2(1, -1 - height)
+	draw_rect(Rect2(top - Vector2(1, 1), Vector2(12, height + 2)), Color(0.05, 0.05, 0.07, 0.85))
+	for spike in 3: draw_rect(Rect2(top + Vector2(spike * 4, 0), Vector2(2, 4)), Epithets.GOLD)
+	draw_rect(Rect2(top + Vector2(0, 4), Vector2(10, 4)), Epithets.GOLD)
+	if height > 8: draw_rect(Rect2(top + Vector2(0, 9), Vector2(10, 4)), color)
+
+func _draw_unaware_mark():
+	var box = Rect2(TILE_SIZE - 13, -3, 13, 8)
+	draw_rect(box.grow(1), Color(0.05, 0.05, 0.07, 0.85))
+	draw_rect(box, Color(0.92, 0.9, 0.82, 0.95))
+	draw_colored_polygon(PackedVector2Array([box.position + Vector2(2, box.size.y), box.position + Vector2(5, box.size.y), box.position + Vector2(1, box.size.y + 3)]), Color(0.92, 0.9, 0.82, 0.95))
+	for i in 3:
+		draw_rect(Rect2(box.position + Vector2(2.5 + i * 3.2, 3), Vector2(2, 2)), Color(0.15, 0.13, 0.12))

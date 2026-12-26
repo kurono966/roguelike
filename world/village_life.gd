@@ -9,6 +9,7 @@ const TILE_SIZE = MapDefinitions.TILE_SIZE
 const WorldItemScene = preload("res://items/world_item.tscn")
 const OWNER_TAG = "owner_tag"
 const OWNER_NAME = "owner_name"
+const STOLEN_AT = "stolen_at"   # the village a stolen thing would be recognised in
 # Each further theft the same owner sees makes them likelier to snap.
 const REPEAT_ANGER = 0.2
 
@@ -66,6 +67,9 @@ static func mark_owned(item: BaseItem, tag: String, owner_name: String) -> void:
 	# Walking over someone's things must not take them; picking up is deliberate.
 	item.auto_pickup_ignored = true
 
+static func village_key(main: Node) -> String:
+	return "%d,%d" % [main._world_player_pos.x, main._world_player_pos.y]
+
 static func is_owned(item) -> bool:
 	return item != null and item is BaseItem and item.has_meta(OWNER_TAG)
 
@@ -103,6 +107,7 @@ static func on_item_taken(main: Node, item) -> String:
 	var owner_name = owner_name_of(item)
 	item.remove_meta(OWNER_TAG)
 	item.remove_meta(OWNER_NAME)
+	item.set_meta(STOLEN_AT, village_key(main))
 	item.auto_pickup_ignored = false
 	var owner = find_owner(main, tag)
 	if owner == null or not owner_sees_player(main, owner):

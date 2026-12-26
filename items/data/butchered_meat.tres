@@ -6,6 +6,6 @@
 script = ExtResource("1")
 id = "butchered_meat"
 display_name = "肉"
-description = "死体を解体して取り出した肉。食べると満腹度が20回復する。"
+description = "死体を解体して取り出した肉。"
 shape = Array[Vector2i]([Vector2i(0, 0)])
 restore_hunger = 20

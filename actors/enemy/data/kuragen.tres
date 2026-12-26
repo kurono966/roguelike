@@ -24,6 +24,7 @@ fire_immune = false
 grass_ignition_chance = 0.0
 is_npc = false
 loot = {"scroll_mapping": 0.1}
+butcher_part = "kuragen_tentacle"
 on_hit = {}
 trade_items = []
 weak = ["electric"]

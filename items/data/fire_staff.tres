@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BaseItem" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://items/base_item.gd" id="1_base_item"]
+
+[resource]
+script = ExtResource("1_base_item")
+id = "fire_staff"
+display_name = "炎の杖"
+equipment_type = 0
+attack = 1
+defense = 0
+max_hp = 0
+max_mp = 2
+strength = 0
+dexterity = 0
+intelligence = 4
+value = 0
+description = "[杖] 先端に消えない火種を抱く杖。\n炎の魔法に知力が1.5倍乗り、炎上の傷みも知力に応じて増す。\n付与スキル: 火炎球"
+shape = [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2), Vector2i(0, 3)]
+effects = {"fire_focus": true}
+granted_skills = ["fireball"]
+

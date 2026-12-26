@@ -20,7 +20,7 @@ func run():
 	var total = 0
 	for k in 30:
 		var gen = DungeonGenerator.new()
-		var res = gen.generate_map(0, 0, MapDefinitions.WorldCell.VILLAGE, main, k % 2 == 0, false)
+		var res = gen.generate_map(0, 0, MapDefinitions.WorldCell.VILLAGE, main, k % 2 == 0)
 		gen.free()
 		for b in res.village.buildings:
 			total += 1

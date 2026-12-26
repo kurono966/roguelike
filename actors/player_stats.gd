@@ -19,27 +19,15 @@ static func _get_equipment_stats(player) -> Dictionary:
 		"penetration_bonus": 0.0
 	}
 
+# Hunger weakens the player only once it has run out completely (0).
+const STARVING_ATTACK = 0.8
+const STARVING_DEFENSE = 0.9
+
 static func _get_hunger_attack_multiplier(player) -> float:
-	var ratio = float(player.hunger) / max(1, player.max_hunger)
-	if ratio >= 0.8:
-		return 1.1
-	elif ratio >= 0.5:
-		return 1.0
-	elif ratio >= 0.3:
-		return 0.9
-	else:
-		return 0.8
+	return 1.0 if player.hunger > 0 else STARVING_ATTACK
 
 static func _get_hunger_defense_multiplier(player) -> float:
-	var ratio = float(player.hunger) / max(1, player.max_hunger)
-	if ratio >= 0.8:
-		return 1.05
-	elif ratio >= 0.5:
-		return 1.0
-	elif ratio >= 0.3:
-		return 0.95
-	else:
-		return 0.9
+	return 1.0 if player.hunger > 0 else STARVING_DEFENSE
 
 static func _get_warrior_instinct_multiplier(player) -> float:
 	var st = player.get_battle_instinct_state()
@@ -65,7 +53,7 @@ static func get_overflow_penetration_bonus(player) -> float:
 
 static func get_total_strength(player) -> int:
 	var eq = player._get_equipment_stats()
-	return player.strength + eq.strength
+	return player.strength + eq.strength + Might.of(player)
 
 static func get_total_dexterity(player) -> int:
 	var eq = player._get_equipment_stats()
@@ -124,7 +112,7 @@ static func get_inventory_bonus_state(player) -> Dictionary:
 static func get_attack_power(player) -> int:
 	var equipment_stats = player._get_equipment_stats()
 	# 攻撃力 = (力 * 2) + 装備の攻撃力
-	var total_str = player.strength + equipment_stats.strength
+	var total_str = player.strength + equipment_stats.strength + Might.of(player)
 	var base_value = (total_str * 2) + equipment_stats.attack 
 	var mult = player._get_hunger_attack_multiplier() * player._get_warrior_instinct_multiplier()
 	return int(round(base_value * mult))
@@ -164,7 +152,6 @@ static func get_crit_rate(player) -> float:
 		grass_bonus = 0.3 # +30% Crit in grass!
 
 	var total = base + dex_bonus + equip_dex_bonus + item_crit_bonus + adj_bonus + organization_bonus + grass_bonus
-	print("Crit Rate Debug - base:", base, "dex_bonus:", dex_bonus, "equip_dex_bonus:", equip_dex_bonus, "item_crit_bonus:", item_crit_bonus, "adj_bonus:", adj_bonus, "organization_bonus:", organization_bonus, "grass_bonus:", grass_bonus, "total:", total)
 	return clamp(total, 0.0, 1.0)
 
 static func get_penetration_rate(player) -> float:
@@ -174,3 +161,10 @@ static func get_penetration_rate(player) -> float:
 	# 例: 命中110% → 超過10% → 貫通+5%
 	var overflow = maxf(0.0, player.get_raw_hit_rate() - 1.0)
 	return clamp(base_pen + overflow * 0.5, 0.0, 0.9)
+
+# 最大HP: 基本 + 初期ボーナス + レベル + 装備 + 力3につき1
+static func max_hp_from_gear(player, gear: Dictionary) -> int:
+	return player.BASE_MAX_HP + player.initial_hp_bonus + player.level_hp_bonus + gear.max_hp + int((player.strength + gear.strength) / 3)
+
+static func max_mp_from_gear(player, gear: Dictionary) -> int:
+	return player.BASE_MAX_MP + player.level_mp_bonus + (player.intelligence + gear.intelligence) * 2 + gear.get("max_mp", 0)

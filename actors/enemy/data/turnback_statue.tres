@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="EnemyData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://actors/enemy/enemy_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "turnback_statue"
+name = "見返り地蔵"
+hp = 32
+attack = 9
+defense = 5
+color = Color(0.58, 0.6, 0.56, 1)
+exp = 12
+weak = ["blunt"]
+resist = ["pierce", "fire"]

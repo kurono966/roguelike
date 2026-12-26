@@ -36,6 +36,9 @@ func show_context_menu(item: BaseItem, screen_position: Vector2, context_type: S
 		elif item.is_equippable():
 			# 装備可能なら装備オプション
 			add_item("装備", 2)
+
+		if item.can_turn():
+			add_item("回す（R）", 5)
 		
 	add_separator()
 	add_item("キャンセル", 99)
@@ -59,5 +62,7 @@ func _on_id_pressed(id: int):
 			item_context_action.emit("unequip", current_item)
 		4: # Pickup
 			item_context_action.emit("pickup", current_item)
+		5: # Turn
+			item_context_action.emit("turn", current_item)
 		99: # Cancel
 			pass

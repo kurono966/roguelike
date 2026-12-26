@@ -25,7 +25,7 @@ func run_test():
 	main.camera.reset_smoothing()
 	main._calculate_fov()
 	main._draw_map()
-	campaign.boss_cooldown = 0
+	campaign.guardian.rest = 0
 	campaign.act_guardian(campaign._find_enemy("furnace_guardian"))
 	await capture("res://workdesk/campaign_arena.png")
 	campaign.guardian_defeated = true

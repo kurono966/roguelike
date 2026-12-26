@@ -10,6 +10,9 @@ var _refresh_remaining := 0.0
 var _text_material := CanvasItemMaterial.new()
 
 const TILE_SIZE = 32
+const REST_HEIGHT = 20.0
+const AFFINITY_HEIGHT = 20.0
+const Mimic = preload("res://actors/enemy/mimic.gd")
 const ELEMENT_NAMES = {
 	"normal": "通常", "fire": "炎", "ice": "氷", "electric": "雷",
 	"water": "水", "blunt": "打撃", "pierce": "刺突", "magic": "魔法",
@@ -102,6 +105,14 @@ func refresh_list():
 						if VillageLife.is_owned(item.item_data):
 							item_name += "（%sの持ち物）" % VillageLife.owner_name_of(item.item_data)
 					entities.append({"type": "item", "entity": item, "name": item_name})
+
+	for fake in Mimic.hidden_in(main_node):
+		if fake.visible and Mimic.prize(fake): entities.append({"type": "item", "entity": fake, "name": Mimic.false_name(Mimic.prize(fake))})
+
+	# Wilderness objects that can still be used (decor stays out of the list)
+	if main_node.world_objects:
+		for obj in main_node.world_objects.get_visible_usable():
+			entities.append({"type": "object", "entity": obj, "name": obj.get_display_name()})
 	
 	# Sort by distance
 	entities.sort_custom(func(a, b):
@@ -117,14 +128,79 @@ func refresh_list():
 	
 	if entities.is_empty():
 		var empty_label = Label.new()
-		empty_label.text = "視界内にエンティティはいません"
+		empty_label.text = "辺りに気配はない。"
 		empty_label.material = _text_material
 		empty_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 		list_container.add_child(empty_label)
 	else:
-		for ent_data in entities:
-			var entry = _create_entity_entry(ent_data, player_grid)
-			list_container.add_child(entry)
+		# Only what fits below the map: in a crowd what is not next to you gets a
+		# single line, and whatever still finds no place is counted at the foot.
+		var room = _room_for_list()
+		if not _fill(entities, player_grid, room, false): _fill(entities, player_grid, room, true)
+
+# False if it did not all fit; nothing stays in the list then unless brief.
+func _fill(entities: Array, player_grid: Vector2i, room: float, brief: bool) -> bool:
+	var gap = list_container.get_theme_constant("separation")
+	var made = []
+	for i in entities.size():
+		var entry = _create_entity_entry(entities[i], player_grid, brief and _attention_rank(entities[i], player_grid) > 1)
+		list_container.add_child(entry)
+		made.append(entry)
+		room -= _height_of(entry) + gap
+		var last = i == entities.size() - 1
+		if room >= (0.0 if last else REST_HEIGHT + gap) or (brief and i == 0): continue
+		if last and not brief and i == 0: continue # nothing to gain from a second try
+		for extra in ([entry] if brief else made):
+			list_container.remove_child(extra)
+			extra.free()
+		if brief: list_container.add_child(_make_rest_line(entities.slice(i)))
+		return false
+	return true
+
+# How tall the rows may grow together: the list's foot stays where it is, and
+# its head may rise to the map above it, or else to the top of the screen.
+func _room_for_list() -> float:
+	var foot = panel.get_parent_area_size().y * panel.anchor_bottom + panel.offset_bottom
+	var top = 8.0
+	var mine = panel.get_global_rect()
+	var map = main_node.minimap_controller.panel_rect() if main_node.minimap_controller else Rect2()
+	if map.has_area() and map.position.x < mine.end.x and map.end.x > mine.position.x and map.end.y < foot: top += map.end.y
+	var frame = panel.get_theme_stylebox("panel").get_minimum_size().y + 2.0 * $Panel/VBox.get_theme_constant("separation")
+	for part in [$Panel/VBox/Header, $Panel/VBox/Separator]: frame += part.get_combined_minimum_size().y
+	return foot - top - frame
+
+func _height_of(entry: Control) -> float:
+	var width = panel.size.x - 2.0 * panel.get_theme_stylebox("panel").content_margin_left
+	var height = 0.0
+	for part in entry.get_children():
+		if part is HFlowContainer: # its rows are only known once it has been laid out
+			var line = 0.0
+			var rows = 1
+			var tall = 0.0
+			for chip in part.get_children():
+				var size_of = chip.get_combined_minimum_size()
+				if line > 0.0 and line + size_of.x > width:
+					rows += 1
+					line = 0.0
+				line += size_of.x + part.get_theme_constant("h_separation")
+				tall = maxf(tall, size_of.y)
+			height += rows * (tall + part.get_theme_constant("v_separation"))
+		else: height += AFFINITY_HEIGHT if part is RichTextLabel else part.get_combined_minimum_size().y
+	return height + entry.get_theme_constant("separation") * (entry.get_child_count() - 1)
+
+func _make_rest_line(rest: Array) -> Label:
+	var parts = []
+	for group in [["敵", ["enemy"]], ["人", ["npc", "ally"]], ["品", ["item"]], ["設備", ["object"]]]:
+		var n = rest.filter(func(data): return data.type in group[1]).size()
+		if n > 0: parts.append("%s%d" % [group[0], n])
+	var label = Label.new()
+	label.set_meta("rest", rest.size())
+	label.text = "ほか %d　（%s）" % [rest.size(), "・".join(parts)]
+	label.custom_minimum_size.y = REST_HEIGHT
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	label.material = _text_material
+	return label
 
 func _get_entity_name(entity) -> String:
 	# Use the same logic as the tooltip (X key look mode)
@@ -154,32 +230,16 @@ func _get_entity_name(entity) -> String:
 	
 	return name_str
 
-func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Control:
+func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i, brief := false) -> Control:
 	var entry = VBoxContainer.new()
 	entry.add_theme_constant_override("separation", 1)
 	var hbox = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 8)
 	entry.add_child(hbox)
 	
-	# Type icon/color
-	var type_label = Label.new()
-	type_label.custom_minimum_size = Vector2(20, 0)
-	match ent_data.type:
-		"enemy":
-			type_label.text = "[E]"
-			type_label.add_theme_color_override("font_color", UiPalette.BAD)
-		"npc":
-			type_label.text = "[N]"
-			type_label.add_theme_color_override("font_color", UiPalette.INFO)
-		"ally":
-			type_label.text = "[A]"
-			type_label.add_theme_color_override("font_color", UiPalette.GOOD)
-		"item":
-			type_label.text = "[I]"
-			type_label.add_theme_color_override("font_color", UiPalette.ACCENT)
-		_:
-			type_label.text = "?"
-	hbox.add_child(type_label)
+	# The creature or thing itself, as it looks on the map, in a thin frame
+	# coloured by what it is to you (foe, resident, ally, item, landmark).
+	hbox.add_child(_make_badge(ent_data))
 	
 	# Name
 	var name_label = Label.new()
@@ -197,6 +257,9 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 	dist_label.text = "%.1fマス" % (roundf(dist * 10.0) / 10.0)
 	dist_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	hbox.add_child(dist_label)
+	if brief:
+		_apply_text_material(entry)
+		return entry
 	
 	var entity = ent_data.entity
 	if ent_data.type == "enemy" and maxi(absi(ent_grid.x - player_grid.x), absi(ent_grid.y - player_grid.y)) <= 1:
@@ -205,7 +268,27 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 		threat.add_theme_font_size_override("font_size", 14)
 		threat.add_theme_color_override("font_color", UiPalette.BAD)
 		entry.add_child(threat)
-	if "weaknesses" in entity or "resistances" in entity:
+	if ent_data.type == "object" and maxi(absi(ent_grid.x - player_grid.x), absi(ent_grid.y - player_grid.y)) <= 1:
+		var hint = Label.new()
+		hint.text = "Enterで%s" % WorldObjectDefs.DEFS[entity.get_kind()].verb
+		hint.add_theme_font_size_override("font_size", 14)
+		hint.add_theme_color_override("font_color", UiPalette.GOOD)
+		entry.add_child(hint)
+	if ent_data.type == "npc" and main_node.campaign:
+		var mark = main_node.campaign.requests.mark_for(entity)
+		if mark.is_empty() and VillageTrade.is_shopkeeper(main_node, entity): mark = ["品物を商っている", UiPalette.INFO]
+		if not mark.is_empty():
+			var word = Label.new()
+			word.name = "Request"
+			word.text = mark[0]
+			word.add_theme_font_size_override("font_size", 14)
+			word.add_theme_color_override("font_color", mark[1])
+			entry.add_child(word)
+	var conditions = Conditions.of_creature(entity, main_node) if ent_data.type in ["enemy", "npc", "ally"] else []
+	if not conditions.is_empty(): entry.add_child(_make_condition_row(conditions, ent_data.type == "enemy"))
+	# Residents rarely have either; the empty line would only push the list up.
+	var plain = ent_data.type == "npc" and entity.weaknesses.is_empty() and entity.resistances.is_empty()
+	if not plain and ent_data.type != "item" and ("weaknesses" in entity or "resistances" in entity):
 		var affinity_label = RichTextLabel.new()
 		affinity_label.bbcode_enabled = true
 		affinity_label.fit_content = true
@@ -219,6 +302,92 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i) -> Contro
 		entry.add_child(affinity_label)
 	_apply_text_material(entry)
 	return entry
+
+# What the creature is suffering or enjoying, with the turns left. Coloured by
+# what it means for you: a foe's trouble is good news, an ally's is not.
+func _make_condition_row(conditions: Array, foe: bool) -> Control:
+	var row = HFlowContainer.new()
+	row.name = "Conditions"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 1)
+	for condition in conditions:
+		var kind = condition.kind
+		if foe and kind != Conditions.MIXED: kind = Conditions.GOOD if kind == Conditions.BAD else Conditions.BAD
+		var color = Conditions.color_of(kind)
+		var chip = HBoxContainer.new()
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_theme_constant_override("separation", 5)
+		chip.set_meta("condition", condition.id)
+		var icon = TextureRect.new()
+		icon.texture = Conditions.icon_texture(condition.icon, color)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.material = _text_material
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(icon)
+		var parts = [[condition.name, color], [condition.short, UiPalette.TEXT_DIM]]
+		if condition.turns > 0: parts.append(["あと%d" % condition.turns, UiPalette.TEXT])
+		elif condition.turns == 0: parts.append(["次で切れる", UiPalette.TEXT])
+		for part in parts:
+			var label = Label.new()
+			label.text = part[0]
+			label.add_theme_font_size_override("font_size", 14)
+			label.add_theme_color_override("font_color", part[1])
+			chip.add_child(label)
+		row.add_child(chip)
+	return row
+
+const BADGE_COLORS = {"enemy": UiPalette.BAD, "npc": UiPalette.INFO, "ally": UiPalette.GOOD, "item": UiPalette.ACCENT, "object": UiPalette.GOOD}
+
+func _make_badge(ent_data: Dictionary) -> Control:
+	var color: Color = BADGE_COLORS.get(ent_data.type, UiPalette.TEXT_DIM)
+	var frame = PanelContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.custom_minimum_size = Vector2(26, 26)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color(0.02, 0.02, 0.025, 0.9)
+	style.border_color = Color(color.r, color.g, color.b, 0.75)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(2)
+	style.set_content_margin_all(1)
+	frame.add_theme_stylebox_override("panel", style)
+	var texture = _entity_texture(ent_data.entity)
+	if texture:
+		var pic = TextureRect.new()
+		pic.texture = texture
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		pic.custom_minimum_size = Vector2(24, 24)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_child(pic)
+	else:
+		var dot = Label.new()
+		dot.text = "◆" if ent_data.type in ["item", "object"] else "●"
+		dot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		dot.add_theme_font_size_override("font_size", 12)
+		dot.add_theme_color_override("font_color", color)
+		frame.add_child(dot)
+	return frame
+
+# The first frame of the entity's map sprite, or null when it is drawn by code.
+func _entity_texture(entity) -> Texture2D:
+	if not is_instance_valid(entity): return null
+	var spr = entity.get_node_or_null("Sprite2D")
+	if not (spr is Sprite2D) or spr.texture == null or not spr.visible: return null
+	if spr.region_enabled or spr.hframes > 1 or spr.vframes > 1:
+		var atlas = AtlasTexture.new()
+		atlas.atlas = spr.texture
+		if spr.region_enabled:
+			atlas.region = spr.region_rect
+		else:
+			var size = spr.texture.get_size() / Vector2(spr.hframes, spr.vframes)
+			atlas.region = Rect2(Vector2(spr.frame_coords) * size, size)
+		return atlas
+	return spr.texture
 
 func _apply_text_material(node: Node):
 	if node is Label or node is RichTextLabel:

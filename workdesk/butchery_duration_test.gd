@@ -34,18 +34,23 @@ func run_test():
 	player.dexterity = 8
 	player.intelligence = 10
 	var improved = manager.get_butchery_stats(player)
-	check(improved.turns == 16 and improved.success > basic.success and improved.special > basic.special, "Attributes did not improve butchering")
+	check(improved.turns == 9 and improved.success > basic.success and improved.special > basic.special, "Attributes did not improve butchering")
 	player.strength = 100
 	player.dexterity = 100
 	player.intelligence = 100
 	var capped = manager.get_butchery_stats(player)
 	check(capped.turns == 1 and capped.success == 0.95 and capped.special == 0.5, "Caps incorrect")
-	var corpse = manager.add_corpse("goblin", "小鬼", player.position)
+	# The skeleton has no part of its own, so the special roll gives prime meat.
+	var corpse = manager.add_corpse("skeleton", "骸骨兵", player.position)
 	check(manager.finish_butchering(corpse, {"success": 1.0, "special": 1.0}), "Successful roll failed")
 	var found_special = false
 	for item in get_nodes_in_group("items"):
 		if item.item_data.id == "prime_meat": found_special = item.item_data.restore_hunger == 60
 	check(found_special, "Special item not generated")
+	corpse = manager.add_corpse("goblin", "小鬼", player.position)
+	manager.finish_butchering(corpse, {"success": 1.0, "special": 1.0})
+	var yields = get_nodes_in_group("items").map(func(item): return item.item_data.id)
+	check(yields.count("goblin_arm") == 1 and yields.count("prime_meat") == 1, "Goblin did not yield its own part instead of prime meat")
 	corpse = manager.add_corpse("goblin", "小鬼", player.position)
 	var count_before = get_nodes_in_group("items").size()
 	check(not manager.finish_butchering(corpse, {"success": 0.0, "special": 1.0}), "Failed roll succeeded")

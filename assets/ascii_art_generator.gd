@@ -5,59 +5,31 @@ class_name AsciiArtGenerator
 
 const TILE_SIZE = 32
 
-# Brass-backed quadruped with a furnace mouth and three candle sockets.
-static func create_candle_eater_sprite() -> Texture2D:
-	var rows = [
-		"                ", "   b   b   b    ", "   B   B   B    ",
-		"  bBBBBBBBBBb   ", "  bsssssssssb   ", " bssBBBBBBssb   ",
-		"bssBooooooBssb  ", "bsBoeoeoeoBssb  ", "bsBoooooooBssbb ",
-		"bsBoooooooBsssB ", " bssBBBBBBsssbb ", " bssssssssssb   ",
-		"  bbssbbssbb    ", "  bbss  ssbb    ", "  BBBB  BBBB    ",
-		"                "
-	]
-	var palette = {"b": Color("513d2c"), "B": Color("d9a85a"), "s": Color("78604a"), "o": Color("211b19"), "e": Color("ffe8a3")}
-	var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
-	img.fill(Color.TRANSPARENT)
-	for y in range(rows.size()):
-		for x in range(rows[y].length()):
-			var key = rows[y].substr(x, 1)
-			if palette.has(key): img.fill_rect(Rect2i(x * 2, y * 2, 2, 2), palette[key])
+# The candle eater is the plain "k" glyph; each fire it has swallowed lights the
+# tip of one candle, one glyph cell each, so its charge can be read off the map.
+const CANDLE_FLAME = Color("fff2a0")
+
+static func create_candle_eater_sprite(fg_color: Color, charge: int = 0) -> Texture2D:
+	var texture = create_ascii_sprite("k", fg_color, true)
+	if charge <= 0: return texture
+	var img = texture.get_image()
+	for index in mini(charge, 3):
+		# Glyph columns 1, 3 and 5 on the empty top row (4px cells, 2px margin).
+		var cell = Rect2i(2 + (1 + index * 2) * 4, 2, 4, 4)
+		for x in range(cell.position.x - 1, cell.end.x + 1):
+			for y in range(cell.position.y - 1, cell.end.y):
+				_blend_pixel(img, x, y, Color(0.04, 0.04, 0.06, 0.95))
+		img.fill_rect(cell, CANDLE_FLAME)
 	return ImageTexture.create_from_image(img)
 
-# Code-only 16px design, rendered at 2x: hood, ghostly eyes, clasp and shovel.
-# No imported textures or image files are involved.
-static func create_gravekeeper_sprite() -> Texture2D:
-	var pixels = [
-		"     oooo   sss ",
-		"    ohhhho  s s ",
-		"   ohHHhhho sss ",
-		"   ohffffho  w  ",
-		"   ohfefefho w  ",
-		"   ohffffho  w  ",
-		"    ohffho   w  ",
-		"   ohhbhhho  w  ",
-		"  ohHhbHhhho w  ",
-		" ohHhhlhhhhaaw  ",
-		" ohHhhlhhhho w  ",
-		"  ohhhlhhhho s  ",
-		"  ohHhlHhhhoSSS ",
-		" ohHhhlHhhhoSsS ",
-		" oooo ooooo SSS ",
-		"            sss "
-	]
-	var palette = {
-		"o": Color("16131f"), "h": Color("51405f"), "H": Color("9276ac"),
-		"f": Color("22232e"), "e": Color("85ffca"), "b": Color("d7b875"),
-		"l": Color("302b43"), "a": Color("a89b8b"), "w": Color("927350"),
-		"s": Color("686e79"), "S": Color("c0c6ce")
-	}
-	var img = Image.create(TILE_SIZE, TILE_SIZE, false, Image.FORMAT_RGBA8)
-	img.fill(Color.TRANSPARENT)
-	for y in range(pixels.size()):
-		for x in range(pixels[y].length()):
-			var key = pixels[y].substr(x, 1)
-			if palette.has(key):
-				img.fill_rect(Rect2i(x * 2, y * 2, 2, 2), palette[key])
+# The statue is the plain "j" glyph with its eyes shut (two gaps in the face);
+# they light up while nobody is watching it.
+const STATUE_EYES = Color("ff6a3c")
+
+static func create_open_eyed_statue(fg_color: Color) -> Texture2D:
+	var img = create_ascii_sprite("j", fg_color).get_image()
+	for column in [3, 5]: # row 2 of the 9x9 glyph, 3px cells from (2, 2)
+		img.fill_rect(Rect2i(2 + column * 3, 2 + 2 * 3, 3, 3), STATUE_EYES)
 	return ImageTexture.create_from_image(img)
 
 const GLYPHS: Dictionary = {
@@ -81,7 +53,120 @@ const GLYPHS: Dictionary = {
 		"  #      ",
 		"   ####  "
 	],
+	"risen": [ # One who fell in an earlier journey: the hero's @, worn through
+		"  ## # ",
+		" #   # ",
+		" # #   ",
+		" # # # ",
+		"   ### ",
+		" #     ",
+		"  # ## "
+	],
 	# Lowercase enemies
+	"y": [ # The forest keeper's seedling: two leaves on a stalk
+		"       ",
+		" ## ## ",
+		" # # # ",
+		"  ###  ",
+		"   #   ",
+		"   #   ",
+		"  ###  "
+	],
+	# The monsters on trial (TrialMonsters)
+	"o": [ # Splitting Mochi: a round cake with a crack down the middle
+		"       ",
+		"  ###  ",
+		" ## ## ",
+		"### ###",
+		"## ####",
+		"### ###",
+		" ## ## "
+	],
+	"d": [ # Mirror Walker: a figure holding up a mirror
+		"      # ",
+		"  ##  # ",
+		"  ##  # ",
+		" ###### ",
+		" # ## # ",
+		"   ##   ",
+		"  #  #  ",
+		" ##  ## "
+	],
+	"a": [ # Ash Returner: a hunched shape, crumbling away below
+		"  ####   ",
+		" ##  ##  ",
+		" # ## #  ",
+		" ######  ",
+		"  ## ### ",
+		" ##  ##  ",
+		"  # ## # ",
+		" #  #  # ",
+		"   #  #  "
+	],
+	"ashes": [ # What is left of it: a low heap with one glowing spot
+		"       ",
+		"       ",
+		"       ",
+		"   #   ",
+		"  ###  ",
+		" ## ## ",
+		"#######"
+	],
+	"s": [ # Hook Puller: a long arm ending in a hook
+		"   ####  ",
+		"  ##  ## ",
+		"  #    # ",
+		"  ##     ",
+		"   ###   ",
+		"     ##  ",
+		" ##   #  ",
+		" # ####  ",
+		" ##      "
+	],
+	"N": [ # Counting Oni: two horns and an abacus for a mouth
+		"#       #",
+		"##     ##",
+		" ####### ",
+		" # ### # ",
+		" ####### ",
+		" #     # ",
+		" # # # # ",
+		" #     # ",
+		"  #####  "
+	],
+	"H": [ # Shield Hand: a broad palm held out in front
+		"  # # #  ",
+		"# # # #  ",
+		"# # # #  ",
+		"# #####  ",
+		"#######  ",
+		" ########",
+		"  #### ##",
+		"  ####   ",
+		"  ####   "
+	],
+	"u": [ # Tide Caller: a bowl brimming over with a wave
+		"   ##    ",
+		"  ####   ",
+		"  #  ## #",
+		"      ###",
+		"#       #",
+		"##     ##",
+		" ####### ",
+		"  #####  ",
+		"   ###   "
+	],
+	"f": [ # Path Weaver: a spindle with a growing branch
+		"  # ##   ",
+		" ## # #  ",
+		"  ###    ",
+		"   #  ## ",
+		" ## ### #",
+		"#  ##    ",
+		"   #     ",
+		"  ###    ",
+		" #####   "
+	],
 	"z": [ # Zakomushi / Vermin
 		" ##### ",
 		"     # ",
@@ -127,14 +212,14 @@ const GLYPHS: Dictionary = {
 		"  ###  ",
 		"  ###  "
 	],
-	"x": [ # Spider
-		"#  #  #",
-		" # # # ",
-		"  ###  ",
+	"x": [ # Spider: a round body between eight legs
+		"# # # #",
+		"# ### #",
+		" ##### ",
 		"#######",
-		"  ###  ",
-		" # # # ",
-		"#  #  #"
+		" ##### ",
+		"# ### #",
+		"#     #"
 	],
 	"r": [ # Red Orc (lesser)
 		" #   # ",
@@ -181,23 +266,25 @@ const GLYPHS: Dictionary = {
 		" #   # ",
 		" #   # "
 	],
-	"t": [ # Trent / Treant
-		" ##### ",
-		"#######",
-		"#######",
-		"  ###  ",
-		"  ###  ",
-		"  ###  ",
-		" ##### "
+	"t": [ # Trent / Treant: bare branches, a face in the trunk, and roots
+		"#  # #  #",
+		"## # # ##",
+		" ####### ",
+		"   ###   ",
+		"  #####  ",
+		"  # # #  ",
+		"  #####  ",
+		" ### ### ",
+		"## # # ##"
 	],
-	"l": [ # Leaf Slime
+	"l": [ # Leaf Slime: a sprout growing out of a drop
+		"   # ##",
+		"   ### ",
 		"   #   ",
 		"  ###  ",
 		" ##### ",
-		"#######",
-		"#######",
-		" ##### ",
-		"  ###  "
+		"# ### #",
+		"#######"
 	],
 	"e": [ # Ember Lizard
 		"   ##  ",
@@ -218,14 +305,14 @@ const GLYPHS: Dictionary = {
 		"#######",
 		" #   # "
 	],
-	"M": [ # Giant Mantis
-		"#     #",
-		" #   # ",
+	"M": [ # Giant Mantis: folded scythes on both sides of a thin body
+		"# # # #",
+		"# ### #",
+		"#  #  #",
+		"## # ##",
 		"  ###  ",
-		" # # # ",
-		"  ###  ",
-		" #   # ",
-		"#     #"
+		"   #   ",
+		"  # #  "
 	],
 	"Z": [ # Skeleton
 		"  ###  ",
@@ -281,14 +368,16 @@ const GLYPHS: Dictionary = {
 		" ##### ",
 		" #   # "
 	],
-	"D": [ # Dragon
-		"#     #",
-		"##   ##",
-		" ##### ",
-		"#######",
-		" # # # ",
-		"#######",
-		" # # # "
+	"D": [ # Dragon: horned head, raised wing and a tail, seen from the side
+		"  #   ## ",
+		" ### ### ",
+		"## ##### ",
+		"#######  ",
+		"  #####  ",
+		"   #### #",
+		"   ######",
+		"  ## ##  ",
+		"  #   #  "
 	],
 	"K": [ # Armored Skeleton
 		" ##### ",
@@ -317,13 +406,13 @@ const GLYPHS: Dictionary = {
 		" #####|",
 		"  ### |"
 	],
-	"G": [ # Crystal Golem
-		" ##### ",
-		"# ### #",
+	"G": [ # Crystal Golem: crystals growing from its shoulders
+		"#  #   ",
+		"## ## #",
+		" ######",
+		"### ###",
 		"#######",
-		" ##### ",
-		"#######",
-		" ##### ",
+		"## # ##",
 		" #   # "
 	],
 	"Q": [ # Deep Squid
@@ -344,14 +433,14 @@ const GLYPHS: Dictionary = {
 		" # # # ",
 		"   #   "
 	],
-	"P": [ # Spark Slime
-		"   #   ",
-		"  ###  ",
-		" # # # ",
-		"#######",
-		" # # # ",
-		"  ###  ",
-		"   #   "
+	"P": [ # Spark Slime: a bolt standing in a puddle
+		"   ### ",
+		"  ##   ",
+		" ####  ",
+		"   ##  ",
+		"  ##   ",
+		" ##### ",
+		"#######"
 	],
 	"F": [ # Forest Vermin
 		" #   # ",
@@ -362,14 +451,14 @@ const GLYPHS: Dictionary = {
 		" # # # ",
 		"  ###  "
 	],
-	"L": [ # Flame Scatterer
+	"L": [ # Flame Scatterer: a walking brazier
 		"   #   ",
-		"  # #  ",
-		" # # # ",
-		"#######",
-		" # # # ",
+		"  ##   ",
 		"  ###  ",
-		"   #   "
+		" ## ## ",
+		"#######",
+		" ##### ",
+		" #   # "
 	],
 	"B": [ # Baby Jellyfish
 		"  ###  ",
@@ -380,14 +469,14 @@ const GLYPHS: Dictionary = {
 		"       ",
 		"       "
 	],
-	"C": [ # Crystal Shard
-		"   #   ",
-		"  ###  ",
-		" ##### ",
-		"#######",
-		" ##### ",
-		"  ###  ",
-		"   #   "
+	"C": [ # Crystal Shard: a slanting splinter with a bright facet
+		"    ## ",
+		"   ### ",
+		"  #### ",
+		"  # ## ",
+		" # ### ",
+		" ## #  ",
+		"  ##   "
 	],
 	"c": [ # Lava Crab: raised pincers over a wide shell
 		"#     #",
@@ -415,6 +504,44 @@ const GLYPHS: Dictionary = {
 		"# ### #",
 		"#######",
 		" #   # "
+	],
+	"V": [ # Gravekeeper: a hooded figure shouldering a broad shovel
+		"##  ## ",
+		"## ####",
+		"#  #  #",
+		"#  ####",
+		"#######",
+		"#  ####",
+		"#  #  #"
+	],
+	"k": [ # Candle Eater: a squat furnace with three candles on its back (top row: flames)
+		"       ",
+		" # # # ",
+		"#######",
+		"##   ##",
+		"#######",
+		"#######",
+		" #   # "
+	],
+	"j": [ # Turnback Statue: a round-headed stone figure with a bib on a plinth
+		"   ###   ",
+		"  #####  ",
+		"  # # #  ",
+		"  #####  ",
+		"   ###   ",
+		"  #   #  ",
+		" ## # ## ",
+		"  #####  ",
+		"#########"
+	],
+	"i": [ # Mimic: a gaping mouth, teeth above and below
+		" ##### ",
+		"#######",
+		"# # # #",
+		"       ",
+		" # # # ",
+		"#######",
+		" ## ## "
 	],
 	"Y": [ # Seal Warden: a hooded keeper holding a tall staff
 		"  ##  #",

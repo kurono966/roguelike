@@ -6,7 +6,9 @@ var player: CharacterBody2D
 var tile_map: TileMap
 var _web_audio_initialized = false
 var _waiting_for_dig_direction: bool = false
+var _waiting_for_shove_direction: bool = false
 var debug_mode: bool = false
+const InputManager = preload("res://autoloads/input_manager.gd")
 const KEY_LOCATION_NUMPAD_FALLBACK := 3
 
 func setup(main: Node2D):
@@ -71,20 +73,6 @@ func _is_numpad_wait_key(key_event: InputEventKey) -> bool:
 		return false
 	return key_event.physical_keycode == KEY_KP_5 or key_event.keycode == KEY_KP_5 or key_event.keycode == KEY_5 or key_event.keycode == KEY_CLEAR
 
-func _get_downstairs_branch() -> int:
-	if main_node.campaign and main_node.campaign.DOMAINS.has(main_node._current_branch):
-		return main_node._current_branch
-	# Ordinary stairs must stay within the beginner dungeon.
-	if main_node._current_branch == 10:
-		return 10
-	return 0
-
-func _get_upstairs_branch() -> int:
-	if main_node._current_branch == 10:
-		return 10 if main_node.current_floor > 1 else 0
-	# Return to the branch we came from (stored in _previous_branch)
-	return main_node._previous_branch
-
 # 拡大: ホイール上 / テンキー+　縮小: ホイール下 / テンキー- / -
 # 元のサイズ: 0 / テンキー0 / ホイールクリック。該当しなければ -1。
 func _get_view_zoom_factor(event: InputEvent) -> float:
@@ -108,7 +96,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	var action_floor_epoch = main_node._floor_epoch
-	if main_node.campaign and (main_node.campaign.won or is_instance_valid(main_node.campaign.modal)):
+	if main_node.campaign and (main_node.campaign.is_finished() or is_instance_valid(main_node.campaign.modal)):
 		return
 	if main_node._is_butchering:
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_B]):
@@ -118,7 +106,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Block input if major UI is open
 	var game_ui = get_node_or_null("/root/GameUI")
 	if game_ui:
-		if game_ui.is_visible or game_ui.is_skill_visible or game_ui.is_status_visible or game_ui.help_ui.visible or game_ui.dialog_menu.visible:
+		if game_ui.is_visible or game_ui.is_skill_visible or game_ui.is_status_visible or game_ui.help_ui.visible or game_ui.dialog_menu.visible or game_ui.is_trade_visible:
 			return
 
 	# 画面の拡大縮小（ターンを消費しない。照準中や自動移動中も使える）
@@ -136,7 +124,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT) or event.is_action_pressed("ui_cancel"):
 			_waiting_for_dig_direction = false
 			if main_node.has_node("/root/LogUI"):
-				main_node.get_node("/root/LogUI").add_log("掘削をキャンセルしました。", Color(0.6, 0.6, 0.6))
+				main_node.get_node("/root/LogUI").add_log("掘るのをやめた。", Color(0.6, 0.6, 0.6))
 			get_viewport().set_input_as_handled()
 			return
 			
@@ -177,13 +165,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_waiting_for_dig_direction = false
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("掘削をキャンセルしました。", Color(0.6, 0.6, 0.6))
+					main_node.get_node("/root/LogUI").add_log("掘るのをやめた。", Color(0.6, 0.6, 0.6))
 				get_viewport().set_input_as_handled()
 				return
 		
 		if event is InputEventKey or event is InputEventMouseButton:
 			get_viewport().set_input_as_handled()
 			return
+
+	if _waiting_for_shove_direction:
+		await _handle_shove_direction(event)
+		return
 
 	# Web Audio Context Unlock
 	if not _web_audio_initialized and OS.get_name() == "Web":
@@ -194,8 +186,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			asp.play()
 			get_tree().create_timer(0.1).timeout.connect(asp.queue_free)
 
-	# UI Toggles
-	if event.is_action_pressed("toggle_inventory"):
+	# UI Toggles. Esc opens the inventory too, but first of all it ends aiming and looking around.
+	var ends_targeting = main_node.target_manager and main_node.target_manager.is_active() and event.is_action_pressed("ui_cancel")
+	if event.is_action_pressed("toggle_inventory") and not ends_targeting:
 		GameUI.toggle_ui()
 		get_viewport().set_input_as_handled()
 		return
@@ -235,16 +228,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 			
-		# Keyboard Targeting
+		# Keyboard Targeting. Held keys go on moving the cursor when looking around.
 		var target_dir = Vector2i.ZERO
-		if event.is_action_pressed("ui_up"): target_dir = Vector2i.UP
-		elif event.is_action_pressed("ui_down"): target_dir = Vector2i.DOWN
-		elif event.is_action_pressed("ui_left"): target_dir = Vector2i.LEFT
-		elif event.is_action_pressed("ui_right"): target_dir = Vector2i.RIGHT
-		elif event.is_action_pressed("ui_up_left"): target_dir = Vector2i(-1, -1)
-		elif event.is_action_pressed("ui_up_right"): target_dir = Vector2i(1, -1)
-		elif event.is_action_pressed("ui_down_left"): target_dir = Vector2i(-1, 1)
-		elif event.is_action_pressed("ui_down_right"): target_dir = Vector2i(1, 1)
+		var held = tm.targeting_look
+		if event.is_action_pressed("ui_up", held): target_dir = Vector2i.UP
+		elif event.is_action_pressed("ui_down", held): target_dir = Vector2i.DOWN
+		elif event.is_action_pressed("ui_left", held): target_dir = Vector2i.LEFT
+		elif event.is_action_pressed("ui_right", held): target_dir = Vector2i.RIGHT
+		elif event.is_action_pressed("ui_up_left", held): target_dir = Vector2i(-1, -1)
+		elif event.is_action_pressed("ui_up_right", held): target_dir = Vector2i(1, -1)
+		elif event.is_action_pressed("ui_down_left", held): target_dir = Vector2i(-1, 1)
+		elif event.is_action_pressed("ui_down_right", held): target_dir = Vector2i(1, 1)
 
 		if event is InputEventKey and event.pressed and event.keycode == KEY_SPACE:
 			tm.cancel_targeting()
@@ -388,7 +382,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var log_ui = main_node.get_tree().root.get_node_or_null("LogUI")
 			if log_ui and log_ui.has_method("add_log"):
 				log_ui.add_log("待機中...", Color(0.7, 0.7, 0.7))
-			print("Player waits.")
+			player.gaze = Vector2i.ZERO # looks all round
 			await main_node._end_player_turn(action_floor_epoch, "wait")
 		main_node._is_processing_action = false
 		return
@@ -404,7 +398,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				main_node._waiting_for_talk_choice = false
 				main_node._talk_choice_npc = null
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("会話をキャンセルしました", Color(0.6, 0.6, 0.6))
+					main_node.get_node("/root/LogUI").add_log("話しかけるのをやめた。", UiPalette.TEXT_DIM)
 				await main_node._end_player_turn(action_floor_epoch)
 				get_viewport().set_input_as_handled()
 				return
@@ -421,7 +415,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				main_node._waiting_for_talk_choice = false
 				main_node._talk_choice_npc = null
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("会話をキャンセルしました", Color(0.6, 0.6, 0.6))
+					main_node.get_node("/root/LogUI").add_log("話しかけるのをやめた。", UiPalette.TEXT_DIM)
 				await main_node._end_player_turn(action_floor_epoch)
 				get_viewport().set_input_as_handled()
 				return
@@ -438,7 +432,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				main_node._waiting_for_talk_choice = false
 				main_node._talk_choice_npc = null
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("会話をキャンセルしました", Color(0.6, 0.6, 0.6))
+					main_node.get_node("/root/LogUI").add_log("話しかけるのをやめた。", UiPalette.TEXT_DIM)
 				await main_node._end_player_turn(action_floor_epoch)
 				get_viewport().set_input_as_handled()
 				return
@@ -455,7 +449,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				main_node._waiting_for_talk_choice = false
 				main_node._talk_choice_npc = null
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("会話をキャンセルしました", Color(0.6, 0.6, 0.6))
+					main_node.get_node("/root/LogUI").add_log("話しかけるのをやめた。", UiPalette.TEXT_DIM)
 				await main_node._end_player_turn(action_floor_epoch)
 				get_viewport().set_input_as_handled()
 				return
@@ -469,42 +463,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var player_tile = tile_map.local_to_map(player.position)
 			
 			if clicked_tile == player_tile:
-				var cell = main_node._map_data[player_tile.x][player_tile.y]
-				if cell == main_node.CellType.STAIRS:
-					main_node._descended_stair_type = main_node.CellType.STAIRS
-					main_node._change_floor(main_node.current_floor + 1, _get_downstairs_branch(), false)
-					get_viewport().set_input_as_handled()
-					return
-				elif cell == main_node.CellType.STAIRS_UP:
-					main_node._change_floor(main_node.current_floor - 1, _get_upstairs_branch(), true)
-					get_viewport().set_input_as_handled()
-					return
-				elif cell == main_node.CellType.STAIRS_BLUE:
-					main_node._descended_stair_type = main_node.CellType.STAIRS_BLUE
-					main_node._change_floor(main_node.current_floor + 1, 2, false)
-					get_viewport().set_input_as_handled()
-					return
-				elif cell == main_node.CellType.STAIRS_GREEN:
-					main_node._descended_stair_type = main_node.CellType.STAIRS_GREEN
-					main_node._change_floor(main_node.current_floor + 1, 3, false)
-					get_viewport().set_input_as_handled()
-					return
-				elif cell == main_node.CellType.STAIRS_RED:
-					main_node._descended_stair_type = main_node.CellType.STAIRS_RED
-					main_node._change_floor(main_node.current_floor + 1, 4, false)
-					get_viewport().set_input_as_handled()
-					return
-				elif cell == main_node.CellType.STAIRS_PURPLE:
-					main_node._descended_stair_type = main_node.CellType.STAIRS_PURPLE
-					main_node._change_floor(main_node.current_floor + 1, 5, false)
-					get_viewport().set_input_as_handled()
-					return
-				elif cell == main_node.CellType.STAIRS_GOLD:
-					main_node._descended_stair_type = main_node.CellType.STAIRS_GOLD
-					if main_node._current_branch == 10 and main_node.current_floor == 3:
-						main_node._change_floor(0, 0, true)
-					else:
-						main_node._change_floor(main_node.current_floor + 1, 10, false)
+				if main_node.take_stairs(main_node._map_data[player_tile.x][player_tile.y]):
 					get_viewport().set_input_as_handled()
 					return
 
@@ -529,7 +488,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		# Block general actions on the world map
 		if main_node._is_on_world_map:
-			if event.keycode in [KEY_Q, KEY_E, KEY_X, KEY_Z, KEY_G, KEY_B, KEY_C, KEY_D, KEY_R, KEY_V, KEY_F]:
+			if event.keycode in [KEY_Q, KEY_E, KEY_Z, KEY_G, KEY_B, KEY_C, KEY_D, KEY_R, KEY_V, KEY_F, KEY_P]:
 				if main_node.has_node("/root/LogUI"):
 					main_node.get_node("/root/LogUI").add_log("ワールドマップではそのアクションを行えません。", Color.GRAY)
 				get_viewport().set_input_as_handled()
@@ -556,7 +515,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 		if event.keycode == KEY_Z:
-			main_node._start_auto_move_to_stairs()
+			main_node._start_auto_move_to_stairs(event.shift_pressed)
 			return
 			
 		if event.keycode == KEY_G:
@@ -586,18 +545,31 @@ func _unhandled_input(event: InputEvent) -> void:
 						
 			if wall_count == 0:
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("掘れる壁が隣にありません。", Color(0.6, 0.6, 0.6))
+					main_node.get_node("/root/LogUI").add_log("隣に掘れる壁はない。", Color(0.6, 0.6, 0.6))
 			elif wall_count == 1:
 				await main_node._handle_dig(single_wall_pos)
 			else:
 				_waiting_for_dig_direction = true
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("どの方向を掘りますか？ (方向キー/クリックで指定, ESC/右クリックでキャンセル)", Color.YELLOW)
+					main_node.get_node("/root/LogUI").add_log("どの方向を掘りますか？ (方向キー/クリックで指定, %s/右クリックでキャンセル)" % InputManager.cancel_key(), Color.YELLOW)
 			get_viewport().set_input_as_handled()
 			return
 			
 		if event.keycode == KEY_R:
 			main_node._handle_reload()
+			return
+
+		# P: shove a neighbour (asks for a direction when there are several).
+		if event.keycode == KEY_P:
+			var targets = TerrainTactics.adjacent_shove_targets(main_node)
+			if targets.is_empty():
+				_log("隣に押せる敵がいません。", Color(0.6, 0.6, 0.6))
+			elif targets.size() == 1:
+				await main_node._handle_shove(targets[0].dir)
+			else:
+				_waiting_for_shove_direction = true
+				_log("どの方向へ押しますか？ (方向キー/クリックで指定, %s/右クリックでキャンセル)" % InputManager.cancel_key(), Color.YELLOW)
+			get_viewport().set_input_as_handled()
 			return
 
 		if event.keycode == KEY_V:
@@ -609,36 +581,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 			var player_grid_pos = Vector2i(player.position / main_node.TILE_SIZE)
 			var cell = main_node._map_data[player_grid_pos.x][player_grid_pos.y]
-			if cell == main_node.CellType.STAIRS:
-				main_node._descended_stair_type = main_node.CellType.STAIRS
-				main_node._change_floor(main_node.current_floor + 1, _get_downstairs_branch(), false)
-				return
-			elif cell == main_node.CellType.STAIRS_UP:
-				main_node._change_floor(main_node.current_floor - 1, _get_upstairs_branch(), true)
-				return
-			elif cell == main_node.CellType.STAIRS_BLUE:
-				main_node._descended_stair_type = main_node.CellType.STAIRS_BLUE
-				main_node._change_floor(main_node.current_floor + 1, 2, false)
-				return
-			elif cell == main_node.CellType.STAIRS_GREEN:
-				main_node._descended_stair_type = main_node.CellType.STAIRS_GREEN
-				main_node._change_floor(main_node.current_floor + 1, 3, false)
-				return
-			elif cell == main_node.CellType.STAIRS_RED:
-				main_node._descended_stair_type = main_node.CellType.STAIRS_RED
-				main_node._change_floor(main_node.current_floor + 1, 4, false)
-				return
-			elif cell == main_node.CellType.STAIRS_PURPLE:
-				main_node._descended_stair_type = main_node.CellType.STAIRS_PURPLE
-				main_node._change_floor(main_node.current_floor + 1, 5, false)
-				return
-			elif cell == main_node.CellType.STAIRS_GOLD:
-				main_node._descended_stair_type = main_node.CellType.STAIRS_GOLD
-				if main_node._current_branch == 10 and main_node.current_floor == 3:
-					main_node._change_floor(0, 0, true)
-				else:
-					main_node._change_floor(main_node.current_floor + 1, 10, false)
-				return
+			if main_node.take_stairs(cell): return
 
 		if event.keycode == KEY_F:
 			if player:
@@ -646,7 +589,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if ranged_weapon:
 					var magazine_size = ranged_weapon.effects.get("magazine_size", 0)
 					
-					if magazine_size > 0:
+					if LinkEffects.can_mana_shot(player):
+						pass # an empty weapon can still fire on MP
+					elif magazine_size > 0:
 						if player.ranged_weapon_shots_fired >= magazine_size:
 							if main_node.has_node("/root/LogUI"):
 								main_node.get_node("/root/LogUI").add_log("弾倉が空だ！ リロードが必要", Color.RED)
@@ -671,6 +616,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		if event.keycode == KEY_SPACE or event.keycode == KEY_KP_5 or event.keycode == KEY_CLEAR or _is_numpad_wait_key(event):
 			player.set_pending_action("wait")
+			player.gaze = Vector2i.ZERO # looks all round
 			action_taken = true
 
 		var direction = Vector2.ZERO
@@ -707,3 +653,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		
 		if action_taken:
 			await main_node._end_player_turn(action_floor_epoch)
+
+
+func _log(text: String, color: Color):
+	if main_node.has_node("/root/LogUI"):
+		main_node.get_node("/root/LogUI").add_log(text, color)
+
+func _handle_shove_direction(event: InputEvent) -> void:
+	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT) or event.is_action_pressed("ui_cancel"):
+		_waiting_for_shove_direction = false
+		_log("押すのをやめた。", Color(0.6, 0.6, 0.6))
+		get_viewport().set_input_as_handled()
+		return
+	var direction = Vector2i.ZERO
+	if event is InputEventKey and event.pressed and not event.is_echo():
+		var numpad_direction = _get_numpad_direction(event)
+		if numpad_direction != Vector2.ZERO:
+			direction = Vector2i(numpad_direction)
+		for pair in [["ui_left", Vector2i.LEFT], ["ui_right", Vector2i.RIGHT], ["ui_up", Vector2i.UP], ["ui_down", Vector2i.DOWN], ["ui_up_left", Vector2i(-1, -1)], ["ui_up_right", Vector2i(1, -1)], ["ui_down_left", Vector2i(-1, 1)], ["ui_down_right", Vector2i(1, 1)]]:
+			if direction == Vector2i.ZERO and Input.is_action_pressed(pair[0]): direction = pair[1]
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var clicked = tile_map.local_to_map(main_node.get_global_mouse_position()) - tile_map.local_to_map(player.position)
+		if absi(clicked.x) <= 1 and absi(clicked.y) <= 1 and clicked != Vector2i.ZERO:
+			direction = clicked
+		else:
+			_waiting_for_shove_direction = false
+			_log("押すのをやめた。", Color(0.6, 0.6, 0.6))
+	if direction != Vector2i.ZERO:
+		_waiting_for_shove_direction = false
+		get_viewport().set_input_as_handled()
+		await main_node._handle_shove(direction)
+		return
+	if event is InputEventKey or event is InputEventMouseButton:
+		get_viewport().set_input_as_handled()

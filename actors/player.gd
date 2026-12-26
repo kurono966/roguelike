@@ -3,6 +3,7 @@ extends CharacterBody2D
 const PlayerStats = preload("res://actors/player_stats.gd")
 
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
+const DeepWound = preload("res://actors/deep_wound.gd")
 
 const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 const BASE_MAX_HP = 10  # 基本の最大HP
@@ -14,13 +15,21 @@ const BASE_MAX_MP = 5   # 基本の最大MP
 # ステータス
 var max_hp: int = BASE_MAX_HP
 var hp: int = BASE_MAX_HP
-var max_mp: int = BASE_MAX_MP
-var mp: int = BASE_MAX_MP
+# However MP comes or goes, the bar on the screen follows.
+var max_mp: int = BASE_MAX_MP:
+	set(value):
+		max_mp = value
+		if PlayerUi: PlayerUi.update_mp(mp, max_mp)
+var mp: int = BASE_MAX_MP:
+	set(value):
+		mp = value
+		if PlayerUi: PlayerUi.update_mp(mp, max_mp)
 var sprite_offset = Vector2(16, 16) # Offset for centering sprite in tile
 var _idle_tween: Tween
 var _base_scale: Vector2 = Vector2.ONE
 var max_hunger: int = 100
 var hunger: int = 100
+var _was_starving: bool = false # so the weakness is announced once, however hunger ran out
 
 const HUNGER_WARNING_LEVEL: int = 30
 const HUNGER_CRITICAL_LEVEL: int = 10
@@ -46,6 +55,14 @@ func set_pending_action(action_id: String):
 	_pending_action_id = action_id
 	var main = get_parent()
 	_pending_action_epoch = main._floor_epoch if main and "_floor_epoch" in main else -1
+
+# The way the last step, blow, shot or shove went, as a tile offset; zero = all
+# round. Only the turnback statue cares: what lies behind it is not being watched.
+var gaze: Vector2i = Vector2i.ZERO
+
+func look_toward(cell: Vector2i):
+	var offset = cell - Vector2i((position / 32.0).round())
+	if offset != Vector2i.ZERO: gaze = offset
 
 func take_pending_action(fallback: String = "wait") -> String:
 	var main = get_parent()
@@ -98,9 +115,13 @@ func is_using_swim_gear() -> bool:
 # HP/MP自動回復
 var turns_since_damage: int = 0  # ダメージを受けてからのターン数
 const REGEN_TURN_THRESHOLD: int = 10  # 回復開始までのターン数
+var deep_wound: int = 0 # HP that does not come back by itself; see DeepWound
+var deep_wound_told := false
 const MP_REGEN_TURN: int = 20 # MP自然回復に必要なターン数
 var turn_counter: int = 0
 var notoriety: int = 0 # known killings of townsfolk; see NpcCrime
+var discovered_reactions: Array[String] = [] # LinkReactions ids made at least once
+var link_state: Dictionary = {} # what reactions carry between turns; see LinkEffects
 
 # 装備関連
 @onready var equipment_component: Node = $EquipmentComponent
@@ -108,6 +129,7 @@ var notoriety: int = 0 # known killings of townsfolk; see NpcCrime
 const SkillDatabase = preload("res://skills/skill_database.gd")
 var base_known_skills: Array[String] = []
 var known_skills: Array[String] = [] 
+var skill_goal: String = "" # the skill to grow towards, chosen in the skill menu; see SkillPath
 var skill_cooldowns: Dictionary = {}
 var ranged_weapon_cooldown: int = 0
 var bonus_action_available: bool = false
@@ -154,6 +176,8 @@ func _count_adjacent_hostiles() -> int:
 			continue
 		var friendly = child.is_in_group("allies") or (child.is_in_group("npcs") and not child.is_in_group("enemies"))
 		if friendly:
+			continue
+		if "disguised" in child and child.disguised:
 			continue
 		if "hp" in child and int(child.hp) <= 0:
 			continue
@@ -337,18 +361,11 @@ func add_initial_equipment():
 signal inventory_bonus_changed(bonus_data)
 
 func _on_equipment_grid_changed():
-	print("Equipment grid changed!")
 	
-	# 最大HPを更新 (基本HP + 初期ボーナス + レベルボーナス + 装備補正 + 力ボーナス[3につき1])
+	# 最大HP・最大MPを更新
 	var equipment_stats = equipment_component.get_total_stats()
-	var total_str = strength + equipment_stats.strength
-	var str_hp_bonus = int(total_str / 3)
-	max_hp = BASE_MAX_HP + initial_hp_bonus + level_hp_bonus + equipment_stats.max_hp + str_hp_bonus
-	
-	# 最大MPを更新
-	var stats_mp_bonus = equipment_stats.get("max_mp", 0)
-	var total_int = intelligence + equipment_stats.intelligence
-	max_mp = BASE_MAX_MP + level_mp_bonus + (total_int * 2) + stats_mp_bonus
+	max_hp = PlayerStats.max_hp_from_gear(self, equipment_stats)
+	max_mp = PlayerStats.max_mp_from_gear(self, equipment_stats)
 	
 	# 現在の数値を新しい最大値に合わせて調整
 	hp = min(hp, max_hp)
@@ -368,13 +385,14 @@ func _on_equipment_grid_changed():
 	
 	inventory_bonus_changed.emit(bonus)
 	
-	print("Stats Updated: HP: %d/%d, ATK: %d, DEF: %d%s" % [hp, max_hp, total_atk, total_def, status_msg])
 	
 	if has_node("/root/LogUI") and status_msg != "":
 		get_node("/root/LogUI").add_log("装備変更: HP %d, 攻撃 %d, 防御 %d%s" % [max_hp, total_atk, total_def, status_msg], bonus.color)
 
 	_update_known_skills()
 	_update_ui_weapon()
+	# The starting kit is announced at the end of the first turn instead.
+	if is_node_ready(): LinkEffects.announce_new(self)
 
 func get_inventory_bonus_state() -> Dictionary:
 	return PlayerStats.get_inventory_bonus_state(self)
@@ -388,6 +406,9 @@ const SKILL_LEARNING_REQUIREMENTS = {
 	"water_escape": {"level": 4, "str": 0, "dex": 0, "int": 9},
 	"gale_thrust": {"level": 4, "str": 0, "dex": 9, "int": 0},
 	"grass_snipe": {"level": 5, "str": 0, "dex": 10, "int": 0},
+	"recall": {"level": 4, "str": 0, "dex": 8, "int": 0},
+	"pull_vortex": {"level": 4, "str": 0, "dex": 5, "int": 5},
+	"rune_mark": {"level": 4, "str": 0, "dex": 0, "int": 10},
 	"wall": {"level": 7, "str": 0, "dex": 12, "int": 10},
 	"lightning": {"level": 5, "str": 0, "dex": 0, "int": 13},
 	"blood_beam": {"level": 6, "str": 12, "dex": 0, "int": 8},
@@ -429,22 +450,6 @@ func get_nearby_skill_unlocks(max_missing: int = 5, include_learned: bool = fals
 		return a.id < b.id)
 	return result
 
-func get_all_natural_skill_requirements_text() -> String:
-	var lines = []
-	var labels = {"str": "力", "dex": "技", "int": "知力", "red": "赤", "blue": "青", "yellow": "黄", "purple": "紫"}
-	for skill in get_nearby_skill_unlocks(-1, true):
-		var req = SKILL_LEARNING_REQUIREMENTS[skill.id]
-		var required = ["Lv.%d" % skill.required_level]
-		for key in ["str", "dex", "int"]:
-			if int(req.get(key, 0)) > 0: required.append("%s %d" % [labels[key], req[key]])
-		for color in SKILL_COLOR_REQUIREMENTS.get(skill.id, {}):
-			required.append("%s %d" % [labels[color], SKILL_COLOR_REQUIREMENTS[skill.id][color]])
-		var state = "習得済" if base_known_skills.has(skill.id) else "不足合計 %d" % skill.missing
-		var missing_text = "・".join(skill.details) if not skill.details.is_empty() else "能力条件達成"
-		lines.append("%s（%s）\n  必要：%s\n  残り：%s%s" % [skill.name, state, " / ".join(required), missing_text,
-			" / レベル不足" if not skill.level_ready else ""])
-	return "\n\n".join(lines)
-
 func get_nearby_skill_unlocks_text() -> String:
 	var lines = []
 	for skill in get_nearby_skill_unlocks():
@@ -479,15 +484,23 @@ func _check_skill_learning(announce: bool = true):
 	if learned_any:
 		_update_known_skills()
 
+func announce_link_reaction(reaction_name: String, effect: String, recipe: String):
+	var notice = _get_notice()
+	if notice: notice.announce(reaction_name, effect, self, "LINK REACTION　—　接続反応を発見", recipe)
+
 func _announce_skill_learned(skill_name: String, description: String):
-	if not is_inside_tree(): return
+	var notice = _get_notice()
+	if notice: notice.announce(skill_name, description, self)
+
+func _get_notice():
+	if not is_inside_tree(): return null
 	var root = get_tree().root
 	var notice = root.get_node_or_null("SkillLearnedNotice")
 	if notice == null:
 		notice = preload("res://ui/skill_learned_notice.gd").new()
 		notice.name = "SkillLearnedNotice"
 		root.add_child(notice)
-	notice.announce(skill_name, description, self)
+	return notice
 
 func _update_known_skills():
 	known_skills = base_known_skills.duplicate()
@@ -500,15 +513,12 @@ func _update_known_skills():
 						known_skills.append(skill_id)
 						print("Skill granted from equipment: ", skill_id)
 	
-	print("Current Skills: ", known_skills)
 	# Defer UI update to ensure PlayerUI is ready
 	call_deferred("_update_skill_ui")
 
 func _update_skill_ui():
-	print("_update_skill_ui() called with skills: ", known_skills)
 	var ui = get_node_or_null("/root/PlayerUi")  # Note: PlayerUi not PlayerUI
 	if ui:
-		print("PlayerUi found, calling update_skill_bar")
 		if ui.has_method("update_skill_bar"):
 			ui.update_skill_bar(known_skills, skill_cooldowns)
 		else:
@@ -591,11 +601,27 @@ func move(direction: Vector2):
 
 
 
-func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: bool = false):
+# What dealt the last real hit (a creature's name, or fire/poison ...), for
+# the epitaph on the death screen.
+var last_damage_cause := ""
+
+func _damage_cause_name(attacker, elements: Array) -> String:
+	if is_instance_valid(attacker) and attacker != self:
+		if "enemy_name" in attacker and str(attacker.enemy_name) != "": return str(attacker.enemy_name)
+	for elem in elements:
+		match elem:
+			"fire": return "炎"
+			"poison": return "毒"
+			"electric": return "雷"
+			"ice": return "冷気"
+	return ""
+
+func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: bool = false, pierced: int = 0):
 	# Damage calculation is handled by the caller (Main), which accounts for defense & penetration.
 	# We just apply the final amount.
 	if typeof(elements) == TYPE_STRING:
 		elements = [elements]
+	if LinkEffects.absorb_electric(self, amount, elements): return
 		
 	var multiplier = 1.0
 	for elem in elements:
@@ -620,7 +646,13 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	# 根付き状態: 受けるダメージを約10%に軽減
 	if has_status_effect("rooted") and damage > 0:
 		damage = max(1, int(round(float(damage) * 0.1)))
+	damage = LinkEffects.soak(self, damage)
+	if damage > 0:
+		var cause = _damage_cause_name(attacker, elements)
+		if cause != "": last_damage_cause = cause
 	hp -= damage
+	if hp <= 0 and LinkEffects.try_molt(self): hp = 1
+	DeepWound.deepen(self, mini(pierced, damage))
 	
 	var main_p = get_parent()
 	if main_p and main_p.has_method("_stop_auto_explore"):
@@ -716,11 +748,14 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 		else:
 			print("Player defeated!")
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("死んでしまった...", Color.RED)
+				get_node("/root/LogUI").add_log("……力尽きた。", UiPalette.BAD)
 			
 			# Disable player processing
 			set_process(false)
 			set_physics_process(false)
+			# The world is paused under the death screen; show the empty bar now.
+			if PlayerUi:
+				PlayerUi.update_hp(maxi(hp, 0), max_hp)
 			
 			# Call deferred to avoid physics/logic conflict during frame
 			_play_gameover_sound()
@@ -737,36 +772,23 @@ func _play_gameover_sound():
 		asp.play()
 
 func _trigger_game_over():
-	# Simple restart for now, or load Game Over scene if we had one
-	# Creating a simple Game Over overlay
-	var canvas = CanvasLayer.new()
-	add_child(canvas)
-	
-	var color_rect = ColorRect.new()
-	color_rect.color = Color(0, 0, 0, 0.8)
-	color_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	canvas.add_child(color_rect)
-	
-	var label = Label.new()
-	label.text = "GAME OVER"
-	label.add_theme_font_size_override("font_size", 64)
-	label.add_theme_color_override("font_color", Color.RED)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	canvas.add_child(label)
-	
-	await get_tree().create_timer(2.0).timeout
-	
-	if get_tree():
-		get_tree().change_scene_to_file("res://ui/start_menu.tscn")
-	else:
-		print("Error: SceneTree not available")
+	# The world dims and a short epitaph is shown (ui/death_screen.gd); the
+	# player goes back to the title from there.
+	var tree = get_tree()
+	if tree == null: return
+	var main = get_parent()
+	if main and main.get("campaign"): main.campaign.heroes.remember(self)
+	var screen = preload("res://ui/death_screen.gd").new()
+	tree.root.add_child(screen)
+	screen.present(self)
+	tree.paused = true
 
 
-func heal(amount: int):
+# `mends`: medicine and the like, which also closes a deep wound, and that first.
+func heal(amount: int, mends: bool = false):
 	var old_hp = hp
-	hp = min(hp + amount, max_hp)
+	if mends: DeepWound.mend(self, amount)
+	hp = maxi(hp, mini(hp + amount, max_hp if mends else DeepWound.ceiling(self)))
 	var healed = hp - old_hp
 	if healed > 0:
 		print("Player healed ", healed)
@@ -817,6 +839,7 @@ const SKILL_COLOR_REQUIREMENTS = {
 	"fireball": {"red": 1}, "iceball": {"blue": 1, "purple": 1},
 	"helm_splitter": {"red": 1}, "super_seoi_nage": {"red": 2, "blue": 1},
 	"freeze": {"blue": 2}, "water_escape": {"blue": 1}, "gale_thrust": {"yellow": 2}, "grass_snipe": {"yellow": 2},
+	"recall": {"blue": 1, "yellow": 1}, "pull_vortex": {"yellow": 1, "purple": 1}, "rune_mark": {"red": 1, "purple": 1},
 	"wall": {"blue": 3, "purple": 1}, "lightning": {"yellow": 2, "purple": 2},
 	"blood_beam": {"red": 2, "purple": 2}, "teleport": {"purple": 3, "yellow": 1},
 	"cyclone_slash": {"red": 2, "yellow": 2}, "explosion": {"purple": 4, "red": 2},
@@ -876,6 +899,7 @@ func _refresh_growth_stats():
 	max_hp = BASE_MAX_HP + initial_hp_bonus + level_hp_bonus + stats.max_hp + int((strength + stats.strength) / 3)
 	max_mp = BASE_MAX_MP + level_mp_bonus + (intelligence + stats.intelligence) * 2 + stats.max_mp
 	hp = max_hp
+	deep_wound = 0
 	mp = max_mp
 	if PlayerUi:
 		PlayerUi.update_level(level)
@@ -936,7 +960,7 @@ func level_up():
 	# 1. Screen Shake
 	var main_node = get_parent()
 	if main_node and main_node.has_method("shake_camera"):
-		main_node.shake_camera(8.0, 0.45)
+		main_node.shake_camera(4.0, 0.35)
 		
 	# 2. Golden Rising sparks
 	if main_node and main_node.has_method("_spawn_skill_particles"):
@@ -946,7 +970,7 @@ func level_up():
 	var flash_canvas = CanvasLayer.new()
 	add_child(flash_canvas)
 	var flash_rect = ColorRect.new()
-	flash_rect.color = Color(1.0, 0.9, 0.4, 0.4) # Transparent golden flash
+	flash_rect.color = Color(1.0, 0.86, 0.5, 0.2) # A soft warm flash, not a white-out
 	flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	flash_canvas.add_child(flash_rect)
 	
@@ -959,7 +983,7 @@ func level_up():
 	if float_text_scene:
 		var lvl_up_text = float_text_scene.instantiate()
 		lvl_up_text.position = Vector2(16, -16)
-		lvl_up_text.set_text("* LEVEL UP! *", Color(1.0, 0.9, 0.0), true) # treated as crit for pop & wiggle
+		lvl_up_text.set_text("レベルアップ！", Color(0.95, 0.82, 0.45), true) # treated as crit for pop & wiggle
 		add_child(lvl_up_text)
 
 	play_level_up_sound()
@@ -1040,6 +1064,9 @@ func process_status_effects():
 	for k in keys_to_remove:
 		status_effects.erase(k)
 		print("Status expired: ", k)
+		if k == Might.ID:
+			if has_node("/root/LogUI"): get_node("/root/LogUI").add_log("怪力が切れ、力が元に戻った。", Color(0.85, 0.75, 0.55))
+			continue
 		if has_node("/root/LogUI"):
 			var effect_name = k
 			if k == "paralysis": effect_name = "麻痺"
@@ -1113,6 +1140,9 @@ func on_turn_end():
 			take_damage(HUNGER_DAMAGE_PER_TURN)
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("空腹で %d ダメージを受けた..." % HUNGER_DAMAGE_PER_TURN, Color(1.0, 0.4, 0.2))
+	if hunger <= 0 and not _was_starving and has_node("/root/LogUI"):
+		get_node("/root/LogUI").add_log("空腹で力が入らない。攻撃力と防御力が下がった。", Color(1.0, 0.4, 0.2))
+	_was_starving = hunger <= 0
 	
 
 	# HPが最大でない場合のみ回復処理
@@ -1123,9 +1153,11 @@ func on_turn_end():
 		if turns_since_damage >= REGEN_TURN_THRESHOLD:
 			# 最大HPの5%回復（最低1）
 			var regen_amount = max(1, int(max_hp * 0.05))
+			var hp_before = hp
 			heal(regen_amount)
-			if has_node("/root/LogUI"):
-					get_node("/root/LogUI").add_log("HP回復 +%d" % regen_amount, Color(0.5, 1.0, 0.5))
+			if hp > hp_before and has_node("/root/LogUI"):
+				get_node("/root/LogUI").add_log("HP回復 +%d" % (hp - hp_before), Color(0.5, 1.0, 0.5))
+			if hp >= DeepWound.ceiling(self): DeepWound.tell(self)
 
 	# Swimmer Water Regeneration
 	# Class 4 = Swimmer
@@ -1142,6 +1174,8 @@ func on_turn_end():
 		mp_heal(1)
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("結晶の魔力でMPが回復した (+1)", Color(0.4, 0.8, 1.0))
+
+	LinkEffects.on_turn_end(self)
 
 	# MP Natural Regeneration
 	if mp < max_mp:
@@ -1196,22 +1230,24 @@ func mp_heal(amount: int):
 		PlayerUi.update_mp(mp, max_mp)
 
 func replenish_ammo(amount: int):
+	var had = ammo_inventory
 	ammo_inventory = amount # Reset/Set to fixed amount per floor as requested
 	# Alternatively: ammo_inventory += amount
-	
-	print("Ammo replenished. Current Reserve: ", ammo_inventory)
-	if has_node("/root/LogUI"):
+
+	# Only worth a line when something was actually restocked.
+	if had < amount and has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("弾薬を補充した (予備: %d)" % ammo_inventory, Color(0.6, 1.0, 1.0))
 	if PlayerUi:
 		PlayerUi.update_ammo(ammo_inventory)
 	_update_ui_weapon()
 
 func pickup_item(item_data: BaseItem) -> bool:
+	var cramped = equipment_component.bag_data.find_free_space(item_data).x < 0
 	if equipment_component.add_to_bag(item_data):
 		item_data.auto_pickup_ignored = false
 		print("Picked up: ", item_data.name)
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("%s を拾った" % item_data.name, Color(0.5, 1.0, 1.0))
+			get_node("/root/LogUI").add_log(("鞄を詰め直して %s を拾った" if cramped else "%s を拾った") % item_data.name, Color(0.5, 1.0, 1.0))
 		play_pickup_sound()
 		# A villager's belongings: the owner may see the theft.
 		if VillageLife.is_owned(item_data):
@@ -1289,16 +1325,16 @@ func _spawn_shadow_clone(duration: int):
 func use_item(item: BaseItem):
 	var main_node = get_parent()
 	if main_node and main_node.get("_is_on_world_map"):
-		if item.id == "scroll_teleport" or item.id == "warp_grass" or item.id == "scroll_mapping" or item.id == "scroll_observation":
+		if item.id == "scroll_teleport" or item.id == "warp_grass" or item.id == "scroll_mapping" or item.id == "scroll_observation" or item.id == "scroll_return":
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("ワールドマップではそのアイテムを使用できません。", Color.GRAY)
+				get_node("/root/LogUI").add_log("地図を広げている間は、それは使えない。", Color.GRAY)
 			return
 
 	print("Player using item: ", item.name)
 	
 	# 1. Potion / High Potion
 	if item.id == "potion" or item.id == "high_potion":
-		heal(item.heal)
+		heal(item.heal, true)
 		hunger = min(hunger + item.restore_hunger, max_hunger)
 		_consume_item(item, "回復薬を飲んだ。HPが%d回復した。(おまけで満腹度+3)" % item.heal)
 	
@@ -1331,7 +1367,7 @@ func use_item(item: BaseItem):
 		var gained = hunger - old_hunger
 		
 		if item.heal > 0:
-			heal(item.heal)
+			heal(item.heal, true)
 			
 		if item.id == "golden_gummy":
 			if has_node("/root/LogUI"):
@@ -1347,14 +1383,20 @@ func use_item(item: BaseItem):
 		
 	# 2. Strength Potion
 	elif item.id == "potion_str":
-		strength += 1
-		hunger = min(hunger + 3, max_hunger)
-		_consume_item(item, "力が湧いてきた！(STR +1) (おまけで満腹度+3)")
+		Might.give(self)
+		hunger = min(hunger + item.restore_hunger, max_hunger)
+		_consume_item(item, "怪力の薬を飲んだ。%dターンの間、力が%d上がる！ (おまけで満腹度+%d)" % [Might.TURNS, Might.STRENGTH, item.restore_hunger])
 		
 	# 3. Teleport Scroll / Warp Grass
 	elif item.id == "scroll_teleport" or item.id == "warp_grass":
 		_teleport_randomly()
 		_consume_item(item, "空間が歪んだ！テレポートした！")
+		
+	# 3.5. The way home: like any change of floor, it ends the turn by itself
+	elif item.id == "scroll_return":
+		if main_node.campaign.may_read_home():
+			_take_out(item)
+			main_node.campaign.go_home("巻物の灯が広がり、始まりの里へ帰り着いた。")
 		
 	# 4. Mapping Scroll
 	elif item.id == "scroll_mapping":
@@ -1400,7 +1442,7 @@ func use_item(item: BaseItem):
 		
 		if item.heal > 0:
 			var old_hp = hp
-			heal(item.heal)
+			heal(item.heal, true)
 			recovered_hp = hp - old_hp
 			has_effect = true
 		if item.restore_mp > 0:
@@ -1427,16 +1469,13 @@ func use_item(item: BaseItem):
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("%s は使えない。" % item.name, Color.GRAY)
 
+# Out of the bag, or else from what is worn.
+func _take_out(item) -> bool:
+	return equipment_component.bag_data.remove_item(item) or equipment_component.equipment_data.remove_item(item)
+
 func _consume_item(item, log_msg):
 	set_pending_action("item:" + item.id)
-	# Remove item from inventory (Try bag first, then equipment)
-	var removed = false
-	if equipment_component.bag_data.remove_item(item):
-		removed = true
-	elif equipment_component.equipment_data.remove_item(item):
-		removed = true
-		
-	if removed:
+	if _take_out(item):
 		print("Used ", item.name)
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log(log_msg, Color(0.5, 1.0, 0.5))
@@ -1592,6 +1631,8 @@ func _process(delta):
 	# Sync camera to player position (smoothly handled by Camera2D smoothing)
 	if camera:
 		camera.position = position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
+		var targeting = get_parent().get("target_manager")
+		if targeting and targeting.view_center != null and get_parent()._is_on_world_map: camera.position = targeting.view_center
 		
 	# Animation Update
 	if _use_sheet_anim:
@@ -1629,11 +1670,16 @@ func use_skill(skill_id: String):
 	var main_node = get_parent()
 	if main_node and main_node.get("_is_on_world_map"):
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("ワールドマップではスキルを使用できません。", Color.GRAY)
+			get_node("/root/LogUI").add_log("地図を広げている間はスキルを使えない。", Color.GRAY)
 		return
 
 	if not known_skills.has(skill_id):
 		print("Unknown skill or not learned: ", skill_id)
+		return
+
+	if SkillDatabase.get_skill_by_id(skill_id).get("type", "") == "passive":
+		if has_node("/root/LogUI"):
+			get_node("/root/LogUI").add_log("%s は使わなくても、いつも働いている。" % SkillDatabase.get_skill_by_id(skill_id).name, Color.GRAY)
 		return
 
 	# Cooldown Check
@@ -1647,7 +1693,7 @@ func use_skill(skill_id: String):
 	var skill = SkillDatabase.get_skill_by_id(skill_id)
 	if skill.is_empty(): return
 	
-	if mp < skill.mp_cost:
+	if LinkEffects.blood_price(self, skill.mp_cost, skill.get("hp_cost", 0)) < 0:
 		print("Not enough MP")
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("MPが足りない！", Color.RED)
@@ -1709,6 +1755,9 @@ func _execute_self_skill(skill):
 		_teleport_randomly()
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("%s を唱えた。空間が歪む！" % skill.name, Color.PURPLE)
+	elif skill.id == "recall":
+		var main = get_parent()
+		if not main.campaign.arts.cast(skill, main.tile_map.local_to_map(position)): return
 	elif skill.id == "cyclone_slash":
 		var main = get_tree().current_scene
 		if not main.has_method("_execute_cyclone_slash"):
@@ -1734,7 +1783,8 @@ func _execute_self_skill(skill):
 
 func on_skill_executed(skill, auto_end_turn: bool = true):
 	set_pending_action("skill:" + str(skill.id))
-	mp -= skill.mp_cost
+	LinkEffects.pay_mp(self, skill.mp_cost)
+	LinkEffects.on_skill_used(self, skill)
 	
 	# Set Cooldown
 	var cd = skill.get("cooldown", 0)
@@ -1787,6 +1837,7 @@ func apply_debug_upgrade():
 		var equipment_stats = _get_equipment_stats()
 		max_hp = BASE_MAX_HP + initial_hp_bonus + 0 # Neutralize level bonuses
 		hp = max_hp
+		deep_wound = 0
 		
 		# MP Calculation matching _ready logic
 		max_mp = BASE_MAX_MP + (intelligence * 2)

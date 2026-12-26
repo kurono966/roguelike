@@ -15,6 +15,11 @@ func valid_path(path: Array):
 		check(main.can_step_height(path[i - 1], path[i]), "A* returned an impossible height edge")
 
 func _run():
+	# Elevation is switched off; elevation_disabled_test covers that state.
+	if not ElevationMap.ENABLED:
+		print("ELEVATION_TEST SKIPPED: ElevationMap.ENABLED is false")
+		get_tree().quit(0)
+		return
 	main = load("res://world/main.tscn").instantiate()
 	add_child(main)
 	main.set_process(false)

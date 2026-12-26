@@ -106,6 +106,8 @@ func _get_minimap_tile_color(cell_type: int, is_visible: bool) -> Color:
 			base = Color(0.50, 0.36, 0.22, 1.0)
 		CellType.WATER:
 			base = Color(0.20, 0.35, 0.75, 1.0)
+		CellType.LAVA:
+			base = Color(0.72, 0.22, 0.06, 1.0)
 		CellType.GRASS:
 			base = Color(0.25, 0.55, 0.25, 1.0)
 		CellType.STAIRS:
@@ -114,6 +116,12 @@ func _get_minimap_tile_color(cell_type: int, is_visible: bool) -> Color:
 			base = Color(0.25, 0.60, 1.00, 1.0)
 		CellType.STAIRS_GREEN:
 			base = Color(0.25, 0.90, 0.45, 1.0)
+		CellType.STAIRS_RED:
+			base = Color(1.00, 0.42, 0.28, 1.0)
+		CellType.STAIRS_PURPLE:
+			base = Color(0.72, 0.45, 1.00, 1.0)
+		CellType.STAIRS_GOLD:
+			base = Color(0.95, 0.74, 0.25, 1.0)
 		_:
 			base = Color(0.40, 0.40, 0.40, 1.0)
 
@@ -122,23 +130,8 @@ func _get_minimap_tile_color(cell_type: int, is_visible: bool) -> Color:
 	return base.darkened(0.35)
 
 func _get_world_minimap_tile_color(cell_type: int) -> Color:
-	match cell_type:
-		WorldCell.SEA:
-			return Color(0.12, 0.22, 0.38, 1.0)
-		WorldCell.GRASS:
-			return Color(0.20, 0.50, 0.22, 1.0)
-		WorldCell.FOREST:
-			return Color(0.10, 0.35, 0.12, 1.0)
-		WorldCell.MOUNTAIN:
-			return Color(0.50, 0.45, 0.42, 1.0)
-		WorldCell.VILLAGE:
-			return Color(0.95, 0.82, 0.35, 1.0)
-		WorldCell.DUNGEON:
-			return Color(0.95, 0.30, 0.30, 1.0)
-		WorldCell.ROAD:
-			return Color(0.40, 0.40, 0.45, 1.0)
-		_:
-			return Color(0.15, 0.22, 0.16, 1.0)
+	# Same palette as the world map itself.
+	return WorldMapTiles.minimap_color(cell_type)
 
 func update_minimap():
 	if not _minimap_texture_rect:
@@ -178,6 +171,10 @@ func update_minimap():
 			_current_height_label.text = "現在：%s" % ["▼ 低地", "・通常", "▲ 高地"][main_scene.get_movement_height(p)]
 
 	_minimap_texture.update(_minimap_image)
+
+# Where the panel lies on the screen; empty while it is not shown.
+func panel_rect() -> Rect2:
+	return _minimap_panel.get_global_rect() if _minimap_panel and _minimap_panel.is_visible_in_tree() else Rect2()
 
 func update_floor_label(floor_str: String):
 	if _floor_label:

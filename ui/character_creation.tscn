@@ -37,7 +37,7 @@ alignment = 1
 [node name="Title" type="Label" parent="Panel/VBoxContainer"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Character Creation"
+text = "新しい冒険者"
 horizontal_alignment = 1
 
 [node name="ClassContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
@@ -46,27 +46,27 @@ alignment = 1
 
 [node name="BtnBalanced" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "Balanced"
+text = "冒険者"
 
 [node name="BtnWarrior" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "Warrior"
+text = "戦士"
 
 [node name="BtnRogue" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "Rogue"
+text = "盗賊"
 
 [node name="BtnMage" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "Mage"
+text = "魔術師"
 
 [node name="BtnSwimmer" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "Swimmer"
+text = "泳ぎ手"
 
 [node name="BtnDebug" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "DEBUG"
+text = "デバッグ"
 
 [node name="DetailedContainer" type="VBoxContainer" parent="Panel/VBoxContainer"]
 layout_mode = 2
@@ -74,8 +74,8 @@ theme_override_constants/separation = 12
 
 [node name="NameEdit" type="LineEdit" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2
-placeholder_text = "Name"
-text = "Hero"
+placeholder_text = "名前"
+text = "旅人"
 
 [node name="StatGrid" type="GridContainer" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2
@@ -83,7 +83,7 @@ columns = 4
 
 [node name="StrLabel" type="Label" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
-text = "Strength"
+text = "力"
 
 [node name="StrMinus" type="Button" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
@@ -100,7 +100,7 @@ horizontal_alignment = 1
 
 [node name="DexLabel" type="Label" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
-text = "Dexterity"
+text = "技"
 
 [node name="DexMinus" type="Button" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
@@ -117,7 +117,7 @@ horizontal_alignment = 1
 
 [node name="IntLabel" type="Label" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
-text = "Intelligence"
+text = "知力"
 
 [node name="IntMinus" type="Button" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
@@ -134,7 +134,7 @@ horizontal_alignment = 1
 
 [node name="HpLabel" type="Label" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
-text = "HP Bonus"
+text = "HP補正"
 
 [node name="HpMinus" type="Button" parent="Panel/VBoxContainer/DetailedContainer/StatGrid"]
 layout_mode = 2
@@ -151,18 +151,18 @@ horizontal_alignment = 1
 
 [node name="SwimCheck" type="CheckBox" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2
-text = "Swimming ability (cost 1)"
+text = "泳ぎの心得（1点）"
 
 [node name="GrowthLabel" type="Label" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2
-text = "Growth Focus"
+text = "成長の傾向"
 
 [node name="GrowthOption" type="OptionButton" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2
 
 [node name="SkillLabel" type="Label" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2
-text = "Starting Skill"
+text = "最初のスキル"
 
 [node name="SkillOption" type="OptionButton" parent="Panel/VBoxContainer/DetailedContainer"]
 layout_mode = 2

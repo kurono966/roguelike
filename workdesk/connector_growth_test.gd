@@ -29,9 +29,12 @@ func run_test():
 	check(raw.total == 4 and raw.red == 1 and raw.purple == 1, "Affinity altered physical connection counts")
 	var effects = component.get_connector_effects()
 	check(effects.attack == 3 and effects.defense == 4, "Red/blue affinity not applied per connected edge")
-	check(is_equal_approx(effects.hit_bonus, 0.07) and is_equal_approx(effects.crit_bonus, 0.08), "Yellow/purple affinity effects incorrect")
+	# All four colours are linked once here, so four-colour harmony adds its
+	# hit/crit on top of the per-edge yellow/purple effects.
+	var harmony = ConnectorRules.HARMONY
+	check(is_equal_approx(effects.hit_bonus, 0.07 + harmony.hit_bonus) and is_equal_approx(effects.crit_bonus, 0.08 + harmony.crit_bonus), "Yellow/purple affinity effects incorrect")
 	var stats = component.get_total_stats()
-	check(stats.attack == 3 and stats.defense == 4 and is_equal_approx(stats.hit_bonus, 0.07), "Affinity effects absent from actual stats")
+	check(stats.attack == 3 and stats.defense == 4 and is_equal_approx(stats.hit_bonus, 0.07 + harmony.hit_bonus), "Affinity effects absent from actual stats")
 	player._refresh_growth_stats()
 	var hit_before = player.hit_rate
 	player.pending_connector_choices = 1
@@ -53,8 +56,8 @@ func run_test():
 	check(not player.choose_connector_growth("red"), "Color could be selected before base stat")
 	player.choose_level_growth("intelligence")
 	check(player.is_connector_growth_turn() and paused, "Color choice did not retain pause")
-	player.choose_connector_growth("purple")
-	check(player.get_connector_affinity("purple") == 1 and player.base_known_skills.has("fireball"), "Color growth did not unlock eligible skill")
+	player.choose_connector_growth("red")
+	check(player.get_connector_affinity("red") == 1 and player.base_known_skills.has("fireball"), "Color growth did not unlock eligible skill")
 	check(not paused and not player.has_pending_growth_choices(), "Color choice did not complete level up")
 	check(not player.choose_connector_growth("purple"), "Extra color growth allowed")
 	main._deserialize_player(player, {"level": 4, "connector_affinity": {"red": 2, "blue": 3, "yellow": 4, "purple": 5}, "pending_growth_choices": 0, "pending_connector_choices": 1})

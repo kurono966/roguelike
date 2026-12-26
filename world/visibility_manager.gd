@@ -12,6 +12,7 @@ var burning_grass: Dictionary
 var frozen_tiles: Dictionary
 var steam_tiles: Dictionary
 
+const Mimic = preload("res://actors/enemy/mimic.gd")
 const CellType = MapDefinitions.CellType
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
@@ -43,6 +44,9 @@ func calculate_fov(is_preview: bool = false):
 	for x in range(MAP_WIDTH):
 		for y in range(MAP_HEIGHT):
 			visible_tiles[x][y] = false
+
+	# The land beyond the edge of a surface area is seen by the same rules.
+	main_node._look_beyond_border(player_grid_pos, current_fov_radius)
 
 	if not _is_in_bounds(player_grid_pos):
 		update_entity_visibility()
@@ -96,6 +100,7 @@ func is_entity_visible_to_player(entity: Node2D) -> bool:
 		return false
 	if entity == player:
 		return true
+	if Mimic.is_hidden(entity): return false # nobody knows it is a creature
 		
 	var grid_pos = tile_map.local_to_map(entity.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0))
 	
@@ -127,6 +132,10 @@ func update_single_entity_visibility(entity):
 	if not is_instance_valid(entity): return
 	if entity == player: return
 	
+	if Mimic.is_hidden(entity): # shown like the item it looks like
+		var cell = tile_map.local_to_map(entity.position)
+		entity.visible = _is_in_bounds(cell) and visible_tiles[cell.x][cell.y]
+		return
 	entity.visible = is_entity_visible_to_player(entity)
 
 
@@ -216,81 +225,13 @@ func draw_map():
 			if explored_tiles[x][y]:
 				var cell_type = map_data[x][y]
 				var tile_coords = Vector2i(x, y)
-				var atlas_coords = Vector2i(0, 0)
-				
-				match cell_type:
-					CellType.WALL:
-						# Calculate neighbor bitmask for connecting walls
-						var mask = 0
-						# N=1, E=2, S=4, W=8
-						if y > 0 and map_data[x][y-1] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 1
-						if x < MAP_WIDTH - 1 and map_data[x+1][y] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 2
-						if y < MAP_HEIGHT - 1 and map_data[x][y+1] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 4
-						if x > 0 and map_data[x-1][y] in [CellType.WALL, CellType.WOOD_WALL]: mask |= 8
-						atlas_coords.x = mask
-					CellType.WOOD_WALL:
-						atlas_coords.x = 90
-					CellType.PIT, CellType.STAIRS_UP:
-						atlas_coords = main_node._get_map_cell_atlas_coords(map_data, x, y)
-					CellType.FLOOR:
-						atlas_coords.x = 16
-					CellType.STAIRS:
-						atlas_coords.x = 17
-					CellType.WATER:
-						# Calculate neighbor bitmask for connecting water
-						var mask = 0
-						if y > 0 and map_data[x][y-1] == CellType.WATER: mask |= 1
-						if x < MAP_WIDTH - 1 and map_data[x+1][y] == CellType.WATER: mask |= 2
-						if y < MAP_HEIGHT - 1 and map_data[x][y+1] == CellType.WATER: mask |= 4
-						if x > 0 and map_data[x-1][y] == CellType.WATER: mask |= 8
-						atlas_coords.x = 18 + mask
-					CellType.GRASS:
-						atlas_coords.x = 34
-					CellType.STAIRS_BLUE:
-						atlas_coords.x = 35
-					CellType.STAIRS_GREEN:
-						atlas_coords.x = 16  # Use floor for STAIRS_GREEN (not implemented yet)
-					CellType.LAVA:
-						atlas_coords.x = 40
-					CellType.ASH:
-						atlas_coords.x = 41
-					CellType.VOLCANIC_ASH:
-						atlas_coords.x = 42
-					CellType.PLANK_FLOOR:
-						atlas_coords.x = MapDefinitions.PLANK_ATLAS
-					CellType.CRYSTAL_FLOOR:
-						var crystal_mask = 0
-						if y > 0 and map_data[x][y-1] == CellType.CRYSTAL_FLOOR: crystal_mask |= 1
-						if x < MAP_WIDTH - 1 and map_data[x+1][y] == CellType.CRYSTAL_FLOOR: crystal_mask |= 2
-						if y < MAP_HEIGHT - 1 and map_data[x][y+1] == CellType.CRYSTAL_FLOOR: crystal_mask |= 4
-						if x > 0 and map_data[x-1][y] == CellType.CRYSTAL_FLOOR: crystal_mask |= 8
-						atlas_coords.x = 46 + crystal_mask
-					CellType.STAIRS_RED:
-						atlas_coords.x = 44
-					CellType.STAIRS_PURPLE:
-						atlas_coords.x = 45
-					CellType.TREE:
-						atlas_coords.x = 80
-					CellType.TREE_FRUIT:
-						atlas_coords.x = 81
-					CellType.ROCK:
-						atlas_coords.x = 82
-					CellType.DOOR_CLOSED:
-						atlas_coords.x = 36
-					CellType.DOOR_OPEN:
-						atlas_coords.x = 37
-					9:  # DOOR_LOCKED (using integer value to bypass enum matching issues)
-						atlas_coords.x = 38
-					10:  # ICE (using integer value to bypass enum matching issues)
-						atlas_coords.x = 39
-					_:
-						# Default to floor for unknown cell types
-						atlas_coords.x = 16
+				var atlas_coords = main_node._get_map_cell_atlas_coords(map_data, x, y)
 				
 				if visible_tiles[x][y]:
 					tile_map.set_cell(LAYER_VISIBLE, tile_coords, 0, atlas_coords)
 					
 					var pos = Vector2i(x, y)
+					if cell_type in MapDefinitions.COLORED_STAIRS: main_node._draw_colored_stairs_at(cell_type, tile_coords, true)
 					
 					# Tint burning grass tiles red
 					if burning_grass.has(pos):
@@ -309,11 +250,14 @@ func draw_map():
 						main_node.add_child(frost_overlay)
 						
 					main_node._draw_gases_at(pos)
+					main_node._draw_trap_at(pos, tile_coords, true)
 				else:
 					if is_instance_valid(memory_tile_map):
 						memory_tile_map.set_cell(0, tile_coords, 0, atlas_coords)
 					else:
 						tile_map.set_cell(LAYER_MEMORY, tile_coords, 0, atlas_coords)
+					if cell_type in MapDefinitions.COLORED_STAIRS: main_node._draw_colored_stairs_at(cell_type, tile_coords, false)
+					main_node._draw_trap_at(Vector2i(x, y), tile_coords, false)
 			else:
 				# Clear cells that are NOT explored
 				tile_map.set_cell(LAYER_VISIBLE, Vector2i(x, y), -1)

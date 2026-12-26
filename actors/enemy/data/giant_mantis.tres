@@ -24,6 +24,7 @@ fire_immune = false
 grass_ignition_chance = 0.0
 is_npc = false
 loot = {"potion": 0.1}
+butcher_part = "mantis_sickle"
 on_hit = {}
 trade_items = []
 weak = ["fire"]

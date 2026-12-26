@@ -11,6 +11,7 @@ signal closed(saved: bool)
 
 enum Tool { PEN, ERASER, FILL, PICKER }
 
+const InputManager = preload("res://autoloads/input_manager.gd")
 const CANVAS_PX := 448 # On-screen side of the drawing area.
 const UNDO_LIMIT := 60
 const THUMB := 52
@@ -306,7 +307,7 @@ func _build_ui() -> void:
 	body.add_child(_build_library_column())
 
 	var hint := Label.new()
-	hint.text = "左クリック: 描く　右クリック: 消す　Ctrl+Z: 元に戻す　Esc: やめる"
+	hint.text = "左クリック: 描く　右クリック: 消す　Ctrl+Z: 元に戻す　%s: やめる" % InputManager.cancel_key()
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	root.add_child(hint)

@@ -27,6 +27,8 @@ extends Resource
 @export var connectors: Array[Dictionary] = [] # {cell: Vector2i, direction: Vector2i, color: String}
 @export var connectors_initialized: bool = false
 
+const FULL_MEAL := 100 # the most hunger there is
+
 var grid_position: Vector2i = Vector2i(-1, -1)
 var auto_pickup_ignored: bool = false # Per item; manual pickup remains available.
 
@@ -37,6 +39,15 @@ func is_consumable() -> bool:
 # Equipment eligibility is defined by its type, never by its stats or effects.
 func is_equippable() -> bool:
 	return not EquipmentSlot.get_allowed_slots(equipment_type).is_empty()
+
+# How much HP, MP and food using it gives back; "" when it gives none.
+func restore_text() -> String:
+	var parts = []
+	if heal > 0: parts.append("HP +%d" % heal)
+	if restore_mp > 0: parts.append("MP +%d" % restore_mp)
+	if restore_hunger >= FULL_MEAL: parts.append("満腹度 全回復")
+	elif restore_hunger > 0: parts.append("満腹度 +%d" % restore_hunger)
+	return "　".join(parts)
 
 var name: String:
 	get:
@@ -100,6 +111,10 @@ func get_height() -> int:
 			max_y = cell.y
 	return max_y + 1
 
+# Whether it makes any difference which way round it lies.
+func can_turn() -> bool:
+	return shape.size() > 1 or not connectors.is_empty()
+
 func rotate():
 	"""Rotate the item 90 degrees clockwise"""
 	if shape.is_empty():
@@ -146,7 +161,9 @@ func ensure_connectors(rng: RandomNumberGenerator = null):
 	if attack == 0 and defense == 0 and max_hp == 0 and max_mp == 0 and strength == 0 and dexterity == 0 and intelligence == 0 and effects.is_empty() and granted_skills.is_empty():
 		return
 	var color = "yellow"
-	if attack > defense and attack > 0:
+	if intelligence > attack and intelligence > defense:
+		color = "purple"
+	elif attack > defense and attack > 0:
 		color = "red"
 	elif defense > attack and defense > 0:
 		color = "blue"
