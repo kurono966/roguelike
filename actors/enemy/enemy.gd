@@ -72,6 +72,12 @@ var eyes_open: bool = false: # turnback statue: nobody is watching it, so it mov
 		eyes_open = value
 		if is_node_ready(): _load_enemy_sprite()
 
+var core_bare: bool = false: # the nameless star: its core lies open, and it is bright
+	set(value):
+		if value == core_bare: return
+		core_bare = value
+		if is_node_ready(): _load_enemy_sprite()
+
 var fevered: bool = false: # soaked in the furnace's heat (see FurnaceHeat): stronger, and shows it
 	set(value):
 		if value == fevered: return
@@ -364,6 +370,10 @@ func _load_enemy_sprite():
 		sprite.texture = AsciiArtGenerator.create_candle_eater_sprite(ink, flame_charge)
 	elif enemy_id == TurnbackStatue.ID and eyes_open:
 		sprite.texture = AsciiArtGenerator.create_open_eyed_statue(ink)
+	elif enemy_id == "furnace_guardian":
+		sprite.texture = AsciiArtGenerator.create_star_sprite("bare" if core_bare else "dark")
+		sprite.material = CanvasItemMaterial.new() # it is seen by its own light
+		sprite.material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	elif disguised and Mimic.prize(self):
 		sprite.texture = ItemLooks.texture_of(Mimic.prize(self))
 	sprite.modulate = Color.WHITE

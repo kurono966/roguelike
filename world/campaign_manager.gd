@@ -302,6 +302,7 @@ func on_area_changed(fresh: bool = false, moved: bool = true):
 			_spawn(id, cell)
 			_log("この階には%sを守る星守がいる。倒すと、この階に里への帰還路が開く。" % DOMAINS[main._current_branch].core)
 	if moved and main.current_floor == VILLAGE_FLOOR and has_way_home(): _log("この村には見上げの里への帰還路がある。星図帳（J）から帰れる。")
+	if main._current_branch == FINAL_BRANCH: guardian.dress()
 	heroes.arrive(fresh, moved)
 	refresh_objective()
 	if furnace_quiet and in_home() and not won: finish_victory()
@@ -418,7 +419,7 @@ func _prepare_arena():
 		if cores.has(5): boss.defense = maxi(0, boss.defense - 3)
 	main._calculate_fov()
 	main._draw_map()
-	_log("天底：床の数字は、炎が何ターン後に来るか。先まで見て足場を選ぼう。南の階段から撤退できるが、離れると名なし星の傷は塞がる。")
+	_log("天底：床の数字は、光が何ターン後に来るか。先まで見て足場を選ぼう。名なし星の光は炎と同じ。炎に強い装備で和らぐ。南の階段から撤退できるが、離れると名なし星の傷は塞がる。")
 
 func act_guardian(enemy) -> bool:
 	return main._current_branch == FINAL_BRANCH and not guardian_defeated and guardian.act(enemy)
@@ -429,7 +430,7 @@ func interact() -> bool:
 	for index in range(PYLON_CELLS.size()):
 		if player_cell.distance_to(PYLON_CELLS[index]) <= 1.5 and pylons[index] and not guardian_defeated:
 			pylons[index] = false
-			_log("衛星を鎮めた。名なし星の護りが薄れ、炎も弱まった！")
+			_log("衛星を鎮めた。名なし星の護りが薄れ、光も弱まった！")
 			refresh_objective()
 			main._end_player_turn(-1, "disable_pylon")
 			return true

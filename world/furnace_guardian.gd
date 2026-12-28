@@ -53,8 +53,9 @@ const SLANTS := [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, 
 const NEAR := ["cross", "slants", "around"]
 const MIDDLE := ["ring", "cross", "slants"]
 const FAR := ["wave", "beam", "bloom"]
-const NAMES := {"cross": "十字の火線", "slants": "斜めの火線", "around": "周囲の爆炎", "ring": "炎の輪", "wave": "熱波", "beam": "熱線", "bloom": "足元の噴炎", "leap": "跳躍"}
+const NAMES := {"cross": "十字の光", "slants": "斜めの光", "around": "弾ける光", "ring": "光の輪", "wave": "光の波", "beam": "一筋の光", "bloom": "足元の光柱", "leap": "跳躍"}
 const WARNING := Color("ffd27a")
+const STARDUST := Color("e4edff")
 
 var campaign
 var main
@@ -63,7 +64,10 @@ var queue: Array = []      # marked patterns to come: {kind, cells}
 var rest := 1
 var countdown := 0         # turns until the core opens; 0 when it is not opening
 var until_opening := 0
-var bare := 0              # turns its core still lies bare
+var bare := 0:             # turns its core still lies bare
+	set(value):
+		bare = value
+		dress()
 var met := false
 var stands := false        # it took a step last turn
 var far_blows := 0         # in a row; every other one it leaps
@@ -75,6 +79,11 @@ func _init(owner_campaign):
 func reset():
 	_start_afresh()
 	campaign.warning_cells.clear()
+
+# It shines as long as its core lies bare, and is dark otherwise.
+func dress():
+	var star = campaign._find_enemy(ID) if campaign.is_inside_tree() else null
+	if star: star.core_bare = bare > 0
 
 # Forgets what it was about to do.
 func calm():
@@ -134,7 +143,7 @@ func damage() -> int:
 func soften(enemy, amount: int, attacker) -> int:
 	var is_afar = attacker != null and is_instance_valid(attacker) and _gap(_cell(enemy), _cell(attacker)) >= AFAR
 	var left = maxi(1, roundi(scattered(amount) * share_let_through(is_afar)))
-	if is_afar and amplifiers() > 0: _say("炎の帳が、遠くからの攻撃を焼き落とした。（%dに軽減）衛星を鎮めれば届く。" % left)
+	if is_afar and amplifiers() > 0: _say("光の帳が、遠くからの攻撃を散らした。（%dに軽減）衛星を鎮めれば届く。" % left)
 	elif amount > SOLID and left < amount: _say("大きな一撃を、光が散らした。（%dに軽減）" % left)
 	return _held(enemy, left)
 
@@ -223,14 +232,14 @@ func _throw_ember(enemy):
 	var middle = Vector2(16, 16)
 	var spark = Polygon2D.new()
 	spark.polygon = PackedVector2Array([Vector2(-5, -5), Vector2(5, -5), Vector2(5, 5), Vector2(-5, 5)])
-	spark.color = WARNING
+	spark.color = STARDUST
 	spark.z_index = 90
 	spark.position = enemy.position + middle
 	main.add_child(spark)
 	var flight = spark.create_tween()
 	flight.tween_property(spark, "position", victim.position + middle, 0.2)
 	flight.tween_callback(spark.queue_free)
-	_say("名なし星が熾火を投げつけた！")
+	_say("名なし星が星屑を投げつけた！")
 	var ember = EMBER + EMBER_PER_AMPLIFIER * amplifiers()
 	var landing = _cell(victim)
 	if main.CrystalWard.new(main, enemy, ember, ["fire"]).turns(victim): return
@@ -245,8 +254,8 @@ func _is_beside(enemy) -> bool: return _gap(_cell(enemy), _cell(main.player)) <=
 func _strike(enemy):
 	var blow: Dictionary = queue.pop_front()
 	campaign.warning_cells.clear()
-	_burn(enemy, blow.cells, damage(), "burst" if blow.kind in ["around", "ring"] else "fire")
-	_say("%sが燃え上がった！" % NAMES.get(blow.kind, "熱波"))
+	_burn(enemy, blow.cells, damage(), "starburst" if blow.kind in ["around", "ring"] else "star")
+	_say("%sが降りそそいだ！" % NAMES.get(blow.kind, "光の波"))
 	if blow.has("landing"): _land(enemy, blow.landing)
 	if queue.is_empty(): rest = REST[stage]
 	_show_marks()
@@ -263,7 +272,7 @@ func _land(enemy, landing: Vector2i):
 # Its fists, on top of the punch itself.
 func burn_with_fists(enemy, victim):
 	if amplifiers() == 0 or not is_instance_valid(victim) or victim.hp <= 0: return
-	_say("灼けた拳が焼きつく！ 衛星が力を送っている。")
+	_say("重い光がのしかかる！ 衛星が力を送っている。")
 	victim.take_damage(FISTS * amplifiers(), enemy, ["fire"])
 
 func _burn(enemy, cells: Array, amount: int, looks: String):
@@ -390,7 +399,7 @@ func _begin_opening(enemy) -> bool:
 func _open_core(enemy):
 	var cells = campaign.warning_cells.duplicate()
 	campaign.warning_cells.clear()
-	_burn(enemy, cells, roundi(damage() * OPENING), "burst")
+	_burn(enemy, cells, roundi(damage() * OPENING), "starburst")
 	until_opening = OPENS_EVERY[stage]
 	# Driven past the next turn of the fight while it was counting: it goes on to that one at once.
 	if _stage_of(enemy) > stage: _say("名なし星の光が、辺りを焼き尽くした！ 星の芯は閉じたまま、もう次の光を集めている。")

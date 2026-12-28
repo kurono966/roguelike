@@ -31,7 +31,7 @@ const SHALLOW = 18
 const LAND = 24
 const KINDS = 48
 
-enum Floor { SLABS, DAMP, EARTH, ROOTS, BASALT, FACETS, IRON }
+enum Floor { SLABS, DAMP, EARTH, ROOTS, BASALT, FACETS, IRON, MIRROR }
 
 # Every place is laid with its own stuff: [how the floor is laid, floor, wall].
 # Only the hue differs: brightness is evened out below, so no dungeon is easier
@@ -45,7 +45,7 @@ const PLACES = {
 	3: [Floor.ROOTS, Color(0.158, 0.150, 0.098), Color(0.112, 0.124, 0.078)],
 	4: [Floor.BASALT, Color(0.178, 0.142, 0.130), Color(0.146, 0.110, 0.102)],
 	5: [Floor.FACETS, Color(0.142, 0.142, 0.200), Color(0.110, 0.112, 0.168)],
-	90: [Floor.IRON, Color(0.190, 0.138, 0.110), Color(0.158, 0.104, 0.084)],
+	90: [Floor.MIRROR, Color(0.098, 0.134, 0.222), Color(0.096, 0.112, 0.156)],
 }
 const COMMON = {
 	WATER: Color(0.050, 0.105, 0.205),

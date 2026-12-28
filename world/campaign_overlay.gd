@@ -5,6 +5,13 @@ const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
 
 var campaign
 
+# At the bottom of the sky.
+const STARLIGHT := Color("dbe6ff")
+const SILVER := Color("dde4ee")     # a satellite on its way round
+const SILVER_OUT := Color("7f8a9d") # and one that has been calmed
+const NAMED := Color("fff0d2")
+const SHELTER := Color("a6e4ff")
+
 func _ready():
 	z_index = 85
 	var unshaded = CanvasItemMaterial.new()
@@ -32,19 +39,26 @@ func _draw():
 		for cell in campaign.warning_cells: later[cell] = "1" + str(later.get(cell, ""))
 		for cell in later:
 			if _visible(cell): _number(cell, later[cell])
-	for cell in campaign.guardian.shelter(): draw_rect(Rect2(Vector2(cell) * 32 + Vector2(2, 2), Vector2(28, 28)), Color("8fd6ff"), false, 3)
+	for cell in campaign.guardian.shelter(): _shelter(Vector2(cell) * 32)
 	_draw_wardens()
 	_draw_trials()
 	_draw_arts()
 	if campaign.main._current_branch != campaign.FINAL_BRANCH: return
-	if not campaign.guardian_defeated: _marker(campaign.FURNACE, "◎", "星の光", Color("fff0b3"))
+	if not campaign.guardian_defeated: _marker(campaign.FURNACE, "◎", "星の光", STARLIGHT)
 	else: _draw_star()
 	for index in range(campaign.PYLON_CELLS.size()):
 		var turning = campaign.pylons[index] and not campaign.guardian_defeated
-		_marker(campaign.PYLON_CELLS[index], "◇", "衛星 · Enter" if turning else "鎮めた衛星", Color("ffa88b") if turning else Color("b3d2e5"))
+		_marker(campaign.PYLON_CELLS[index], "◇", "衛星 · Enter" if turning else "鎮めた衛星", SILVER if turning else SILVER_OUT)
 	if not campaign.guardian_defeated: _draw_guardian()
 
-# "1", "2", "13": the turns in which fire comes to a tile, the next one brightest.
+# Two lines on black, so that a place that is spared stands out from a blue floor.
+func _shelter(at: Vector2):
+	draw_rect(Rect2(at + Vector2(1, 1), Vector2(30, 30)), Color(SHELTER, 0.16))
+	draw_rect(Rect2(at + Vector2(4.5, 4.5), Vector2(23, 23)), Color(0, 0, 0, 0.75), false, 9)
+	draw_rect(Rect2(at + Vector2(2, 2), Vector2(28, 28)), SHELTER, false, 3)
+	draw_rect(Rect2(at + Vector2(7.5, 7.5), Vector2(17, 17)), SHELTER, false, 2)
+
+# "1", "2", "13": the turns in which light comes to a tile, the next one brightest.
 func _number(cell: Vector2i, turns: String):
 	var font = ThemeDB.fallback_font
 	var text = "·".join(Array(turns.split("")))
@@ -67,29 +81,35 @@ func _draw_star():
 	var cell = Vector2i((at + Vector2(16, 16)) / 32)
 	if not _visible(cell): return
 	var lit = campaign.furnace_quiet
-	if not _star_looks.has(lit): _star_looks[lit] = AsciiArtGenerator.create_ascii_sprite("U", Color("ffb77a").lightened(0.25) if lit else Color("8d90a0"), lit)
+	if not _star_looks.has(lit): _star_looks[lit] = AsciiArtGenerator.create_star_sprite("named" if lit else "calm")
+	if lit: _halo(at + Vector2(16, 16), NAMED, 0.016)
 	if campaign.main.tile_map.local_to_map(campaign.main.player.position) != cell: draw_texture(_star_looks[lit], at)
 	if at != there: return
 	var caption = campaign.star() + ("" if lit else " · Enter")
 	var font = ThemeDB.fallback_font
 	var pos = at + Vector2(16 - font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2.0, -8)
 	draw_string_outline(font, pos, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color.BLACK)
-	draw_string(font, pos, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("fff0b3") if lit else Color("c9cbd6"))
+	draw_string(font, pos, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, NAMED if lit else Color("c9cbd6"))
 
-# What the furnace's guardian is about, over its head, and the amplifiers that
-# shield it, each tied to it by a line.
+# A light that neither flickers nor grows.
+func _halo(middle: Vector2, color: Color, strength: float):
+	for ring in 10: draw_circle(middle, 60.0 - ring * 5.0, Color(color, strength))
+
+# What the star is about, over its head, and the satellites that shield it, each
+# tied to it by a line.
 func _draw_guardian():
 	var boss = campaign._find_enemy("furnace_guardian")
 	if boss == null or not boss.visible: return
 	var middle = boss.position + Vector2(16, 16)
 	for index in range(campaign.PYLON_CELLS.size()):
-		if campaign.pylons[index]: draw_line(Vector2(campaign.PYLON_CELLS[index]) * 32 + Vector2(16, 16), middle, Color("ffa88b", 0.45), 2)
+		if campaign.pylons[index]: draw_line(Vector2(campaign.PYLON_CELLS[index]) * 32 + Vector2(16, 16), middle, Color(SILVER, 0.45), 2)
+	if campaign.guardian.bare > 0: _halo(middle, STARLIGHT, 0.022)
 	var text = campaign.guardian.mark()
 	if text == "": return
 	var font = ThemeDB.fallback_font
 	var width = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	var pos = boss.position + Vector2(16 - width / 2.0, -9)
-	var tint = Color("8fffc0") if campaign.guardian.bare > 0 else Color("ff8a6a") if campaign.guardian.countdown > 0 else Color("ffd2b8")
+	var tint = Color("8fffc0") if campaign.guardian.bare > 0 else Color("ff8a6a") if campaign.guardian.countdown > 0 else SILVER
 	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 6, Color.BLACK)
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, tint)
 

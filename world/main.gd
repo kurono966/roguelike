@@ -904,7 +904,7 @@ func _settle_into_area() -> void:
 	_dress_those_in_lava.call_deferred() # once everybody is in their place
 	_refresh_map_header()
 	if is_instance_valid(ambience): ambience.set_kind(Ambience.kind_for(self))
-	if is_instance_valid(motes): motes.set_kind(Ambience.kind_for(self))
+	if is_instance_valid(motes): motes.set_kind(AreaMotes.kind_for(self))
 
 func _dress_those_in_lava() -> void: InLava.dress_all(self)
 
@@ -4033,6 +4033,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	
 	var hole = tile_map.local_to_map(player.position) if is_pit else null
 	var left_tower = in_tower()
+	var left_nadir = _current_branch == 90 and current_floor > 0
 	current_floor = target_floor
 	_current_branch = target_branch
 	
@@ -4040,6 +4041,10 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	var msg = ""
 	if is_pit:
 		msg = "足元が崩れ、穴の底へ落ち"
+	elif left_nadir and current_floor == 0:
+		msg = "天底をあとにした。"
+	elif target_branch == 90:
+		msg = "道しるべの星をたどり、空のいちばん底へ。"
 	elif is_upward:
 		msg = ("塔を出て" if left_tower else "洞窟を抜け") if current_floor == 0 else "階段を下り" if in_tower() else "階段を上り"
 	else:
@@ -4051,7 +4056,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 		if is_pit: color = UiPalette.BAD
 		elif is_upward: color = UiPalette.GOOD
 		var where = "地上" if current_floor == 0 else MapDefinitions.floor_label(current_floor, target_branch)
-		get_node("/root/LogUI").add_log("%s、%sへ。" % [msg, where], color)
+		get_node("/root/LogUI").add_log(msg if msg.ends_with("。") else "%s、%sへ。" % [msg, where], color)
 	
 	if PlayerUi:
 		PlayerUi.update_floor(current_floor, _current_branch)
@@ -8701,7 +8706,7 @@ const AREA_TINTS = {
 	3: [Color(0.20, 0.24, 0.23), Color(1.0, 0.83, 0.58)], # 森
 	4: [Color(0.27, 0.20, 0.19), Color(1.0, 0.76, 0.52)], # 火山
 	5: [Color(0.19, 0.22, 0.31), Color(0.92, 0.86, 0.80)], # 結晶
-	90: [Color(0.29, 0.19, 0.17), Color(1.0, 0.74, 0.50)], # 天底
+	90: [Color(0.17, 0.21, 0.34), Color(0.76, 0.86, 1.0)], # 天底: starlight
 }
 
 func _area_lighting() -> Array:

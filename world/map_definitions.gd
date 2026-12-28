@@ -75,8 +75,9 @@ static func dungeon_name(branch: int) -> String:
 static func floor_label(floor_number: int, branch: int) -> String:
 	if floor_number <= 0:
 		return "地上"
-	return "%s %s" % [dungeon_name(branch), floor_text(floor_number, branch)]
+	return ("%s %s" % [dungeon_name(branch), floor_text(floor_number, branch)]).strip_edges()
 
-# "地下3階", or "3階" in the tower
+# "地下3階", or "3階" in the tower; the bottom of the sky has no floors to count
 static func floor_text(floor_number: int, branch: int) -> String:
+	if branch == 90: return ""
 	return ("%d階" if branch == TOWER else "地下%d階") % floor_number

@@ -35,6 +35,7 @@ const int ROOTS = 3;
 const int BASALT = 4;
 const int FACETS = 5;
 const int IRON = 6;
+const int MIRROR = 7;
 
 uniform sampler2D cells : filter_nearest, repeat_disable; // r: what lies there, g: heat
 uniform vec2 cells_from = vec2(0.0); // the tile of the first texel
@@ -119,6 +120,7 @@ float grain_of(int kind, vec2 dot4, vec2 cell) {
 		if (kind == DAMP) tone *= 0.72 + 0.5 * smoothstep(0.3, 0.6, noise(dot4 / 6.0 + 40.0));
 		return tone;
 	}
+	if (kind == MIRROR) return 0.80 + 0.22 * patch_ + 0.16 * noise(dot4 / 26.0 + 12.0);
 	if (kind == BASALT) {
 		vec2 s = shards(dot4 / 5.5);
 		float tone = 0.74 + 0.42 * s.y + 0.18 * (speck - 0.5);
@@ -141,6 +143,15 @@ float grain_of(int kind, vec2 dot4, vec2 cell) {
 	return tone;
 }
 
+// Still water with the night sky in it: no seams, hardly a swell, and here and
+// there a small star that stays where it is.
+vec3 mirror(vec2 dot4, float seconds) {
+	float swell = noise(dot4 / vec2(13.0, 3.5) + vec2(seconds * 0.03, seconds * 0.012));
+	vec3 water = ground[FLOOR] * (0.74 + 0.24 * swell + 0.24 * noise(dot4 / 26.0 + 12.0));
+	float star = hash(dot4 + 113.0);
+	return star > 0.9945 ? water + vec3(0.36, 0.42, 0.50) * (0.35 + 0.65 * fract(star * 977.0)) : water;
+}
+
 // Setts of a paved road: three by three cells and a joint, in running bond.
 float setts(vec2 dot4) {
 	float row = floor(dot4.y / 4.0);
@@ -158,7 +169,8 @@ vec3 soil(vec2 dot4) {
 	return textureLod(climate, at / vec2(textureSize(climate, 0)), 0.0).rgb;
 }
 
-vec3 loose_ground(int kind, vec2 dot4, vec2 cell) {
+vec3 loose_ground(int kind, vec2 dot4, vec2 cell, float seconds) {
+	if (floor_kind == MIRROR && (kind == FLOOR || kind == STAIRS)) return mirror(dot4, seconds);
 	vec3 base = ground[kind];
 	if (kind == FLOOR) base *= soil(dot4);
 	else if (kind == GRASS || kind == TREE || kind == ROCK) base *= mix(vec3(1.0), soil(dot4), 0.45);
@@ -186,6 +198,7 @@ vec4 terrain(sampler2D tiles, vec2 uv, float seconds, float coarse) {
 	float gleam = kind == CRYSTAL ? 1.0 : 0.0;
 	float bank = 99.0; // distance to the other side of a water's edge
 	float brink = 99.0; // distance to firm ground, for pits and molten rock
+	float image = 0.0; // of the stone that stands over still water
 	bool open_n = false; bool open_s = false; bool open_w = false; bool open_e = false;
 	bool exposed = false;
 	bool wet = is_wet(kind) || kind == SHALLOW;
@@ -202,6 +215,7 @@ vec4 terrain(sampler2D tiles, vec2 uv, float seconds, float coarse) {
 			if (solid) {
 				float reach = y < 0 ? 15.0 : 9.0; // light falls from the top of the picture
 				shade = max(shade, (1.0 - d / reach) * (y < 0 ? 0.62 : 0.42));
+				if (y < 0 && x == 0) image = max(image, 1.0 - d / 20.0);
 			} else {
 				exposed = true;
 				if (x == 0) { if (y < 0) open_n = true; else open_s = true; }
@@ -246,7 +260,7 @@ vec4 terrain(sampler2D tiles, vec2 uv, float seconds, float coarse) {
 		if (kind == WOOD_WALL) {
 			tone = 0.82 + 0.3 * hash(vec2(floor(dot4.x / 2.0), cell.y)) + 0.16 * (speck - 0.5);
 			if (mod(dot4.x, 2.0) < 0.5) tone *= 0.72;
-		} else if (floor_kind == SLABS || floor_kind == DAMP || floor_kind == IRON) {
+		} else if (floor_kind == SLABS || floor_kind == DAMP || floor_kind == IRON || floor_kind == MIRROR) {
 			// Courses of cut stone, running on from wall to wall.
 			float course = floor(dot4.y / 4.0);
 			float along = dot4.x + 4.0 * mod(course, 2.0);
@@ -307,7 +321,7 @@ vec4 terrain(sampler2D tiles, vec2 uv, float seconds, float coarse) {
 			int k = kind_of(cell_at(next));
 			if (is_loose(k)) { stuff = k; from = next; }
 		}
-		under = loose_ground(stuff, dot4, from);
+		under = loose_ground(stuff, dot4, from, seconds);
 		if (!wet && bank < 6.0) under *= 0.68; // damp by the water
 		if (kind == SHALLOW) {
 			float swell = noise(dot4 / vec2(8.0, 4.0) + vec2(seconds * 0.09, 0.0));
@@ -322,7 +336,13 @@ vec4 terrain(sampler2D tiles, vec2 uv, float seconds, float coarse) {
 				under = ground[kind] * (0.55 + 0.9 * lit + 0.2 * (speck - 0.5));
 			} else if (length(mid - heart - vec2(3.0, 5.0)) < size) shade = max(shade, 0.5);
 		}
-		if (kind == STAIRS) under += vec3(0.20, 0.15, 0.06) * max(0.0, 1.0 - length(mid - 16.0) / 18.0);
+		if (floor_kind == MIRROR && (kind == FLOOR || kind == STAIRS)) {
+			float along = dot4.x + 4.0 * mod(floor(dot4.y / 4.0), 2.0);
+			float course = mod(dot4.y, 4.0) < 0.5 || mod(along, 8.0) < 0.5 ? 0.7 : 1.0;
+			under = mix(under, ground[WALL] * 1.3 * course, 0.6 * image);
+			shade *= 0.6;
+		}
+		if (kind == STAIRS) under += (floor_kind == MIRROR ? vec3(0.10, 0.14, 0.20) : vec3(0.20, 0.15, 0.06)) * max(0.0, 1.0 - length(mid - 16.0) / 18.0);
 	}
 	if (coarse < 1.0) under = mix(ground[kind] * 0.9, under, coarse); // too far out to show single cells
 

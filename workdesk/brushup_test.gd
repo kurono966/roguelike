@@ -87,6 +87,7 @@ func glyph_checks():
 		var glow = AsciiArtGenerator.create_ascii_sprite(e._get_ascii_char(), e.base_color.lightened(0.25), true).get_image().get_data()
 		var plain = AsciiArtGenerator.create_ascii_sprite(e._get_ascii_char(), e.base_color.lightened(0.25), false).get_image().get_data()
 		var shown = e.get_node("Sprite2D").texture.get_image().get_data()
+		if id == "furnace_guardian": plain = AsciiArtGenerator.create_star_sprite("dark").get_image().get_data() # its glyph, dark, with a pale rim
 		if shown != glow and shown != plain: odd.append(id)
 		if id == "candle_eater":
 			e.flame_charge = 2

@@ -90,7 +90,7 @@ func run():
 	check("a thing in the bag reads as a new one does", main._deserialize_item(scroll).description == ItemDatabase.get_item_by_id("scroll_return").description, main._deserialize_item(scroll).description)
 	check("in both places things come from", ItemDatabase._get_fallback_items().any(func(item): return item.id == "scroll_return" and item.description == ItemDatabase.get_item_by_id("scroll_return").description))
 	var fell = campaign.heroes.how_they_fell({"cause": "炉の守護者", "fell_at": "深層の炉 地下1階"})
-	check("where and to whom someone fell", fell == "天底 地下1階で名なし星に倒れた", fell)
+	check("where and to whom someone fell", fell == "天底で名なし星に倒れた", fell)
 	check("someone's own name is left alone", campaign.heroes.title({"name": "始まりの里", "class": 1, "level": 3}).begins_with("始まりの里"))
 
 	# --- where things are kept has not moved

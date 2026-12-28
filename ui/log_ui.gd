@@ -128,7 +128,7 @@ func _get_log_context() -> String:
 	if not player: return ""
 	var main = player.get_parent()
 	if not main or not "_turn_count" in main: return ""
-	var floor_name = "地上" if main.current_floor == 0 else "%d階" % main.current_floor
+	var floor_name = "地上" if main.current_floor == 0 else MapDefinitions.dungeon_name(90) if main._current_branch == 90 else "%d階" % main.current_floor
 	return "%s / T%d" % [floor_name, main._turn_count]
 
 func _is_detail_message(message: String) -> bool:

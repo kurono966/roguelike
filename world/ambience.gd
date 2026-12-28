@@ -110,8 +110,8 @@ static func kind_for(main) -> String:
 	match main._current_branch:
 		2: return "water"
 		3: return "forest_cave"
-		4, 90: return "fire"
-		5: return "crystal"
+		4: return "fire"
+		5, 90: return "crystal"
 	return "cave"
 
 func set_kind(new_kind: String):

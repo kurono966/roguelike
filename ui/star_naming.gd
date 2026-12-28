@@ -39,7 +39,7 @@ func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_look = AsciiArtGenerator.create_ascii_sprite("U", Color("ffb77a").lightened(0.25), false)
+	_look = AsciiArtGenerator.create_star_sprite("named")
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_silence_the_rest()
 	var center = CenterContainer.new()
@@ -233,5 +233,5 @@ func _draw():
 			draw_rect(Rect2(Vector2(x, y).round(), Vector2.ONE * (3 if i % 4 == 0 else 2)), Color(1.0, 0.95, 0.8, light))
 	var side = 96.0
 	var middle = Vector2(size.x / 2.0, size.y / 2.0 - 124.0)
-	for ring in 14: draw_circle(middle, 118.0 - ring * 7.0, Color(1.0, 0.85, 0.6, 0.012 * _warmth))
+	for ring in 14: draw_circle(middle, 118.0 - ring * 7.0, Color(1.0, 0.94, 0.80, 0.012 * _warmth))
 	draw_texture_rect(_look, Rect2((middle - Vector2.ONE * side / 2.0).round(), Vector2.ONE * side), false, Color(0.46, 0.48, 0.56).lerp(Color.WHITE, _warmth))

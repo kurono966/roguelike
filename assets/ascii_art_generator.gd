@@ -32,6 +32,30 @@ static func create_open_eyed_statue(fg_color: Color) -> Texture2D:
 		img.fill_rect(Rect2i(2 + column * 3, 2 + 2 * 3, 3, 3), STATUE_EYES)
 	return ImageTexture.create_from_image(img)
 
+# The nameless star. "dark": only its rim gives a faint light. "bare": its core
+# lies open, all white. "calm": its light is out. "named": a quiet, warm white.
+const STAR_EYES = [Vector2i(2, 3), Vector2i(4, 3)]
+const STAR_LOOKS = {"dark": Color("1b2440"), "bare": Color("eef4ff"), "calm": Color("8d90a0"), "named": Color("ffeccb")}
+const STAR_RIM = Color("9db8ea")
+
+static func create_star_sprite(look: String) -> Texture2D:
+	var texture = create_ascii_sprite("U", STAR_LOOKS[look], look in ["bare", "named"])
+	if look != "dark": return texture
+	var img = texture.get_image()
+	for x in TILE_SIZE:
+		for y in TILE_SIZE:
+			var inside = _in_star(x, y)
+			var edge = false
+			for way in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]: edge = edge or _in_star(x + way.x, y + way.y) != inside
+			if edge: img.set_pixel(x, y, STAR_RIM if inside else STAR_RIM.darkened(0.25))
+	return ImageTexture.create_from_image(img)
+
+# 4 px cells from a margin of 2; the eyes are part of the body.
+static func _in_star(x: int, y: int) -> bool:
+	var cell = Vector2i(Vector2(x - 2, y - 2) / 4.0) if x >= 2 and y >= 2 else Vector2i(-1, -1)
+	if cell.x < 0 or cell.x > 6 or cell.y > 6: return false
+	return cell in STAR_EYES or GLYPHS["U"][cell.y][cell.x] == "#"
+
 const GLYPHS: Dictionary = {
 	"@": [ # Player / Hero (@ glyph with distinct knight/rogue helmet feel)
 		"  ###  ",
@@ -496,14 +520,14 @@ const GLYPHS: Dictionary = {
 		"  # #  ",
 		" #   # "
 	],
-	"U": [ # Furnace Guardian: a squat furnace body with a glowing mouth and arms
+	"U": [ # The nameless star: five points and two eyes (see create_star_sprite)
+		"   #   ",
+		"  ###  ",
+		"#######",
+		" # # # ",
 		" ##### ",
-		"#######",
-		"## # ##",
-		"#######",
-		"# ### #",
-		"#######",
-		" #   # "
+		" ## ## ",
+		"#     #"
 	],
 	"V": [ # Gravekeeper: a hooded figure shouldering a broad shovel
 		"##  ## ",

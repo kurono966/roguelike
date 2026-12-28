@@ -3,9 +3,9 @@ extends Node2D
 
 # Air you can see: a few slow specks around the player, different in each
 # place (dust in the caves, spores among the roots, embers by the furnace,
-# glints in the crystal halls, pollen out in the open). Most show only where
-# the torchlight catches them (light-only), never over unseen dark; embers
-# carry their own glow.
+# glints in the crystal halls, pollen out in the open, star dust at the bottom
+# of the sky). Most show only where the torchlight catches them (light-only),
+# never over unseen dark; embers and star dust carry their own glow.
 # Nothing blinks: specks fade in and out over their whole life.
 
 # `density` is specks per 100k world px² over the visible view. Sizes are one
@@ -16,9 +16,14 @@ const KINDS := {
 	"forest_cave": {"density": 10.0, "color": Color(0.76, 0.92, 0.60, 0.85), "drift": Vector2(2, -7), "spread": 6.0, "life": 10.0, "size": 4.0},
 	"fire": {"density": 5.0, "color": Color(1.0, 0.62, 0.28, 0.80), "drift": Vector2(3, -22), "spread": 10.0, "life": 6.0, "size": 4.0, "glow": true},
 	"crystal": {"density": 9.0, "color": Color(0.90, 0.86, 1.0, 0.95), "drift": Vector2(0, -3), "spread": 3.0, "life": 11.0, "size": 4.0},
+	"nadir": {"density": 2.2, "color": Color(1.0, 1.0, 1.0, 0.70), "to": Color(0.66, 0.80, 1.0, 0.70), "drift": Vector2(0, -7), "spread": 3.0, "life": 13.0, "size": 4.0, "glow": true},
 	"wild": {"density": 4.0, "color": Color(0.94, 0.92, 0.78, 0.65), "drift": Vector2(9, -1), "spread": 5.0, "life": 9.0, "size": 4.0},
 	"village": {"density": 3.0, "color": Color(0.94, 0.92, 0.78, 0.60), "drift": Vector2(7, -1), "spread": 4.0, "life": 9.0, "size": 4.0},
 }
+
+# The air of a place goes with its sounds, but for the bottom of the sky.
+static func kind_for(main_node) -> String:
+	return "nadir" if main_node._current_branch == 90 and main_node.current_floor > 0 and not main_node._is_on_world_map else Ambience.kind_for(main_node)
 
 var main
 var kind := ""
@@ -55,6 +60,11 @@ func set_kind(new_kind: String):
 	_particles.lifetime = spec.life
 	_particles.preprocess = spec.life
 	_particles.color = spec.color
+	_particles.color_initial_ramp = null
+	if spec.has("to"): # every speck somewhere between the two
+		_particles.color = Color.WHITE
+		_particles.color_initial_ramp = Gradient.new()
+		_particles.color_initial_ramp.colors = PackedColorArray([spec.color, spec.to])
 	_particles.scale_amount_min = spec.size
 	_particles.scale_amount_max = spec.size
 	var drift: Vector2 = spec.drift
