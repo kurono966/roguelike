@@ -10,6 +10,7 @@ const WIDTH = 468.0
 const MARGIN = Vector2(24, 20)
 const OPTION_HEIGHT = 38.0
 const BODY_SIZE = 17
+const ASIDE = 340.0
 
 func _ready():
 	hide()
@@ -36,7 +37,9 @@ func _ready():
 			child.pressed.connect(_on_option_pressed.bind(child.text))
 			_style_option(child)
 
-func show_dialog(title: String, dialog_options: Array):
+# `aside`: to the right of the middle, where the player and what the choice is
+# about stay in view.
+func show_dialog(title: String, dialog_options: Array, aside := false):
 	$Panel/VBoxContainer/TitleLabel.autowrap_mode = 2 # AUTOWRAP_WORD_SMART
 	# "[name]\nwords": who speaks stands apart from what they say.
 	var cut = title.find("]\n") if title.begins_with("[") else -1
@@ -60,7 +63,7 @@ func show_dialog(title: String, dialog_options: Array):
 		$Panel/VBoxContainer/OptionsContainer.add_child(button)
 		option_buttons.append(button)
 	
-	_fit_panel()
+	_fit_panel(ASIDE if aside else 0.0)
 	show()
 	
 	# Focus the first option
@@ -68,7 +71,7 @@ func show_dialog(title: String, dialog_options: Array):
 		option_buttons[0].grab_focus()
 
 # Centred, and tall enough for the words and every choice.
-func _fit_panel():
+func _fit_panel(shift := 0.0):
 	var text_width = WIDTH - MARGIN.x * 2
 	var height = MARGIN.y * 2 + options.size() * (OPTION_HEIGHT + 5.0) - 5.0
 	for label in [$Panel/VBoxContainer/TitleLabel, body]:
@@ -79,30 +82,14 @@ func _fit_panel():
 		var size = font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, text_width, font_size)
 		var lines = roundf(size.y / font.get_height(font_size))
 		height += size.y + lines * spacing + 10.0
-	$Panel.offset_left = -WIDTH / 2.0
-	$Panel.offset_right = WIDTH / 2.0
+	$Panel.offset_left = shift - WIDTH / 2.0
+	$Panel.offset_right = shift + WIDTH / 2.0
 	$Panel.offset_top = -roundf(height / 2.0)
 	$Panel.offset_bottom = roundf(height / 2.0)
 
 func _style_option(button: Button):
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.custom_minimum_size.y = OPTION_HEIGHT
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0, 0, 0, 0)
-	normal.content_margin_left = 14
-	var active := StyleBoxFlat.new()
-	active.bg_color = Color(UiPalette.ACCENT, 0.08)
-	active.border_width_left = 2
-	active.border_color = UiPalette.ACCENT
-	active.content_margin_left = 18
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", active)
-	button.add_theme_stylebox_override("pressed", active)
-	button.add_theme_stylebox_override("focus", active)
-	button.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
-	button.add_theme_color_override("font_hover_color", UiPalette.TEXT)
-	button.add_theme_color_override("font_focus_color", UiPalette.TEXT)
-	button.mouse_entered.connect(button.grab_focus)
+	UiPalette.style_option(button)
 
 func _input(event):
 	if not visible:
@@ -112,6 +99,14 @@ func _input(event):
 		hide()
 		option_selected.emit("キャンセル")
 		get_viewport().set_input_as_handled()
+	# "2. ...": numbered choices answer to their number.
+	elif event is InputEventKey and event.pressed and not event.is_echo():
+		var digit = char(event.unicode) if event.unicode else ""
+		for option in options:
+			if digit.is_valid_int() and str(option).begins_with(digit + ". "):
+				get_viewport().set_input_as_handled()
+				_on_option_pressed(option)
+				return
 
 func _on_option_pressed(option: String):
 	hide()

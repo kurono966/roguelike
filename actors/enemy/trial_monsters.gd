@@ -112,10 +112,12 @@ static func _smoulder(heap, main) -> bool:
 	var cell = _cell(main, heap)
 	var returns = int(heap.warden.get("returns", 1))
 	var owed = heap.exp_reward
+	var hurt = heap.hurt_by_player
 	_remove(heap)
 	var risen = main.campaign._spawn(ASHEN, cell)
 	risen.hp = maxi(1, roundi(risen.max_hp * RETURNS_WITH))
 	risen.exp_reward = owed
+	risen.hurt_by_player = hurt
 	risen.warden = {"returns": returns}
 	_wake(risen, main)
 	if _is_seen(main, cell): _say(main, "灰の中から、%sが蘇った！" % risen.enemy_name)
@@ -319,6 +321,7 @@ static func _split(enemy, main):
 	half.hp = enemy.hp / 2
 	enemy.hp -= half.hp
 	half.attack_power = enemy.attack_power
+	half.hurt_by_player = enemy.hurt_by_player
 	var share = enemy.max_hp / 2
 	var worth = maxi(1, enemy.exp_reward / 2)
 	for piece in [enemy, half]:
@@ -351,6 +354,7 @@ static func on_fall(enemy, main) -> bool:
 	heap.hp = heap.max_hp
 	heap.warden = {"left": RETURNS_AFTER, "returns": returns + 1}
 	heap.exp_reward = enemy.exp_reward # earned only once it is over
+	heap.hurt_by_player = enemy.hurt_by_player
 	enemy.exp_reward = 0
 	_say(main, "%sは灰になって崩れた。%dターンで蘇る。その前に灰を崩そう。" % [enemy.enemy_name, RETURNS_AFTER])
 	return true

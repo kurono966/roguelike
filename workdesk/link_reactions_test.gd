@@ -115,6 +115,7 @@ func run_test():
 	for i in 8: await process_frame
 	main.set_process(false)
 	player = main.player
+	preload("res://actors/holding.gd").chance = 1.0 # how often it takes hold: see holding_test
 	player.dexterity = 20 # shots: 0.70 + 0.03 per point, capped at 0.95
 	player.strength = 5
 	await check_swings()
@@ -231,6 +232,30 @@ func check_swings():
 	foe.hp = 200
 	await main._handle_attack(player, foe)
 	check("once", 200 - foe.hp == power, str(200 - foe.hp))
+	var glow = func(): return LinkEffects.conditions(player).filter(func(c): return c[0] == "spellblade")
+	player.on_skill_executed({"id": "test", "mp_cost": 0, "is_magic": true}, false)
+	player.on_turn_end()
+	check("it is still there for the action after the spell, and says for how long", glow.call().size() == 1 and glow.call()[0][4] == 1, str(glow.call()))
+	foe.hp = 200
+	await main._handle_attack(player, foe)
+	check("and strikes then", 200 - foe.hp == power + wit, str(200 - foe.hp))
+	player.on_skill_executed({"id": "test", "mp_cost": 0, "is_magic": true}, false)
+	player.on_turn_end()
+	player.on_turn_end() # anything else but a blow
+	foe.hp = 200
+	check("one action later it is gone", glow.call().is_empty() and not player.link_state.has("spellblade"), str(player.link_state))
+	await main._handle_attack(player, foe)
+	check("and adds nothing", 200 - foe.hp == power, str(200 - foe.hp))
+	for i in 2:
+		player.on_skill_executed({"id": "test", "mp_cost": 0, "is_magic": true}, false)
+		player.on_turn_end()
+	foe.hp = 200
+	await main._handle_attack(player, foe)
+	check("a second spell in a row lights it anew", 200 - foe.hp == power + wit, str(200 - foe.hp))
+	player.link_state["spellblade"] = true # as saved before it was given a term
+	foe.hp = 200
+	await main._handle_attack(player, foe)
+	check("an older save's lasting glow has run out", 200 - foe.hp == power, str(200 - foe.hp))
 
 	# 影縫い: only a blow that was not seen coming.
 	wear("thief_cloak", "long_sword")
@@ -303,8 +328,12 @@ func check_struck():
 	main._steam_tiles.clear()
 
 	wear("fire_sword", "round_shield")
+	const Credit = preload("res://world/credit.gd")
+	Credit.begin_world_turn(main) # as when a foe strikes in its own turn
 	await main._handle_attack(foe, player)
 	check("焼け盾 sets the attacker alight", foe.status_effects.has("burn"))
+	check("which is the player's doing, though it is the foe's turn", Credit.is_marked(foe.status_effects.get("burn", {})) and not Credit.is_players(main))
+	Credit.end_world_turn(main)
 	foe.status_effects.clear()
 
 	wear("slime_leg", "leather_armor")
@@ -315,7 +344,7 @@ func check_struck():
 	wear("long_sword", "leather_armor", "red", "blue")
 	foe.hp = 200
 	await main._handle_attack(foe, player)
-	check("返し火花 hits back at half power", 200 - foe.hp == player.attack_power / 2, "%d of %d" % [200 - foe.hp, player.attack_power])
+	check("返し火花 hits back at a quarter of the power", player.attack_power >= 8 and 200 - foe.hp == player.attack_power / 4, "%d of %d" % [200 - foe.hp, player.attack_power])
 
 	wear("minotaur_horn", "round_shield")
 	await main._handle_attack(foe, player)

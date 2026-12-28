@@ -4,6 +4,7 @@ const PlayerStats = preload("res://actors/player_stats.gd")
 
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 const DeepWound = preload("res://actors/deep_wound.gd")
+const GroundShadow = preload("res://actors/ground_shadow.gd")
 
 const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 const BASE_MAX_HP = 10  # 基本の最大HP
@@ -127,8 +128,12 @@ var link_state: Dictionary = {} # what reactions carry between turns; see LinkEf
 @onready var equipment_component: Node = $EquipmentComponent
 
 const SkillDatabase = preload("res://skills/skill_database.gd")
+const TerrainScoop = preload("res://world/terrain_scoop.gd")
+const Remaking = preload("res://world/remaking.gd")
 var base_known_skills: Array[String] = []
 var known_skills: Array[String] = [] 
+var scooped = {}: # what is being carried about, {} for nothing; see TerrainScoop
+	set(value): scooped = TerrainScoop.sound(value)
 var skill_goal: String = "" # the skill to grow towards, chosen in the skill menu; see SkillPath
 var skill_cooldowns: Dictionary = {}
 var ranged_weapon_cooldown: int = 0
@@ -407,6 +412,8 @@ const SKILL_LEARNING_REQUIREMENTS = {
 	"gale_thrust": {"level": 4, "str": 0, "dex": 9, "int": 0},
 	"grass_snipe": {"level": 5, "str": 0, "dex": 10, "int": 0},
 	"recall": {"level": 4, "str": 0, "dex": 8, "int": 0},
+	"place_swap": {"level": 5, "str": 0, "dex": 9, "int": 0},
+	"terrain_scoop": {"level": 4, "str": 0, "dex": 4, "int": 7},
 	"pull_vortex": {"level": 4, "str": 0, "dex": 5, "int": 5},
 	"rune_mark": {"level": 4, "str": 0, "dex": 0, "int": 10},
 	"wall": {"level": 7, "str": 0, "dex": 12, "int": 10},
@@ -830,16 +837,17 @@ const GROWTH_OPTIONS = [
 ]
 
 const CONNECTOR_GROWTH_OPTIONS = [
-	{"key": "red", "label": "赤 +1", "detail": "赤の接続1辺につき攻撃補正 +1。"},
-	{"key": "blue", "label": "青 +1", "detail": "青の接続1辺につき防御補正 +1。"},
-	{"key": "yellow", "label": "黄 +1", "detail": "黄の接続1辺につき命中補正 +1%。"},
-	{"key": "purple", "label": "紫 +1", "detail": "紫の接続1辺につき会心補正 +1%。"}
+	{"key": "red", "label": "赤 +1", "detail": "赤の接続1本につき攻撃+1。共鳴と混線も強まる。"},
+	{"key": "blue", "label": "青 +1", "detail": "青の接続1本につき防御+1。共鳴と混線も強まる。"},
+	{"key": "yellow", "label": "黄 +1", "detail": "黄の接続1本につき命中+1%。共鳴と混線も強まる。"},
+	{"key": "purple", "label": "紫 +1", "detail": "紫の接続1本につき会心+1%。共鳴と混線も強まる。"}
 ]
 const SKILL_COLOR_REQUIREMENTS = {
 	"fireball": {"red": 1}, "iceball": {"blue": 1, "purple": 1},
 	"helm_splitter": {"red": 1}, "super_seoi_nage": {"red": 2, "blue": 1},
 	"freeze": {"blue": 2}, "water_escape": {"blue": 1}, "gale_thrust": {"yellow": 2}, "grass_snipe": {"yellow": 2},
-	"recall": {"blue": 1, "yellow": 1}, "pull_vortex": {"yellow": 1, "purple": 1}, "rune_mark": {"red": 1, "purple": 1},
+	"recall": {"blue": 1, "yellow": 1}, "place_swap": {"yellow": 1, "purple": 1}, "terrain_scoop": {"red": 1, "blue": 1},
+	"pull_vortex": {"yellow": 1, "purple": 1}, "rune_mark": {"red": 1, "purple": 1},
 	"wall": {"blue": 3, "purple": 1}, "lightning": {"yellow": 2, "purple": 2},
 	"blood_beam": {"red": 2, "purple": 2}, "teleport": {"purple": 3, "yellow": 1},
 	"cyclone_slash": {"red": 2, "yellow": 2}, "explosion": {"purple": 4, "red": 2},
@@ -1410,13 +1418,12 @@ func use_item(item: BaseItem):
 				
 	# 4.5. Observation Scroll
 	elif item.id == "scroll_observation":
-		var map_node = get_parent()
-		if map_node.has_method("reveal_area"):
-			map_node.reveal_area(15)
-			_consume_item(item, "周囲の景色がくっきりと見えた！")
-		else:
-			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("しかし、何も起こらなかった。", Color.GRAY)
+		var why = Remaking.refusal(main_node)
+		if why == "" and Remaking.remake(main_node).is_empty(): why = "しかし、何も起こらなかった。"
+		if why == "":
+			_consume_item(item, "見えている土地が、地響きとともに別の土地へ変わった！")
+		elif has_node("/root/LogUI"):
+			get_node("/root/LogUI").add_log(why, Color.GRAY)
 
 	# 5. Poison Mushroom
 	elif item.id == "poison_mushroom":
@@ -1539,6 +1546,7 @@ func _load_class_sprite():
 	sprite.position = sprite_offset
 	sprite.scale = Vector2.ONE * look_scale
 	_base_scale = sprite.scale # Walk squash/stretch is relative to this.
+	GroundShadow.under(sprite)
 	sprite.hframes = 1
 	sprite.vframes = 1
 	sprite.frame = 0
@@ -1690,7 +1698,7 @@ func use_skill(skill_id: String):
 			get_node("/root/LogUI").add_log("%s はまだ使えない (あと%dターン)" % [SkillDatabase.get_skill_by_id(skill_id).name, turns], Color.GRAY)
 		return
 
-	var skill = SkillDatabase.get_skill_by_id(skill_id)
+	var skill = TerrainScoop.stage(self, SkillDatabase.get_skill_by_id(skill_id))
 	if skill.is_empty(): return
 	
 	if LinkEffects.blood_price(self, skill.mp_cost, skill.get("hp_cost", 0)) < 0:

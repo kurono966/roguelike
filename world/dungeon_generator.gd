@@ -6,6 +6,7 @@ const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
 const CellType = MapDefinitions.CellType
 const TerrainFeatureRules = preload("res://world/terrain_features.gd")
+const Countryside = preload("res://world/countryside.gd")
 
 # The water dungeon's ways on foot (_lay_fords).
 const FORD_COST = 4.0 # a tile of deep water counts as this many of ground
@@ -23,13 +24,10 @@ func generate_map(current_floor: int, current_branch: int, local_type: int = -1,
 	
 	if current_floor == 0:
 		var res = generate_local_overworld(local_type, main_inst, is_starting_village)
-		_make_edges_walkable(res["map_data"])
-		_blend_overworld_edges(res["map_data"], local_type, main_inst)
-		# Last, so edge blending cannot overwrite the boulders/wells objects may add.
 		var object_rng = RandomNumberGenerator.new()
 		object_rng.randomize()
 		res["world_objects"] = WorldObjectDefs.place(res["map_data"], res["rooms"], local_type, object_rng)
-		res["terrain_features"] = TerrainFeatureRules.generate(res["map_data"], res["rooms"], 0, current_branch, local_type, object_rng)
+		res["terrain_features"] = TerrainFeatureRules.generate(res["map_data"], res["rooms"], 0, current_branch, local_type, object_rng, res["fords"])
 		return res
 	if current_floor == 6:
 		return _generate_village()
@@ -213,12 +211,8 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 		map_data[x] = []
 		map_data[x].resize(MAP_HEIGHT)
 		for y in range(MAP_HEIGHT):
-			map_data[x][y] = CellType.WALL
-			
-	var margin = 2
-	for x in range(margin, MAP_WIDTH - margin):
-		for y in range(margin, MAP_HEIGHT - margin):
 			map_data[x][y] = CellType.FLOOR
+	var margin = 2 # nothing of the village stands nearer to the border
 				
 	# Each village has a character (farm, market, fort, lakeside, forest).
 	var village_style = VillageBuilder.pick_style()
@@ -253,10 +247,14 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 		if wy > 0 and _is_road_like.call(w_data[wx][wy - 1]): has_up = true
 		if wy < MAP_HEIGHT - 1 and _is_road_like.call(w_data[wx][wy + 1]): has_down = true
 		
-	# Fallback to horizontal road if no neighbors found
+	# A village no road leads to still has its street, out to either gate.
+	var street_from = 0
+	var street_to = MAP_WIDTH
 	if not (has_left or has_right or has_up or has_down):
 		has_left = true
 		has_right = true
+		street_from = 4
+		street_to = MAP_WIDTH - 4
 	
 	var cave_entrance = Vector2i(road_x - 3, road_y - 3)
 	
@@ -267,7 +265,7 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 		map_data[cave_entrance.x][cave_entrance.y] = CellType.FLOOR
 		
 	if has_left:
-		for x in range(0, road_x + 1):
+		for x in range(street_from, road_x + 1):
 			var cur = map_data[x][road_y]
 			if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
 				map_data[x][road_y] = CellType.ASH
@@ -277,7 +275,7 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 			road_tiles.append(Vector2i(x, road_y))
 			road_tiles.append(Vector2i(x, road_y + 1))
 	if has_right:
-		for x in range(road_x, MAP_WIDTH):
+		for x in range(road_x, street_to):
 			var cur = map_data[x][road_y]
 			if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
 				map_data[x][road_y] = CellType.ASH
@@ -325,13 +323,12 @@ func _generate_overworld(main_inst: Node2D = null, is_starting_village: bool = f
 	var exit_rect = Rect2i(cave_entrance.x, cave_entrance.y, 1, 1)
 	rooms.append(exit_rect)
 	
-	# 緑化 (屋外の残った FLOOR を一部 GRASS にする)
-	_generate_grass(map_data, 42, 4)
-	
+	var fords = _set_into_land(map_data, main_inst)
 	return {
 		"map_data": map_data,
 		"rooms": rooms,
-		"village": village
+		"village": village,
+		"fords": fords
 	}
 
 func _generate_village() -> Dictionary:
@@ -1152,377 +1149,92 @@ func _generate_pits(map_data: Array, rooms: Array, main_path: Array = []):
 		for tile in valid_pit_tiles:
 			map_data[tile.x][tile.y] = CellType.PIT
 
-func _generate_elevation_map(local_type: int) -> Array:
-	var elevation = []
-	elevation.resize(MAP_WIDTH)
-	for x in range(MAP_WIDTH):
-		elevation[x] = []
-		elevation[x].resize(MAP_HEIGHT)
-		for y in range(MAP_HEIGHT):
-			elevation[x][y] = 0.0
-	
-	if local_type == WorldCell.SEA or local_type == WorldCell.VILLAGE:
-		return elevation
-	
-	# Generate a simple elevation map using multiple sine waves for natural-looking terrain
-	var base_elevation = 0.0
-	match local_type:
-		WorldCell.MOUNTAIN:
-			base_elevation = 0.7  # High base
-		WorldCell.FOREST:
-			base_elevation = 0.35
-		WorldCell.DUNGEON:
-			base_elevation = 0.25
-		_:
-			base_elevation = 0.15  # GRASS, ROAD
-	
-	# Use multiple octaves of noise for organic terrain
-	var seed = randi()
-	for x in range(MAP_WIDTH):
-		for y in range(MAP_HEIGHT):
-			var fx = float(x) / float(MAP_WIDTH)
-			var fy = float(y) / float(MAP_HEIGHT)
-			
-			# Multi-octave noise simulation
-			var n1 = sin(fx * 3.0 + fy * 2.5 + seed * 0.1) * 0.5 + 0.5
-			var n2 = sin(fx * 6.0 - fy * 4.0 + seed * 0.2) * 0.25 + 0.25
-			var n3 = sin(fx * 12.0 + fy * 8.0 + seed * 0.3) * 0.125 + 0.125
-			
-			var noise_val = n1 * 0.5 + n2 * 0.3 + n3 * 0.2
-			
-			# Scale by base elevation
-			var elev = noise_val * base_elevation * 2.0
-			
-			# Clamp and round to discrete levels for clearer visual difference
-			elev = clamp(elev, 0.0, 1.0)
-			# Discrete levels: 0.0, 0.2, 0.4, 0.6, 0.8, 1.0
-			elev = round(elev * 5.0) / 5.0
-			
-			elevation[x][y] = elev
-	
-	return elevation
+# The country the surface areas are cut out of. Without a game around it (trials)
+# the whole world is taken to be of the one land.
+func _country_of(local_type: int, main_inst) -> Array:
+	var country
+	var area = Vector2i(MAP_WIDTH, MAP_HEIGHT) / 2
+	if main_inst and not main_inst._world_map_data.is_empty():
+		country = main_inst.countryside()
+		area = main_inst._world_player_pos
+	else:
+		var world = []
+		for x in MAP_WIDTH:
+			var column = []
+			column.resize(MAP_HEIGHT)
+			column.fill(local_type)
+			world.append(column)
+		country = Countryside.new(world, randi())
+	country.claims = {area: local_type} if local_type >= 0 and country.cell(area) != local_type else {}
+	return [country, area]
 
 func generate_local_overworld(local_type: int, main_inst: Node2D = null, is_starting_village: bool = false) -> Dictionary:
-	# If village, use the standard overworld village generation
 	if local_type == WorldCell.VILLAGE:
 		return _generate_overworld(main_inst, is_starting_village)
-		
-	# Generate elevation data first
-	var elevation = _generate_elevation_map(local_type)
-	
-	var map_data = []
-	map_data.resize(MAP_WIDTH)
-	for x in range(MAP_WIDTH):
-		map_data[x] = []
-		map_data[x].resize(MAP_HEIGHT)
-		for y in range(MAP_HEIGHT):
-			map_data[x][y] = CellType.WALL
-			
-	var margin = 2
-	for x in range(margin, MAP_WIDTH - margin):
-		for y in range(margin, MAP_HEIGHT - margin):
-			match local_type:
-				WorldCell.GRASS, WorldCell.GRASSLAND_EDGE:
-					_generate_grassland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.FOREST, WorldCell.FOREST_EDGE:
-					_generate_forest_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.DEEP_FOREST:
-					_generate_deep_forest_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.CONIFER_FOREST:
-					_generate_conifer_forest_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.DRYLAND:
-					_generate_dryland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.DESERT, WorldCell.DESERT_EDGE:
-					_generate_desert_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.ROCKLAND:
-					_generate_rockland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.WETLAND:
-					_generate_wetland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.SWAMP, WorldCell.SWAMP_EDGE:
-					_generate_swamp_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.HIGHLAND:
-					_generate_highland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.MOUNTAIN:
-					_generate_mountain_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.SNOWLAND, WorldCell.SNOWLAND_EDGE:
-					_generate_snowland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.FROZEN_LAND:
-					_generate_frozen_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.COAST:
-					_generate_coast_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.RIVERBANK:
-					_generate_riverbank_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.LAKESHORE:
-					_generate_lakeshore_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.WASTELAND:
-					_generate_wasteland_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.ANOMALY_ZONE:
-					_generate_anomaly_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.DUNGEON:
-					_generate_dungeon_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.ROAD:
-					_generate_road_terrain(map_data, x, y, elevation[x][y])
-				WorldCell.SEA:
-					map_data[x][y] = CellType.WATER
-				_:
-					map_data[x][y] = CellType.GRASS if randf() < 0.35 else CellType.FLOOR
-					
-	# Add trees (TREE/TREE_FRUIT) and rocks (ROCK) to make the overworld local maps interesting
-	var tree_chance = 0.0
-	var rock_chance = 0.0
-	
-	match local_type:
-		WorldCell.FOREST:
-			tree_chance = 0.12
-			rock_chance = 0.01
-		WorldCell.GRASS:
-			tree_chance = 0.03
-			rock_chance = 0.02
-		WorldCell.ROAD:
-			tree_chance = 0.01
-			rock_chance = 0.01
-		WorldCell.DUNGEON:
-			tree_chance = 0.01
-			rock_chance = 0.04
-		WorldCell.MOUNTAIN:
-			tree_chance = 0.18
-			rock_chance = 0.05
+	var where = _country_of(local_type, main_inst)
+	var laid: Dictionary = where[0].lay_out(where[1])
+	var map_data: Array = laid.map_data
+	# Where the ways of the area meet; one arrives there when coming in from the world map.
+	var hub = Vector2i(where[0].hub(where[1])) - where[1] * MAP_WIDTH
+	hub = hub.clamp(Vector2i(6, 6), Vector2i(MAP_WIDTH - 7, MAP_HEIGHT - 7))
+	# The ways wander a little, so take the tile where they really are: next to it
+	# may well be a clearing with no way out.
+	var on_way = _nearest_way(laid.ways, hub)
+	hub = Vector2i(MAP_WIDTH, MAP_HEIGHT) / 2 if local_type == WorldCell.DUNGEON else on_way
+	where[0].claims = {}
+	var rooms = [Rect2i(hub - Vector2i(2, 2), Vector2i(4, 4))]
+	if local_type == WorldCell.SEA or local_type == WorldCell.MOUNTAIN:
+		return {"map_data": map_data, "rooms": rooms, "fords": []}
 
-	for x in range(margin + 2, MAP_WIDTH - margin - 2):
-		for y in range(margin + 2, MAP_HEIGHT - margin - 2):
-			if map_data[x][y] == CellType.ASH or \
-			   map_data[x][y] == CellType.STAIRS or \
-			   map_data[x][y] == CellType.STAIRS_GOLD or \
-			   map_data[x][y] == CellType.WATER or \
-			   map_data[x][y] == CellType.DOOR_CLOSED or \
-			   map_data[x][y] == CellType.DOOR_LOCKED:
-				continue
-				
-			if abs(x - MAP_WIDTH/2) < 4 and abs(y - MAP_HEIGHT/2) < 4:
-				continue
-				
-			var r = randf()
-			if r < tree_chance:
-				map_data[x][y] = CellType.TREE_FRUIT if randf() < 0.25 else CellType.TREE
-			elif r < tree_chance + rock_chance:
-				map_data[x][y] = CellType.ROCK
-					
-	# Add a pond
-	var pond_count = randi_range(1, 3)
-	if local_type == WorldCell.FOREST: pond_count = randi_range(2, 4)
-	if local_type == WorldCell.MOUNTAIN: pond_count = 0
-	for p in range(pond_count):
-		var px = randi_range(margin + 4, MAP_WIDTH - margin - 5)
-		var py = randi_range(margin + 4, MAP_HEIGHT - margin - 5)
-		var radius = randi_range(2, 4)
-		for x in range(px - radius, px + radius + 1):
-			for y in range(py - radius, py + radius + 1):
-				if x >= margin and x < MAP_WIDTH - margin and y >= margin and y < MAP_HEIGHT - margin:
-					if Vector2(x - px, y - py).length() <= radius:
-						map_data[x][y] = CellType.WATER
-						
-	# Add cave entrance in dungeon local map
-	var cave_entrance = Vector2i.ZERO
+	var arrival = Rect2i(hub - Vector2i(4, 4), Vector2i(9, 9))
 	if local_type == WorldCell.DUNGEON:
-		var cx = MAP_WIDTH / 2
-		var cy = MAP_HEIGHT / 2
-		cave_entrance = Vector2i(cx, cy)
-		
-	# Draw dynamic connecting roads if local type is NOT SEA and NOT VILLAGE
-	if local_type != WorldCell.SEA and local_type != WorldCell.VILLAGE:
-		var has_left = false
-		var has_right = false
-		var has_up = false
-		var has_down = false
-		
-		if main_inst and main_inst._world_map_data.size() > 0:
-			var wx = main_inst._world_player_pos.x
-			var wy = main_inst._world_player_pos.y
-			var w_data = main_inst._world_map_data
-			
-			var _is_road_like = func(cell_val) -> bool:
-				if local_type == WorldCell.MOUNTAIN:
-					# 山道は、ワールドマップで歩ける隣接地形からのみ出入りできる。
-					return _is_walkable_biome(cell_val) and cell_val != WorldCell.MOUNTAIN
-				# 山に接するローカルマップには、山道へ通じる入口を作る。
-				if cell_val == WorldCell.MOUNTAIN:
-					return true
-				return cell_val == WorldCell.ROAD or cell_val == WorldCell.VILLAGE or cell_val == WorldCell.DUNGEON
-				
-			if wx > 0 and _is_road_like.call(w_data[wx - 1][wy]): has_left = true
-			if wx < MAP_WIDTH - 1 and _is_road_like.call(w_data[wx + 1][wy]): has_right = true
-			if wy > 0 and _is_road_like.call(w_data[wx][wy - 1]): has_up = true
-			if wy < MAP_HEIGHT - 1 and _is_road_like.call(w_data[wx][wy + 1]): has_down = true
-			
-		# Fallback to cross roads if no neighbors found AND it is a ROAD cell
-		if local_type == WorldCell.ROAD and not (has_left or has_right or has_up or has_down):
-			has_left = true
-			has_right = true
-			has_up = true
-			has_down = true
-			
-		var cx = MAP_WIDTH / 2
-		var cy = MAP_HEIGHT / 2
-		
-		# Define road width and length based on cell type
-		var road_width = 3
-		if local_type == WorldCell.ROAD:
-			road_width = 4 # Make roads wider and more prominent when on a ROAD cell
-			
-		var path_len_x = MAP_WIDTH / 2
-		var path_len_y = MAP_HEIGHT / 2
-		
-		# 平原・森は端から少し入った道に留め、山道は入口から中央の林まで確実につなぐ。
-		if local_type == WorldCell.GRASS or local_type == WorldCell.FOREST:
-			path_len_x = 7
-			path_len_y = 7
-		elif local_type == WorldCell.MOUNTAIN:
-			road_width = 2
-			
-		# Draw horizontal road (Left)
-		if has_left:
-			var start_x = 0
-			var end_x = cx if (local_type == WorldCell.ROAD or local_type == WorldCell.DUNGEON) else path_len_x
-			for rx in range(start_x, end_x + 1):
-				for w in range(-road_width/2, road_width/2 + (1 if road_width % 2 == 1 else 0)):
-					var ry = cy + w
-					if ry >= 0 and ry < MAP_HEIGHT:
-						var cur = map_data[rx][ry]
-						# Do not overwrite any stairs with road tiles
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-							map_data[rx][ry] = CellType.ASH
-						
-		# Draw horizontal road (Right)
-		if has_right:
-			var start_x = MAP_WIDTH - 1
-			var end_x = cx if (local_type == WorldCell.ROAD or local_type == WorldCell.DUNGEON) else MAP_WIDTH - 1 - path_len_x
-			var r_range = range(end_x, start_x + 1)
-			for rx in r_range:
-				for w in range(-road_width/2, road_width/2 + (1 if road_width % 2 == 1 else 0)):
-					var ry = cy + w
-					if ry >= 0 and ry < MAP_HEIGHT:
-						var cur = map_data[rx][ry]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-							map_data[rx][ry] = CellType.ASH
-						
-		# Draw vertical road (Up)
-		if has_up:
-			var start_y = 0
-			var end_y = cy if (local_type == WorldCell.ROAD or local_type == WorldCell.DUNGEON) else path_len_y
-			for ry in range(start_y, end_y + 1):
-				for w in range(-road_width/2, road_width/2 + (1 if road_width % 2 == 1 else 0)):
-					var rx = cx + w
-					if rx >= 0 and rx < MAP_WIDTH:
-						var cur = map_data[rx][ry]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-							map_data[rx][ry] = CellType.ASH
-						
-		# Draw vertical road (Down)
-		if has_down:
-			var start_y = MAP_HEIGHT - 1
-			var end_y = cy if (local_type == WorldCell.ROAD or local_type == WorldCell.DUNGEON) else MAP_HEIGHT - 1 - path_len_y
-			var r_range = range(end_y, start_y + 1)
-			for ry in r_range:
-				for w in range(-road_width/2, road_width/2 + (1 if road_width % 2 == 1 else 0)):
-					var rx = cx + w
-					if rx >= 0 and rx < MAP_WIDTH:
-						var cur = map_data[rx][ry]
-						if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-							map_data[rx][ry] = CellType.ASH
-						
-	var rooms = [Rect2i(MAP_WIDTH/2 - 2, MAP_HEIGHT/2 - 2, 4, 4)]
-	
-	# Clear spawn area
-	for x in range(MAP_WIDTH/2 - 3, MAP_WIDTH/2 + 4):
-		for y in range(MAP_HEIGHT/2 - 3, MAP_HEIGHT/2 + 4):
-			if x >= margin and x < MAP_WIDTH - margin and y >= margin and y < MAP_HEIGHT - margin:
-				var cur = map_data[x][y]
-				if cur != CellType.ASH and Vector2i(x, y) != cave_entrance:
-					if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-						map_data[x][y] = CellType.FLOOR
-
-	# 道路と中央の安全地帯を残しつつ、地形のまとまりと探索対象を追加する。
-	var protected_spawn = Rect2i(MAP_WIDTH / 2 - 4, MAP_HEIGHT / 2 - 4, 9, 9)
-	_stamp_local_biomes(map_data, local_type, protected_spawn)
-	_place_wilderness_buildings(map_data, rooms, local_type, protected_spawn)
-
-	# Finally place the stairs and surrounding wall in dungeon local map (to avoid road/spawn clear overwrites)
-	if local_type == WorldCell.DUNGEON:
-		var cx = MAP_WIDTH / 2
-		var cy = MAP_HEIGHT / 2
-		for x in range(cx - 2, cx + 3):
-			for y in range(cy - 2, cy + 3):
-				if x == cx - 2 or x == cx + 2 or y == cy - 2 or y == cy + 2:
-					if randf() < 0.70:
-						map_data[x][y] = CellType.WALL
-				else:
+		# The way down, in what is left of the walls around it.
+		for x in range(hub.x - 4, hub.x + 5):
+			for y in range(hub.y - 4, hub.y + 5):
+				if Vector2(x - hub.x, y - hub.y).length() < 4.4 and map_data[x][y] in Countryside.IN_THE_WAY:
+					map_data[x][y] = CellType.GRASS if randf() < 0.4 else CellType.FLOOR
+		for x in range(hub.x - 2, hub.x + 3):
+			for y in range(hub.y - 2, hub.y + 3):
+				if x == hub.x - 2 or x == hub.x + 2 or y == hub.y - 2 or y == hub.y + 2:
+					if randf() < 0.70 and not laid.ways.has(Vector2i(x, y)): map_data[x][y] = CellType.WALL
+				elif map_data[x][y] != CellType.ASH:
 					map_data[x][y] = CellType.FLOOR
-		map_data[cx][cy] = main_inst.entrance_stairs(main_inst._world_player_pos) if main_inst else CellType.STAIRS
+		# Whatever is left standing, one can get at it.
+		var at = on_way
+		while at != hub:
+			if absi(at.x - hub.x) > absi(at.y - hub.y): at.x += signi(hub.x - at.x)
+			else: at.y += signi(hub.y - at.y)
+			if map_data[at.x][at.y] == CellType.WALL or map_data[at.x][at.y] in Countryside.IN_THE_WAY: map_data[at.x][at.y] = CellType.FLOOR
+		map_data[hub.x][hub.y] = main_inst.entrance_stairs(main_inst._world_player_pos) if main_inst else CellType.STAIRS
+	_place_wilderness_buildings(map_data, rooms, local_type, arrival, laid.ways)
+	return {"map_data": map_data, "rooms": rooms, "fords": laid.fords}
 
-	return {
-		"map_data": map_data,
-		"rooms": rooms
-	}
+static func _nearest_way(ways: Dictionary, spot: Vector2i) -> Vector2i:
+	var best = spot
+	var gap = INF
+	for at in ways:
+		var d = at.distance_squared_to(spot)
+		if d < gap:
+			gap = d
+			best = at
+	return best
 
-func _stamp_local_biomes(map_data: Array, local_type: int, protected_area: Rect2i) -> void:
-	if local_type == WorldCell.SEA:
-		return
+# Puts a finished village into the country around it: open ground becomes the
+# ground of the land, and at its edge woods, rocks and water come in from outside.
+func _set_into_land(map_data: Array, main_inst) -> Array:
+	var where = _country_of(WorldCell.VILLAGE, main_inst)
+	var laid: Dictionary = where[0].lay_out(where[1])
+	where[0].claims = {}
+	for x in MAP_WIDTH:
+		for y in MAP_HEIGHT:
+			if not map_data[x][y] in [CellType.FLOOR, CellType.GRASS]: continue
+			var found: int = laid.map_data[x][y]
+			var edge = mini(mini(x, y), mini(MAP_WIDTH - 1 - x, MAP_HEIGHT - 1 - y))
+			if edge < 4 or found in [CellType.FLOOR, CellType.GRASS]: map_data[x][y] = found
+			elif not found in [CellType.ASH, CellType.PLANK_FLOOR]: map_data[x][y] = CellType.GRASS
+	return laid.fords.filter(func(at): return map_data[at.x][at.y] in [CellType.FLOOR, CellType.GRASS] and mini(mini(at.x, at.y), mini(MAP_WIDTH - 1 - at.x, MAP_HEIGHT - 1 - at.y)) < 4)
 
-	var feature_count = 3
-	if local_type == WorldCell.FOREST:
-		feature_count = randi_range(4, 6)
-	elif local_type == WorldCell.MOUNTAIN:
-		feature_count = randi_range(4, 5)
-	elif local_type == WorldCell.ROAD:
-		feature_count = randi_range(2, 3)
-	elif local_type == WorldCell.DUNGEON:
-		feature_count = randi_range(2, 4)
-
-	for _feature in range(feature_count):
-		var center = Vector2i(randi_range(5, MAP_WIDTH - 6), randi_range(5, MAP_HEIGHT - 6))
-		if protected_area.has_point(center):
-			continue
-
-		var radius = randi_range(2, 5)
-		var kind = "grove"
-		var roll = randf()
-		if local_type == WorldCell.MOUNTAIN:
-			kind = "grove" if roll < 0.55 else "rocky"
-		elif local_type == WorldCell.FOREST:
-			kind = "grove" if roll < 0.50 else ("pond" if roll < 0.75 else "clearing")
-		elif local_type == WorldCell.DUNGEON:
-			kind = "rocky" if roll < 0.55 else "clearing"
-		else:
-			kind = "pond" if roll < 0.30 else ("grove" if roll < 0.65 else "rocky")
-
-		for x in range(center.x - radius, center.x + radius + 1):
-			for y in range(center.y - radius, center.y + radius + 1):
-				var pos = Vector2i(x, y)
-				if x < 3 or x >= MAP_WIDTH - 3 or y < 3 or y >= MAP_HEIGHT - 3:
-					continue
-				if protected_area.has_point(pos):
-					continue
-				if Vector2(pos.x - center.x, pos.y - center.y).length() > radius + randf_range(-0.7, 0.7):
-					continue
-
-				var current = map_data[x][y]
-				if current == CellType.ASH or current == CellType.STAIRS or current == CellType.STAIRS_GOLD or current == CellType.STAIRS_UP or current == CellType.STAIRS_BLUE or current == CellType.STAIRS_GREEN or current == CellType.STAIRS_RED or current == CellType.STAIRS_PURPLE or current == CellType.DOOR_CLOSED or current == CellType.DOOR_LOCKED:
-					continue
-
-				match kind:
-					"grove":
-						if current != CellType.WATER and randf() < 0.72:
-							map_data[x][y] = CellType.TREE_FRUIT if randf() < 0.12 else CellType.TREE
-					"rocky":
-						if current != CellType.WATER:
-							map_data[x][y] = CellType.ROCK if randf() < 0.80 else CellType.WALL
-					"pond":
-						map_data[x][y] = CellType.WATER
-					"clearing":
-						if current != CellType.WATER:
-							map_data[x][y] = CellType.GRASS if randf() < 0.65 else CellType.FLOOR
-
-func _place_wilderness_buildings(map_data: Array, rooms: Array, local_type: int, protected_area: Rect2i) -> void:
+func _place_wilderness_buildings(map_data: Array, rooms: Array, local_type: int, protected_area: Rect2i, ways: Dictionary) -> void:
 	if local_type == WorldCell.SEA:
 		return
 
@@ -1571,13 +1283,18 @@ func _place_wilderness_buildings(map_data: Array, rooms: Array, local_type: int,
 					blocked = true
 					break
 				var cell = map_data[x][y]
-				if cell == CellType.ASH or cell == CellType.WATER or cell == CellType.STAIRS or cell == CellType.STAIRS_GOLD or cell == CellType.STAIRS_UP or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE:
+				if ways.has(Vector2i(x, y)) or cell == CellType.ASH or cell == CellType.WATER or cell == CellType.STAIRS or cell == CellType.STAIRS_GOLD or cell == CellType.STAIRS_UP or cell == CellType.STAIRS_BLUE or cell == CellType.STAIRS_GREEN or cell == CellType.STAIRS_RED or cell == CellType.STAIRS_PURPLE:
 					blocked = true
 					break
 			if blocked:
 				break
 		if blocked:
 			continue
+
+		# Nothing grows right against the walls.
+		for x in range(rect.position.x - 1, rect.end.x + 1):
+			for y in range(rect.position.y - 1, rect.end.y + 1):
+				if map_data[x][y] in Countryside.IN_THE_WAY: map_data[x][y] = CellType.GRASS if randf() < 0.6 else CellType.FLOOR
 
 		if is_maze:
 			_generate_maze_building(map_data, rect)
@@ -1854,154 +1571,6 @@ func _draw_road(world: Array, start: Vector2i, end: Vector2i):
 			curr.x += dx
 		elif dy != 0:
 			curr.y += dy
-
-func _make_edges_walkable(map_data: Array):
-	var edge_width = 3
-	for x in range(MAP_WIDTH):
-		for y in range(MAP_HEIGHT):
-			if x < edge_width or x >= MAP_WIDTH - edge_width or y < edge_width or y >= MAP_HEIGHT - edge_width:
-				var cur = map_data[x][y]
-				if cur == CellType.WALL:
-					if cur != CellType.STAIRS and cur != CellType.STAIRS_GOLD and cur != CellType.STAIRS_UP and cur != CellType.STAIRS_BLUE and cur != CellType.STAIRS_GREEN and cur != CellType.STAIRS_RED and cur != CellType.STAIRS_PURPLE:
-						map_data[x][y] = CellType.GRASS if randf() < 0.7 else CellType.FLOOR
-
-func _blend_overworld_edges(map_data: Array, local_type: int, main_inst: Node2D = null) -> void:
-	if not main_inst or main_inst._world_map_data.is_empty():
-		return
-	var wx = main_inst._world_player_pos.x
-	var wy = main_inst._world_player_pos.y
-	var w_data = main_inst._world_map_data
-	var dirs = [
-		{"delta": Vector2i.LEFT, "side": "left"},
-		{"delta": Vector2i.RIGHT, "side": "right"},
-		{"delta": Vector2i.UP, "side": "up"},
-		{"delta": Vector2i.DOWN, "side": "down"}
-	]
-	for entry in dirs:
-		var neighbor_pos = Vector2i(wx, wy) + entry["delta"]
-		if neighbor_pos.x < 0 or neighbor_pos.x >= MAP_WIDTH or neighbor_pos.y < 0 or neighbor_pos.y >= MAP_HEIGHT:
-			continue
-		_stamp_overworld_edge(map_data, entry["side"], local_type, w_data[neighbor_pos.x][neighbor_pos.y])
-
-func _stamp_overworld_edge(map_data: Array, side: String, local_type: int, neighbor_type: int) -> void:
-	var edge_width = 3
-	var primary_edge_cell = _edge_cell_for_neighbor(local_type, neighbor_type)
-	var secondary_edge_cell = CellType.GRASS # Fallback/blend cell
-	
-	if primary_edge_cell == CellType.TREE:
-		secondary_edge_cell = CellType.GRASS
-	elif primary_edge_cell == CellType.ROCK:
-		secondary_edge_cell = CellType.ASH
-	elif primary_edge_cell == CellType.WATER:
-		secondary_edge_cell = CellType.FLOOR # Beach/shoreline
-	elif primary_edge_cell == CellType.ASH:
-		secondary_edge_cell = CellType.FLOOR
-		
-	var road_like = _is_world_road_like(local_type) and _is_world_road_like(neighbor_type)
-	var center_x = MAP_WIDTH / 2
-	var center_y = MAP_HEIGHT / 2
-	var road_half_width = 2
-	
-	for i in range(edge_width):
-		# The further from the edge (i=0 is outermost), the lower the chance of placing the primary cell
-		var primary_chance = 1.0 - (float(i) / edge_width)
-		
-		match side:
-			"left":
-				for y in range(MAP_HEIGHT):
-					if randf() < primary_chance:
-						map_data[i][y] = primary_edge_cell
-					else:
-						map_data[i][y] = secondary_edge_cell
-			"right":
-				for y in range(MAP_HEIGHT):
-					if randf() < primary_chance:
-						map_data[MAP_WIDTH - 1 - i][y] = primary_edge_cell
-					else:
-						map_data[MAP_WIDTH - 1 - i][y] = secondary_edge_cell
-			"up":
-				for x in range(MAP_WIDTH):
-					if randf() < primary_chance:
-						map_data[x][i] = primary_edge_cell
-					else:
-						map_data[x][i] = secondary_edge_cell
-			"down":
-				for x in range(MAP_WIDTH):
-					if randf() < primary_chance:
-						map_data[x][MAP_HEIGHT - 1 - i] = primary_edge_cell
-					else:
-						map_data[x][MAP_HEIGHT - 1 - i] = secondary_edge_cell
-
-	# This road logic is still a bit abrupt, but let's keep it for now
-	# to ensure connectivity is not broken. In a village it paves around the
-	# buildings (their own 2-wide road through the centre is always kept clear).
-	if road_like:
-		match side:
-			"left":
-				for x in range(0, center_x + 1):
-					for y in range(center_y - road_half_width, center_y + road_half_width + 1):
-						var cur = map_data[x][y]
-						if _edge_road_may_pave(cur, local_type):
-							map_data[x][y] = CellType.ASH
-			"right":
-				for x in range(center_x, MAP_WIDTH):
-					for y in range(center_y - road_half_width, center_y + road_half_width + 1):
-						var cur = map_data[x][y]
-						if _edge_road_may_pave(cur, local_type):
-							map_data[x][y] = CellType.ASH
-			"up":
-				for y in range(0, center_y + 1):
-					for x in range(center_x - road_half_width, center_x + road_half_width + 1):
-						var cur = map_data[x][y]
-						if _edge_road_may_pave(cur, local_type):
-							map_data[x][y] = CellType.ASH
-			"down":
-				for y in range(center_y, MAP_HEIGHT):
-					for x in range(center_x - road_half_width, center_x + road_half_width + 1):
-						var cur = map_data[x][y]
-						if _edge_road_may_pave(cur, local_type):
-							map_data[x][y] = CellType.ASH
-
-# The connecting road never paves over stairs, nor over a village's houses,
-# fences or fields: it used to erase their walls and front doors.
-func _edge_road_may_pave(cur: int, local_type: int) -> bool:
-	if cur in [CellType.STAIRS, CellType.STAIRS_GOLD, CellType.STAIRS_UP, CellType.STAIRS_BLUE, CellType.STAIRS_GREEN, CellType.STAIRS_RED, CellType.STAIRS_PURPLE]:
-		return false
-	if local_type == WorldCell.VILLAGE:
-		return cur in [CellType.FLOOR, CellType.GRASS, CellType.ASH, CellType.TREE, CellType.ROCK]
-	return true
-
-func _edge_cell_for_neighbor(local_type: int, neighbor_type: int) -> int:
-	if neighbor_type == WorldCell.SEA:
-		return CellType.WATER
-	if neighbor_type == WorldCell.MOUNTAIN:
-		return CellType.ROCK if local_type != WorldCell.MOUNTAIN else CellType.GRASS
-	if neighbor_type == WorldCell.FOREST or neighbor_type == WorldCell.DEEP_FOREST or neighbor_type == WorldCell.CONIFER_FOREST:
-		return CellType.TREE
-	if neighbor_type == WorldCell.DESERT or neighbor_type == WorldCell.DRYLAND:
-		return CellType.ASH if local_type != WorldCell.DESERT else CellType.FLOOR
-	if neighbor_type == WorldCell.SNOWLAND or neighbor_type == WorldCell.FROZEN_LAND:
-		return CellType.ICE if local_type != WorldCell.SNOWLAND else CellType.GRASS
-	if neighbor_type == WorldCell.SWAMP or neighbor_type == WorldCell.WETLAND:
-		return CellType.WATER if local_type != WorldCell.SWAMP else CellType.GRASS
-	if neighbor_type == WorldCell.ROAD or neighbor_type == WorldCell.VILLAGE or neighbor_type == WorldCell.DUNGEON:
-		return CellType.ASH
-	if neighbor_type == WorldCell.ROCKLAND or neighbor_type == WorldCell.HIGHLAND:
-		return CellType.ROCK
-	if neighbor_type == WorldCell.WASTELAND:
-		return CellType.ASH
-	if neighbor_type == WorldCell.ANOMALY_ZONE:
-		return CellType.CRYSTAL_FLOOR
-	return CellType.GRASS
-
-func _is_world_road_like(cell_type: int) -> bool:
-	return cell_type == WorldCell.ROAD or cell_type == WorldCell.VILLAGE or cell_type == WorldCell.DUNGEON
-
-func _is_walkable_biome(cell_type: int) -> bool:
-	# Check if a biome is walkable for player movement
-	if cell_type == WorldCell.SEA or cell_type == WorldCell.MOUNTAIN:
-		return false
-	return true
 
 # Terrain-based generation functions
 func _generate_noise_map(width: int, height: int, seed: int, scale: float, octaves: int) -> Array:
@@ -2469,294 +2038,3 @@ func _generate_coastal_features(world: Array, elevation: Array):
 					world[x][y] = WorldCell.WETLAND  # Coastal wetland
 				else:
 					world[x][y] = WorldCell.ROCKLAND  # Rocky cliffs
-
-# Local terrain generation functions for each biome
-func _generate_grassland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.55:
-		map_data[x][y] = CellType.GRASS
-	elif roll < 0.75:
-		map_data[x][y] = CellType.FLOOR
-	elif roll < 0.82:
-		map_data[x][y] = CellType.TREE
-	elif roll < 0.88:
-		map_data[x][y] = CellType.TREE_FRUIT  # Fruit trees/berry bushes
-	elif roll < 0.94:
-		map_data[x][y] = CellType.ROCK
-	else:
-		map_data[x][y] = CellType.GRASS  # Keep as grass but could add flower details later
-
-func _generate_forest_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.35:
-		map_data[x][y] = CellType.GRASS
-	elif roll < 0.75:
-		map_data[x][y] = CellType.TREE
-	elif roll < 0.82:
-		map_data[x][y] = CellType.TREE_FRUIT
-	elif roll < 0.88:
-		map_data[x][y] = CellType.FLOOR  # Clearings
-	elif roll < 0.94:
-		map_data[x][y] = CellType.ROCK  # Rocky forest floor
-	else:
-		map_data[x][y] = CellType.GRASS  # Mossy patches
-
-func _generate_deep_forest_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.25:
-		map_data[x][y] = CellType.GRASS
-	elif roll < 0.80:
-		map_data[x][y] = CellType.TREE  # Dense trees
-	elif roll < 0.87:
-		map_data[x][y] = CellType.TREE_FRUIT  # Ancient trees
-	elif roll < 0.93:
-		map_data[x][y] = CellType.FLOOR  # Small clearings
-	else:
-		map_data[x][y] = CellType.ROCK  # Fallen logs/rocks
-
-func _generate_conifer_forest_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.30:
-		map_data[x][y] = CellType.GRASS
-	elif roll < 0.78:
-		map_data[x][y] = CellType.TREE  # Pine trees
-	elif roll < 0.85:
-		map_data[x][y] = CellType.FLOOR  # Needle-covered clearings
-	elif roll < 0.92:
-		map_data[x][y] = CellType.ROCK  # Rocky outcrops
-	elif roll < 0.97:
-		map_data[x][y] = CellType.ICE  # Frozen patches
-	else:
-		map_data[x][y] = CellType.GRASS  # Moss patches
-
-func _generate_dryland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.45:
-		map_data[x][y] = CellType.GRASS  # Dry grass
-	elif roll < 0.70:
-		map_data[x][y] = CellType.FLOOR  # Packed earth
-	elif roll < 0.82:
-		map_data[x][y] = CellType.ROCK  # Scattered rocks
-	elif roll < 0.90:
-		map_data[x][y] = CellType.ASH  # Dusty patches
-	elif roll < 0.96:
-		map_data[x][y] = CellType.TREE  # Scraggly trees
-	else:
-		map_data[x][y] = CellType.GRASS  # Dead grass patches
-
-func _generate_desert_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.35:
-		map_data[x][y] = CellType.FLOOR  # Sand
-	elif roll < 0.65:
-		map_data[x][y] = CellType.ASH  # Dunes
-	elif roll < 0.82:
-		map_data[x][y] = CellType.ROCK  # Rock formations
-	elif roll < 0.92:
-		map_data[x][y] = CellType.WATER  # Rare oasis water
-	elif roll < 0.97:
-		map_data[x][y] = CellType.TREE  # Dead trees/cacti
-	else:
-		map_data[x][y] = CellType.ASH  # Sand dunes
-
-func _generate_rockland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.25:
-		map_data[x][y] = CellType.FLOOR  # Gravel
-	elif roll < 0.70:
-		map_data[x][y] = CellType.ROCK  # Boulders
-	elif roll < 0.82:
-		map_data[x][y] = CellType.GRASS  # Hardy grass
-	elif roll < 0.92:
-		map_data[x][y] = CellType.WALL  # Cliff faces
-	elif roll < 0.97:
-		map_data[x][y] = CellType.TREE  # Scrub trees
-	else:
-		map_data[x][y] = CellType.FLOOR  # Scree
-
-func _generate_wetland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.35:
-		map_data[x][y] = CellType.GRASS  # Tall grass
-	elif roll < 0.60:
-		map_data[x][y] = CellType.WATER  # Puddles
-	elif roll < 0.75:
-		map_data[x][y] = CellType.FLOOR  # Muddy ground
-	elif roll < 0.85:
-		map_data[x][y] = CellType.TREE  # Willow trees
-	elif roll < 0.94:
-		map_data[x][y] = CellType.ROCK  # Stones
-	else:
-		map_data[x][y] = CellType.GRASS  # Reeds
-
-func _generate_swamp_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.25:
-		map_data[x][y] = CellType.GRASS  # Swamp grass
-	elif roll < 0.55:
-		map_data[x][y] = CellType.WATER  # Deep water
-	elif roll < 0.70:
-		map_data[x][y] = CellType.FLOOR  # Mud
-	elif roll < 0.82:
-		map_data[x][y] = CellType.TREE  # Dead trees
-	elif roll < 0.92:
-		map_data[x][y] = CellType.ROCK  # Submerged rocks
-	else:
-		map_data[x][y] = CellType.GRASS  # Moss-covered logs
-
-func _generate_highland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.35:
-		map_data[x][y] = CellType.GRASS  # Alpine grass
-	elif roll < 0.60:
-		map_data[x][y] = CellType.FLOOR  # Rocky soil
-	elif roll < 0.75:
-		map_data[x][y] = CellType.ROCK  # Scattered boulders
-	elif roll < 0.85:
-		map_data[x][y] = CellType.TREE  # Stunted trees
-	elif roll < 0.94:
-		map_data[x][y] = CellType.WALL  # Cliff edges
-	else:
-		map_data[x][y] = CellType.GRASS  # Mountain flowers
-
-func _generate_mountain_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.22:
-		map_data[x][y] = CellType.WALL
-	elif roll < 0.37:
-		map_data[x][y] = CellType.ROCK
-	elif roll < 0.82:
-		map_data[x][y] = CellType.GRASS
-	else:
-		map_data[x][y] = CellType.FLOOR
-
-func _generate_snowland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.45:
-		map_data[x][y] = CellType.ICE  # Snow
-	elif roll < 0.68:
-		map_data[x][y] = CellType.FLOOR  # Packed snow
-	elif roll < 0.80:
-		map_data[x][y] = CellType.GRASS  # Frozen grass
-	elif roll < 0.90:
-		map_data[x][y] = CellType.TREE  # Snow-covered trees
-	elif roll < 0.97:
-		map_data[x][y] = CellType.ROCK  # Exposed rocks
-	else:
-		map_data[x][y] = CellType.ICE  # Ice patches
-
-func _generate_frozen_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.50:
-		map_data[x][y] = CellType.ICE  # Thick ice
-	elif roll < 0.72:
-		map_data[x][y] = CellType.WATER  # Frozen water
-	elif roll < 0.85:
-		map_data[x][y] = CellType.FLOOR  # Ice-covered ground
-	elif roll < 0.93:
-		map_data[x][y] = CellType.ROCK  # Glacial rocks
-	elif roll < 0.98:
-		map_data[x][y] = CellType.TREE  # Frozen trees
-	else:
-		map_data[x][y] = CellType.ICE  # Ice formations
-
-func _generate_coast_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.30:
-		map_data[x][y] = CellType.WATER  # Shoreline water
-	elif roll < 0.55:
-		map_data[x][y] = CellType.FLOOR  # Sand
-	elif roll < 0.72:
-		map_data[x][y] = CellType.GRASS  # Beach grass
-	elif roll < 0.85:
-		map_data[x][y] = CellType.ROCK  # Coastal rocks
-	elif roll < 0.94:
-		map_data[x][y] = CellType.ASH  # Driftwood
-	else:
-		map_data[x][y] = CellType.TREE  # Palm trees
-
-func _generate_riverbank_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.35:
-		map_data[x][y] = CellType.WATER  # River water
-	elif roll < 0.60:
-		map_data[x][y] = CellType.GRASS  # River grass
-	elif roll < 0.75:
-		map_data[x][y] = CellType.FLOOR  # Muddy banks
-	elif roll < 0.85:
-		map_data[x][y] = CellType.TREE  # River trees
-	elif roll < 0.94:
-		map_data[x][y] = CellType.ROCK  # River stones
-	else:
-		map_data[x][y] = CellType.GRASS  # Reeds
-
-func _generate_lakeshore_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.30:
-		map_data[x][y] = CellType.WATER  # Lake water
-	elif roll < 0.58:
-		map_data[x][y] = CellType.GRASS  # Lakeside grass
-	elif roll < 0.73:
-		map_data[x][y] = CellType.FLOOR  # Sandy shore
-	elif roll < 0.85:
-		map_data[x][y] = CellType.TREE  # Lakeside trees
-	elif roll < 0.94:
-		map_data[x][y] = CellType.ROCK  # Beach rocks
-	else:
-		map_data[x][y] = CellType.GRASS  # Water plants
-
-func _generate_wasteland_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.40:
-		map_data[x][y] = CellType.ASH  # Scorched earth
-	elif roll < 0.65:
-		map_data[x][y] = CellType.FLOOR  # Cracked ground
-	elif roll < 0.80:
-		map_data[x][y] = CellType.ROCK  # Rubble
-	elif roll < 0.90:
-		map_data[x][y] = CellType.GRASS  # Dead vegetation
-	elif roll < 0.97:
-		map_data[x][y] = CellType.WALL  # Ruined walls
-	else:
-		map_data[x][y] = CellType.ASH  # Ash piles
-
-func _generate_anomaly_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.30:
-		map_data[x][y] = CellType.CRYSTAL_FLOOR  # Crystal formations
-	elif roll < 0.55:
-		map_data[x][y] = CellType.FLOOR  # Distorted ground
-	elif roll < 0.75:
-		map_data[x][y] = CellType.ROCK  # Floating rocks
-	elif roll < 0.88:
-		map_data[x][y] = CellType.WATER  # Reality tears
-	elif roll < 0.96:
-		map_data[x][y] = CellType.PIT  # Void pits
-	else:
-		map_data[x][y] = CellType.CRYSTAL_FLOOR  # Anomalous crystals
-
-func _generate_dungeon_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.50:
-		map_data[x][y] = CellType.ASH  # Stone floor
-	elif roll < 0.75:
-		map_data[x][y] = CellType.GRASS  # Overgrown patches
-	elif roll < 0.88:
-		map_data[x][y] = CellType.FLOOR  # Clear ground
-	elif roll < 0.95:
-		map_data[x][y] = CellType.ROCK  # Rubble
-	else:
-		map_data[x][y] = CellType.ASH  # Ancient stone
-
-func _generate_road_terrain(map_data: Array, x: int, y: int, elevation: float):
-	var roll = randf()
-	if roll < 0.70:
-		map_data[x][y] = CellType.ASH  # Paved road
-	elif roll < 0.85:
-		map_data[x][y] = CellType.FLOOR  # Dirt path
-	elif roll < 0.92:
-		map_data[x][y] = CellType.GRASS  # Roadside grass
-	elif roll < 0.97:
-		map_data[x][y] = CellType.ROCK  # Road stones
-	else:
-		map_data[x][y] = CellType.ASH  # Cobblestones

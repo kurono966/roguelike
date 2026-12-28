@@ -55,6 +55,7 @@ func _run():
 	var turns = TestTurns.new()
 	main.add_child(turns)
 	turns.setup(main)
+	preload("res://actors/enemy/foe_strength.gd").on = false # counted with the kinds' own numbers; foe_strength_test has the rest
 	# Use the real room-spawn implementation, without manually assigning skills.
 	var flame = _spawn("flame_scatterer")
 	_check(flame.skill_id == "flame_scatter" and flame.attack_range == 4, "Room spawn lost flame skill/range")
@@ -75,7 +76,7 @@ func _run():
 	spawner.spawn_grid = Vector2i(26, 25)
 	var mushroom = _spawn("poison_mushroom")
 	_check(mushroom.on_hit_effects.has("paralyze"), "Room spawn lost mushroom paralysis")
-	# Keep the real 40% proc chance and exercise repeated hits with a fixed seed.
+	# Keep the real proc chance and exercise repeated hits with a fixed seed.
 	seed(12345)
 	mushroom.hit_rate = 1.0
 	var paralyzed = false

@@ -85,7 +85,7 @@ func _space_beside_inventory() -> Rect2:
 func _build_card(entry: Dictionary, width := 0.0) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := UiPalette.modal_style(0)
+	var style := UiPalette.panel_style(0, true)
 	var margin := 28.0 if width <= 0.0 else 14.0
 	style.content_margin_left = margin
 	style.content_margin_right = margin

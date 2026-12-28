@@ -9,6 +9,7 @@ extends RefCounted
 # first time and those who turn up later. Whoever was there stays as they were.
 
 const StrikeEffect = preload("res://world/strike_effect.gd")
+const FoeStrength = preload("res://actors/enemy/foe_strength.gd")
 const STEP = 1000
 const HIGHEST = 10
 const NOTICE = 100 # turns of warning before the next degree
@@ -21,7 +22,7 @@ const ATTACK = 0.05
 const EXP = 0.10
 # The share of a melee blow no armour stops, and what each degree adds to it.
 # Without it nearly every foe only scratches a well-armoured player for 1.
-const THROUGH_ARMOUR = 0.20
+const THROUGH_ARMOUR = 0.25
 const THROUGH_PER_DEGREE = 0.01
 
 # The rule each degree brings, as the log and the journal put it.
@@ -156,8 +157,10 @@ func draw_kind(kinds: Array) -> Dictionary:
 		if not deeper.is_empty(): return deeper.pick_random()
 	return {} if kinds.is_empty() else kinds.pick_random()
 
-# A foe that has just been made takes on the heat of the moment.
+# A foe that has just been made gets the strength of the place (FoeStrength) and
+# takes on the heat of the moment.
 func warm(enemy, may_have_fever := true):
+	FoeStrength.give(enemy, main)
 	var by = felt()
 	if by <= 0: return
 	var fever = may_have_fever and by >= FEVER and randf() < FEVER_CHANCE
@@ -189,13 +192,14 @@ static func plain_name(enemy_name: String) -> String: return enemy_name.trim_pre
 
 # For saves and revisited floors; strength and health are kept there anyway.
 static func pack(enemy) -> Dictionary:
-	return {"heat": enemy.heat, "exp": enemy.exp_reward, "fevered": enemy.fevered, "hunting": enemy.hunting, "warden": enemy.warden.duplicate(true)}
+	return {"heat": enemy.heat, "exp": enemy.exp_reward, "fevered": enemy.fevered, "hunting": enemy.hunting, "hurt": enemy.hurt_by_player, "warden": enemy.warden.duplicate(true)}
 
 static func unpack(enemy, state: Dictionary):
 	if state.is_empty(): return
 	enemy.exp_reward = int(state.get("exp", enemy.exp_reward))
 	enemy.heat = int(state.get("heat", 0))
 	enemy.hunting = bool(state.get("hunting", false))
+	enemy.hurt_by_player = bool(state.get("hurt", false))
 	enemy.warden = state.get("warden", {}).duplicate(true)
 	enemy.fevered = bool(state.get("fevered", false))
 	if enemy.fevered: enemy.enemy_name = FEVER_NAME + plain_name(enemy.enemy_name)
@@ -243,7 +247,8 @@ func burn():
 	var damage = maxi(1, WAVE_DAMAGE - (2 if campaign.cores.has(2) else 0))
 	for actor in main.get_tree().get_nodes_in_group("entities"):
 		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.has_method("take_damage"): continue
-		if cells.has(main.tile_map.local_to_map(actor.position)) and not main._is_fire_immune(actor): actor.take_damage(damage, null, ["fire"])
+		if cells.has(main.tile_map.local_to_map(actor.position)) and not main._is_fire_immune(actor) and not main.CrystalWard.keeps_off(main, actor, "熱波"): actor.take_damage(damage, null, ["fire"])
+	main.hazard_manager.scorch(cells)
 
 func _log(text: String):
 	var log_ui = main.get_node_or_null("/root/LogUI")

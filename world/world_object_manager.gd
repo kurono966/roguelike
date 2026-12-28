@@ -29,7 +29,7 @@ func load_generated(entries: Array):
 	clear_all()
 	for data in entries:
 		var entry: Dictionary = data.duplicate(true)
-		entry["discovered"] = false
+		entry["discovered"] = entry.get("discovered", false) # perhaps already seen from next door
 		_spawn(entry)
 	_show_remembered()
 
@@ -72,31 +72,53 @@ func object_at(cell: Vector2i):
 			return obj
 	return null
 
+# ---------------------------------------------------------------------- fire
+
+func burnable_at(cell: Vector2i):
+	var obj = object_at(cell)
+	return obj if obj and Defs.BURNS.has(obj.get_kind()) else null
+
+func is_burning(obj) -> bool:
+	return Defs.BURNS.has(obj.get_kind()) and main._burning_grass.has(obj.get_grid())
+
+# The fire on that tile has gone out by itself, and taken this with it.
+func burn_down(cell: Vector2i):
+	var obj = burnable_at(cell)
+	if obj == null: return
+	if main._visible_tiles[cell.x][cell.y]: _log("%sが燃え尽きた。" % obj.get_display_name(), Color.GRAY)
+	remove_object(obj)
+
 # ---------------------------------------------------------------- visibility
 
 # Right after an area swap the sight grid still describes the old area, so show
 # only what was already discovered; the next FOV pass calls refresh_visibility.
 func _show_remembered():
-	var on_surface = _on_surface()
+	var out_there = _on_foot()
 	for obj in objects:
-		obj.visible = on_surface and obj.entry.get("discovered", false)
+		obj.visible = out_there and obj.entry.get("discovered", false)
 		obj.set_remembered(true)
 
-func _on_surface() -> bool:
-	return main.current_floor == 0 and not main._is_on_world_map
+# They grow and stand on the surface, but one can be carried down (TerrainScoop).
+func _on_foot() -> bool:
+	return not main._is_on_world_map
 
 func refresh_visibility():
-	var on_surface = _on_surface()
+	var out_there = _on_foot()
 	for obj in objects:
 		var cell = obj.get_grid()
-		var seen = on_surface and main._is_grid_in_bounds(cell) and main._visible_tiles[cell.x][cell.y] == true
-		if seen and not obj.entry.get("discovered", false):
-			obj.entry["discovered"] = true
-			if obj.get_kind() in NOTABLE and not is_spent(obj):
-				_log("%sを見つけた。（Enterで%s）" % [obj.get_display_name(), Defs.DEFS[obj.get_kind()].verb], Color(0.85, 0.78, 0.55))
-		obj.visible = on_surface and obj.entry.get("discovered", false)
+		var seen = out_there and main._is_grid_in_bounds(cell) and main._visible_tiles[cell.x][cell.y] == true
+		if seen: discover(obj)
+		obj.visible = out_there and obj.entry.get("discovered", false)
 		obj.set_remembered(not seen)
 		obj.set_spent(is_spent(obj))
+
+# True the first time it is seen.
+func discover(obj) -> bool:
+	if obj.entry.get("discovered", false): return false
+	obj.entry["discovered"] = true
+	if obj.get_kind() in NOTABLE and not is_spent(obj):
+		_log("%sを見つけた。（Enterで%s）" % [obj.get_display_name(), Defs.DEFS[obj.get_kind()].verb], Color(0.85, 0.78, 0.55))
+	return true
 
 func is_spent(obj) -> bool:
 	var def: Dictionary = Defs.DEFS.get(obj.get_kind(), {})
@@ -108,6 +130,11 @@ func is_spent(obj) -> bool:
 	return false
 
 func describe(obj) -> String:
+	var text = _describe_itself(obj)
+	if is_burning(obj): return text + "\n燃えている。このままだと燃え尽きる。"
+	return text + "\n炎で燃える。" if Defs.BURNS.has(obj.get_kind()) else text
+
+func _describe_itself(obj) -> String:
 	var def: Dictionary = Defs.DEFS[obj.get_kind()]
 	if def.mode == "decor":
 		return "%s — %s" % [def.name, def.desc]
@@ -118,7 +145,7 @@ func describe(obj) -> String:
 # Usable objects currently in sight, for the IN SIGHT list.
 func get_visible_usable() -> Array:
 	var result = []
-	if not _on_surface(): return result
+	if not _on_foot(): return result
 	for obj in objects:
 		var cell = obj.get_grid()
 		if Defs.is_interactive(obj.get_kind()) and not is_spent(obj) and main._visible_tiles[cell.x][cell.y] == true:
@@ -129,7 +156,7 @@ func get_visible_usable() -> Array:
 
 # The object under the player, else the closest one beside them (orthogonal first).
 func find_interaction_target():
-	if not _on_surface() or not is_instance_valid(main.player): return null
+	if not _on_foot() or not is_instance_valid(main.player): return null
 	var origin: Vector2i = main.tile_map.local_to_map(main.player.position)
 	var here = object_at(origin)
 	if here and Defs.is_interactive(here.get_kind()):
@@ -143,7 +170,7 @@ func find_interaction_target():
 func _input(event):
 	if not event is InputEventKey or not event.pressed or event.is_echo(): return
 	if event.keycode not in [KEY_ENTER, KEY_KP_ENTER]: return
-	if not _on_surface() or get_tree().paused: return
+	if not _on_foot() or get_tree().paused: return
 	if not is_instance_valid(main.player) or main.player.hp <= 0 or main.player.get("is_moving") == true: return
 	if main._is_processing_action or main.target_manager.is_active(): return
 	if main.campaign and is_instance_valid(main.campaign.modal): return
@@ -162,6 +189,9 @@ func interact(obj) -> bool:
 	var kind = obj.get_kind()
 	var def: Dictionary = Defs.DEFS[kind]
 	if def.mode == "decor": return false
+	if is_burning(obj):
+		_log("%sは燃えていて、手が出せない。" % def.name, Color.ORANGE)
+		return false
 	if is_spent(obj):
 		var text: String = def.get("spent_desc", "もう何も起きない。")
 		if def.mode == "cooldown":

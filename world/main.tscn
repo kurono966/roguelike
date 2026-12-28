@@ -20,4 +20,4 @@ position_smoothing_enabled = true
 [node name="HitSoundPlayer" type="AudioStreamPlayer" parent="." unique_id=1251608911]
 
 [node name="CanvasModulate" type="CanvasModulate" parent="." unique_id=2106373920]
-color = Color(0.22, 0.22, 0.28, 1)
+color = Color(0.26, 0.26, 0.33, 1)

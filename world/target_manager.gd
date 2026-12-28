@@ -237,6 +237,14 @@ func move_cursor(direction: Vector2i):
 	if targeting_look and main_node._is_on_world_map: view_center = get_target_pos_global()
 	_update_visuals()
 
+func point_at(cell: Vector2i):
+	keyboard_target_grid = _on_map(cell)
+	_update_visuals()
+
+# While what was aimed is on its way.
+func hide_cursor():
+	for part in [cursor_sprite, path_line, range_label]: part.visible = false
+
 func update_cursor_mouse(global_pos: Vector2):
 	keyboard_target_grid = _on_map(tile_map.local_to_map(global_pos))
 	_update_visuals()
@@ -274,7 +282,17 @@ func _update_visuals():
 		range_label.text += "\n%dターン後に発動" % targeting_skill.delay
 	if line_mode and main_node._is_grid_in_bounds(keyboard_target_grid) and main_node._visible_tiles[keyboard_target_grid.x][keyboard_target_grid.y] and not main_node._has_line_of_sight(tile_map.local_to_map(source_pos), keyboard_target_grid):
 		range_label.text += "\n見通しなし · 射線を確認"
-	range_label.add_theme_color_override("font_color", Color("ffaca6") if out_of_range or insufficient_resources else Color("d0ffdb"))
+	var turned = main_node.CrystalWard.warning(main_node, targeting_skill, keyboard_target_grid, aoe_radius) if targeting_skill is Dictionary and not out_of_range else ""
+	if turned != "": range_label.text += "\n" + turned
+	# Skills whose use depends on what is there say beforehand what they would do.
+	var art = main_node.place_art(targeting_skill) if targeting_skill is Dictionary else null
+	var why = ""
+	if art != null and not out_of_range:
+		why = art.refusal(main_node, targeting_skill, keyboard_target_grid)
+		range_label.text += "\n" + (why if why != "" else art.promise(main_node, targeting_skill, keyboard_target_grid))
+	# The tooltip opens right below: further lines go upwards, not under it.
+	range_label.position.y -= maxi(0, range_label.text.count("\n") - 1) * (range_label.get_line_height() + range_label.get_theme_constant("line_spacing"))
+	range_label.add_theme_color_override("font_color", Color("ffaca6") if out_of_range or insufficient_resources or why != "" or turned != "" else Color("d0ffdb"))
 	
 	if line_mode:
 		path_line.visible = true
@@ -361,6 +379,10 @@ func is_attack_targeting() -> bool:
 	return not targeting_look and not targeting_talk and (targeting_item != null or targeting_skill != null)
 
 func get_target_distance() -> float:
+	# A reach of 1 means next to you, corners included.
+	if targeting_range == 1:
+		var gap = (keyboard_target_grid - tile_map.local_to_map(source_pos)).abs()
+		return maxi(gap.x, gap.y)
 	return Vector2(tile_map.local_to_map(source_pos)).distance_to(Vector2(keyboard_target_grid))
 
 func is_target_out_of_range() -> bool:

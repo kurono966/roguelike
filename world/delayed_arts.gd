@@ -12,6 +12,7 @@ const SkillDatabase = preload("res://skills/skill_database.gd")
 const StrikeEffect = preload("res://world/strike_effect.gd")
 const TerrainTactics = preload("res://world/terrain_tactics.gd")
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
+const Credit = preload("res://world/credit.gd")
 const C = MapDefinitions.CellType
 const TILE = MapDefinitions.TILE_SIZE
 
@@ -53,7 +54,7 @@ func cast(skill: Dictionary, cell: Vector2i) -> bool:
 	if why != "":
 		_log(why, Color.GRAY)
 		return false
-	pending.append({"id": skill.id, "cell": cell, "turns": int(skill.delay), "fresh": true})
+	pending.append({"id": skill.id, "cell": cell, "turns": int(skill.delay), "fresh": true, Credit.MARK: true})
 	_log({WHIRL: "引き渦を仕掛けた。次の行動のあと、周りの敵を引き寄せる。",
 		RECALL: "この場所に時を結んだ。%dターン後にここへ戻る。" % skill.delay,
 		RUNE: "刻印を刻んだ。%dターン後に爆発する。自分も巻き込まれる。" % skill.delay}[skill.id], TINT[skill.id])
@@ -61,7 +62,7 @@ func cast(skill: Dictionary, cell: Vector2i) -> bool:
 
 # A foe has fallen that bursts: whoever is next to it has one action to leave.
 func leave_blast(cell: Vector2i, damage: int):
-	pending.append({"id": BLAST, "cell": cell, "turns": 1, "fresh": true, "damage": damage})
+	pending.append(Credit.mark(main, {"id": BLAST, "cell": cell, "turns": 1, "fresh": true, "damage": damage}))
 
 func name_of(art: Dictionary) -> String:
 	return "爆発" if art.id == BLAST else SkillDatabase.get_skill_by_id(art.id).name
@@ -90,11 +91,13 @@ func tick():
 	due.sort_custom(func(a, b): return ORDER.find(a.id) < ORDER.find(b.id))
 	for art in due:
 		if epoch != main._floor_epoch or main.player.hp <= 0: return
+		var before = Credit.lend(main, art.id != BLAST or Credit.is_marked(art))
 		match art.id:
 			WHIRL: await _draw_in(art)
 			RECALL: _take_back(art)
 			RUNE: _burst(art)
 			BLAST: _blow_up(art)
+		Credit.give_back(main, before)
 	var rune = find(RUNE)
 	if rune != null and rune.turns == 1 and _player_cell() in cells_of(rune):
 		main._cancel_active_auto_movement()
@@ -111,15 +114,15 @@ func _burst(art: Dictionary):
 	StrikeEffect.strike(main, cells_of(art), "rune")
 	main._burst_at(art.cell, int(skill.radius), damage, skill, is_crit)
 
-# Nobody's doing: it takes friend and foe alike.
+# Nobody strikes the blow: it takes friend and foe alike.
 func _blow_up(art: Dictionary):
 	var cells = cells_of(art)
 	StrikeEffect.strike(main, cells, "burst")
 	if main._visible_tiles[art.cell.x][art.cell.y]: _log("残された体が爆発した！", TINT[BLAST])
-	for cell in cells: main._ignite_grass(cell)
+	for x in range(-1, 2): for y in range(-1, 2): main._ignite_grass(art.cell + Vector2i(x, y)) # trees and wooden walls too
 	for actor in main.get_tree().get_nodes_in_group("entities"):
 		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.has_method("take_damage"): continue
-		if cells.has(_cell(actor)) and not main._is_fire_immune(actor): actor.take_damage(int(art.damage), null, ["fire"])
+		if cells.has(_cell(actor)) and not main._is_fire_immune(actor) and not main.CrystalWard.keeps_off(main, actor, "爆炎"): actor.take_damage(int(art.damage), null, ["fire"])
 
 # ---------------------------------------------------------------- the whirl
 
@@ -233,7 +236,7 @@ func unpack(data):
 	if not data is Array: return
 	for art in data:
 		if art is Dictionary and art.get("id") in ORDER and art.get("cell") is Vector2i and main._is_grid_in_bounds(art.cell) and (art.id == BLAST or find(art.id) == null):
-			pending.append({"id": art.id, "cell": art.cell, "turns": maxi(1, int(art.get("turns", 1))), "fresh": bool(art.get("fresh", false)), "damage": int(art.get("damage", 0))})
+			pending.append({"id": art.id, "cell": art.cell, "turns": maxi(1, int(art.get("turns", 1))), "fresh": bool(art.get("fresh", false)), "damage": int(art.get("damage", 0)), Credit.MARK: Credit.is_marked(art)})
 
 func _player_cell() -> Vector2i: return _cell(main.player)
 

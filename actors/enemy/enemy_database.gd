@@ -17,12 +17,12 @@ const ENEMIES = {
 	"hitodama": {"name": "人魂", "hp": 6, "atk": 3, "def": 0, "color": Color.CYAN, "swim": true, "fly": true, "sprite": "res://assets/hitodama.png", "exp": 3, "weak": ["water"], "resist": ["fire", "ice", "magic"]},
 	"goblin": {"name": "小鬼", "hp": 25, "atk": 4, "def": 2, "color": Color.GREEN, "swim": false, "loot": {"rusty_sword": 0.1, "potion": 0.1}, "sprite": "res://assets/goblin.png", "penetration": 0.2, "butcher_part": "goblin_arm", "exp": 5, "weak": ["fire"]},
 	"orc": {"name": "大鬼", "hp": 30, "atk": 6, "def": 4, "color": Color.DARK_GREEN, "swim": false, "loot": {"leather_armor": 0.15, "potion_str": 0.05}, "sprite": "res://assets/orc.png", "penetration": 0.3, "exp": 8, "weak": ["fire"]},
-	"poison_mushroom": {"name": "毒キノコ", "hp": 18, "atk": 2, "def": 1, "color": Color.VIOLET, "swim": false, "sprite": "res://assets/poison_mushroom.png", "on_hit": {"paralyze": {"chance": 0.4, "duration": 3}}, "exp": 4, "weak": ["fire"]},
+	"poison_mushroom": {"name": "毒キノコ", "hp": 18, "atk": 2, "def": 1, "color": Color.VIOLET, "swim": false, "sprite": "res://assets/poison_mushroom.png", "on_hit": {"paralyze": {"chance": 0.3, "duration": 3}}, "exp": 4, "weak": ["fire"]},
 	"giant_mantis": {"name": "大カマキリ", "hp": 22, "atk": 9, "def": 3, "color": Color.CHARTREUSE, "swim": false, "sprite": "res://assets/giant_mantis.png", "penetration": 0.6, "loot": {"potion": 0.1}, "butcher_part": "mantis_sickle", "exp": 12, "weak": ["fire"], "resist": ["water"]},
 	"skeleton": {"name": "骸骨兵", "hp": 40, "atk": 12, "def": 5, "color": Color.LIGHT_GRAY, "swim": false, "loot": {"round_shield": 0.1}, "sprite": "res://assets/skeleton.png", "exp": 10, "weak": ["blunt"], "resist": ["pierce"]},
 	"skeleton_archer": {"name": "骸骨弓兵", "hp": 30, "atk": 10, "def": 3, "color": Color.LIGHT_SLATE_GRAY, "swim": false, "skill": "arrow_shot", "range": 5, "loot": {"gummy": 0.3}, "sprite": "res://assets/skeleton_archer.png", "exp": 12, "weak": ["blunt"], "resist": ["pierce"]},
 	"slime_giant": {"name": "大粘液", "hp": 60, "atk": 8, "def": 2, "color": Color.CYAN, "swim": true, "loot": {"potion": 0.3, "gummy": 0.5}, "sprite": "res://assets/slime.png", "butcher_part": "slime_leg", "exp": 20, "weak": ["fire", "electric"], "resist": ["water"]},
-	"spider": {"name": "土蜘蛛", "hp": 20, "atk": 3, "def": 2, "color": Color.BLACK, "swim": false, "skill": "web_shot", "range": 4, "cooldown": 10, "on_hit": {"paralyze": {"chance": 0.4, "duration": 3}}, "sprite": "res://assets/spider.png", "penetration": 0.1, "butcher_part": "spider_leg", "exp": 15, "weak": ["fire"]},
+	"spider": {"name": "土蜘蛛", "hp": 20, "atk": 3, "def": 2, "color": Color.BLACK, "swim": false, "skill": "web_shot", "range": 4, "cooldown": 10, "on_hit": {"paralyze": {"chance": 0.3, "duration": 3}}, "sprite": "res://assets/spider.png", "penetration": 0.1, "butcher_part": "spider_leg", "exp": 15, "weak": ["fire"]},
 	"prankster_imp": {"name": "いたずら小僧", "hp": 25, "atk": 5, "def": 2, "color": Color.YELLOW, "swim": false, "fly": true, "skill": "scramble", "range": 1, "cooldown": 1, "loot": {"gummy": 0.4}, "sprite": "res://assets/prankster_imp.png", "exp": 20},
 	"minotaur": {"name": "牛頭鬼", "hp": 80, "atk": 16, "def": 8, "color": Color.BROWN, "swim": false, "knockback": true, "loot": {"long_sword": 0.2, "high_potion": 0.1}, "sprite": "res://assets/minotaur.png", "penetration": 0.7, "butcher_part": "minotaur_horn", "exp": 30},
 	"animated_armor": {"name": "動く鎧", "hp": 55, "atk": 14, "def": 12, "color": Color.SLATE_GRAY, "swim": false, "sprite": "res://assets/animated_armor.png", "penetration": 0.4, "loot": {"long_sword": 0.1, "round_shield": 0.15}, "exp": 25, "weak": ["electric", "blunt"], "resist": ["pierce", "fire", "magic"]},
@@ -173,7 +173,7 @@ static func _get_enemy_map() -> Dictionary:
 	base_map["warden_sprout"] = {"name": "封印の若芽", "hp": 10, "atk": 0, "def": 0, "exp": 0, "ai": 3, "weak": ["fire"], "color": Color("8fd68a")}
 	# One who fell in an earlier journey, raised again; its strength comes with it (FallenHeroes).
 	base_map["fallen_hero"] = {"name": "亡者", "hp": 30, "atk": 6, "def": 2, "exp": 12, "weak": ["fire"], "color": Color("a9c4cf")}
-	base_map["furnace_guardian"] = {"name": "炉の守護者", "hp": 320, "atk": 12, "def": 5, "exp": 50, "fire_immune": true, "color": Color("ffb77a")}
+	base_map["furnace_guardian"] = {"name": "炉の守護者", "hp": 480, "atk": 18, "def": 5, "exp": 50, "fire_immune": true, "color": Color("ffb77a")}
 	
 	# Inject "id" key into each enemy definition for easier referencing
 	for id in base_map:

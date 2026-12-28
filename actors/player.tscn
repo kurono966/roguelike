@@ -5,8 +5,8 @@
 [ext_resource type="Script" path="res://actors/equipment/equipment_component.gd" id="3_eqcmp"]
 
 [sub_resource type="Gradient" id="Gradient_torch"]
-offsets = PackedFloat32Array(0, 0.18, 0.58, 0.82, 1)
-colors = PackedColorArray(0.72, 0.58, 0.43, 1, 0.68, 0.50, 0.34, 0.96, 0.36, 0.22, 0.12, 0.62, 0.10, 0.05, 0.02, 0.18, 0, 0, 0, 0)
+offsets = PackedFloat32Array(0, 0.12, 0.36, 0.56, 0.78, 1)
+colors = PackedColorArray(0.72, 0.58, 0.43, 1, 0.68, 0.51, 0.35, 0.96, 0.38, 0.25, 0.15, 0.62, 0.21, 0.135, 0.08, 0.36, 0.09, 0.056, 0.033, 0.16, 0, 0, 0, 0)
 
 [sub_resource type="GradientTexture2D" id="GradientTexture2D_torch"]
 gradient = SubResource("Gradient_torch")
@@ -37,7 +37,7 @@ script = ExtResource("3_eqcmp")
 position = Vector2(16, 16)
 color = Color(1, 0.8, 0.58, 1)
 energy = 1.15
-texture_scale = 2.0
+texture_scale = 3.2
 shadow_enabled = true
 shadow_filter = 0
 texture = SubResource("GradientTexture2D_torch")

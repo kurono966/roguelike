@@ -9,6 +9,7 @@ signal skill_selected(skill_id: String)
 @onready var cd_label = $Panel/HBoxContainer/DescriptionContainer/CDLabel
 
 const SkillDatabase = preload("res://skills/skill_database.gd")
+const TerrainScoop = preload("res://world/terrain_scoop.gd")
 const GrowthView = preload("res://ui/skill_growth_view.gd")
 
 enum Page { USE, LEARN }
@@ -43,9 +44,9 @@ func _add_pages():
 	$Panel.add_child(growth_view)
 	growth_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	growth_view.offset_left = 26
-	growth_view.offset_top = 58
+	growth_view.offset_top = 52
 	growth_view.offset_right = -26
-	growth_view.offset_bottom = -14
+	growth_view.offset_bottom = -12
 	for i in PAGE_NAMES.size():
 		var tab := Button.new()
 		tab.text = PAGE_NAMES[i]
@@ -140,7 +141,7 @@ func _refresh_skill_list():
 	
 	if "known_skills" in player_ref:
 		for skill_id in player_ref.known_skills:
-			var skill = SkillDatabase.get_skill_by_id(skill_id)
+			var skill = TerrainScoop.stage(player_ref, SkillDatabase.get_skill_by_id(skill_id))
 			if skill.is_empty(): continue
 			
 			var index = skill_list.add_item(skill.name)
@@ -158,7 +159,7 @@ func _refresh_skill_list():
 
 func _on_skill_selected(index: int):
 	selected_skill_id = skill_list.get_item_metadata(index)
-	var skill = SkillDatabase.get_skill_by_id(selected_skill_id)
+	var skill = TerrainScoop.stage(player_ref, SkillDatabase.get_skill_by_id(selected_skill_id))
 	
 	var txt = "[b]%s[/b]\n\n" % skill.name
 	
@@ -174,7 +175,7 @@ func _on_skill_selected(index: int):
 		if skill.get("damage", 0.0) > 0.0:
 			if skill.get("is_magic", false):
 				var dmg = int(skill.damage) + preload("res://world/spell_focus.gd").power(player_ref, skill)
-				txt += "威力: %d [color=cyan](知力補正込)[/color]\n" % dmg
+				txt += "威力: %d [color=cyan](知力・レベル込)[/color]\n" % dmg
 			else:
 				var pct = int(skill.damage * 100)
 				txt += "威力: %d%% (通常攻撃力基準)\n" % pct

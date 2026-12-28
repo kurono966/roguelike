@@ -10,7 +10,7 @@ const CORE_FLOOR = 4
 const VILLAGE_FLOOR = 6 # the village deep in each dungeon
 const REQUIRED_CORES = 3
 const DOMAINS = {
-	0: {"name": "石の迷宮", "core": "礎の核", "effect": "守護者の最大HP −60"},
+	0: {"name": "石の迷宮", "core": "礎の核", "effect": "守護者の最大HP −90"},
 	2: {"name": "水の迷宮", "core": "潮の核", "effect": "炉の予告攻撃ダメージ −3"},
 	3: {"name": "森の迷宮", "core": "芽の核", "effect": "最終迷宮への初回入場でHP・MP全回復"},
 	4: {"name": "火山の迷宮", "core": "熾の核", "effect": "炉の増幅装置が1基しか動かない"},
@@ -68,7 +68,7 @@ func setup(owner_main):
 	ui.add_child(goal_lines)
 	var game_ui = main.get_node_or_null("/root/GameUI")
 	if game_ui:
-		var screens = [game_ui.unified_ui, game_ui.help_ui, game_ui.status_ui, game_ui.skill_menu_ui, game_ui.settings_ui, game_ui.trade_ui].filter(func(screen): return screen != null)
+		var screens = [game_ui.unified_ui, game_ui.help_ui, game_ui.status_ui, game_ui.skill_menu_ui, game_ui.settings_ui, game_ui.trade_ui, game_ui.pause_menu].filter(func(screen): return screen != null)
 		for screen in screens: screen.visibility_changed.connect(_show_goal_lines.bind(goal_lines, screens))
 		_show_goal_lines(goal_lines, screens)
 	# The goal line, in the HUD's own voice: a small brass heading, the goal
@@ -87,7 +87,7 @@ func setup(owner_main):
 	objective.add_theme_color_override("font_color", UiPalette.TEXT.lerp(UiPalette.TEXT_DIM, 0.35))
 	bar.add_child(objective)
 	var hint = Label.new()
-	hint.text = "J　冒険手帳"
+	hint.text = "J　冒険手帳　　%s　メニュー" % InputManager.cancel_key()
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	bar.add_child(hint)
@@ -392,7 +392,7 @@ func _prepare_arena():
 	if not guardian_defeated:
 		var boss = _spawn("furnace_guardian", Vector2i(25, 23))
 		if cores.has(0):
-			boss.max_hp -= 60
+			boss.max_hp -= 90
 			boss.hp = boss.max_hp
 		if cores.has(5): boss.defense = maxi(0, boss.defense - 3)
 	main._calculate_fov()
@@ -509,7 +509,7 @@ func begin_again(carried: Dictionary):
 	var player = main.player
 	var hero: Dictionary = carried.player.duplicate(true)
 	# Nobody here knows them, and nothing of the old road still hurts.
-	hero.merge({"position_x": player.position.x, "position_y": player.position.y, "status_effects": {}, "skill_cooldowns": {}, "link_state": {},
+	hero.merge({"position_x": player.position.x, "position_y": player.position.y, "status_effects": {}, "skill_cooldowns": {}, "link_state": {}, "scooped": {},
 		"turn_counter": 0, "notoriety": 0, "deep_wound": 0, "hunger": hero.get("max_hunger", 100), "hp": hero.get("max_hp", 10), "mp": hero.get("max_mp", 5)}, true)
 	main._deserialize_player(player, hero)
 	heat.begin_loop(int(carried.loop))
@@ -651,7 +651,7 @@ func _add_way_home(column) -> Button:
 	for item in main.player.equipment_component.bag_data.items: if item.id == "scroll_return": scrolls += 1
 	var lines = ["・帰郷の巻物を読む：どこからでも帰れる（所持 %d）" % scrolls,
 		"・帰還路を使う：地下6階の村、守護者を倒した地下4階、鎮めた深層の炉だけにある" + ("" if button else "（ここにはない）"),
-		"・歩いて戻る：階段を上り、地上は世界地図（<）を歩く"]
+		"・歩いて戻る：階段を上り、地上は世界地図（M）を歩く"]
 	_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)
 	return button
 

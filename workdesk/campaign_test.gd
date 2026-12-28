@@ -66,7 +66,7 @@ func run_test():
 	check(main._current_branch == campaign.FINAL_BRANCH and main.current_floor == 1, "Final entry failed")
 	check(not campaign.pylons[0] and campaign.pylons[1], "Fire core did not disable one amplifier")
 	var guardian = campaign._find_enemy("furnace_guardian")
-	check(is_instance_valid(guardian) and guardian.max_hp == 260, "Earth core did not reduce boss HP")
+	check(is_instance_valid(guardian) and guardian.max_hp == 390, "Earth core did not reduce boss HP")
 	# Dynamic defenses (including the crystal-core reduction) must survive saves.
 	guardian.defense = 2
 	var guardian_save = saver._serialize_enemy(guardian)
@@ -87,7 +87,7 @@ func run_test():
 	await process_frame
 	check(root.get_node("GameState").player_name == "勝利試験", "Reload lost player name for victory record")
 	guardian = campaign._find_enemy("furnace_guardian")
-	check(is_instance_valid(guardian) and guardian.defense == 2 and guardian.max_hp == 260, "Full game load lost boss or core effects")
+	check(is_instance_valid(guardian) and guardian.defense == 2 and guardian.max_hp == 390, "Full game load lost boss or core effects")
 	check(campaign.warning_cells == warning_copy, "Reload lost pending warning")
 	# Retreat to a cell outside all warned tiles before resolving the attack.
 	main.player.position = Vector2(27, 30) * 32

@@ -6,6 +6,7 @@ const MINIMAP_TILE_SIZE: int = 3
 const MINIMAP_PADDING: int = 4
 const MINIMAP_MARGIN: int = 12
 const MINIMAP_TOP_OFFSET: int = 72
+const NOTHING := Color(0.0, 0.0, 0.0, 0.82) # not seen yet
 
 var _minimap_layer: CanvasLayer
 var _minimap_panel: PanelContainer
@@ -36,13 +37,7 @@ func _setup_minimap():
 	_minimap_panel.offset_right = -MINIMAP_MARGIN
 	_minimap_panel.offset_top = MINIMAP_MARGIN + MINIMAP_TOP_OFFSET
 
-	var panel_style = StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Very dark gray-blue, translucent
-	panel_style.set_border_width_all(1)
-	panel_style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
-	panel_style.set_corner_radius_all(2)
-	panel_style.set_content_margin_all(8)
-	_minimap_panel.add_theme_stylebox_override("panel", panel_style)
+	_minimap_panel.add_theme_stylebox_override("panel", UiPalette.frame(8))
 	_minimap_layer.add_child(_minimap_panel)
 
 	var vbox = VBoxContainer.new()
@@ -110,6 +105,18 @@ func _get_minimap_tile_color(cell_type: int, is_visible: bool) -> Color:
 			base = Color(0.72, 0.22, 0.06, 1.0)
 		CellType.GRASS:
 			base = Color(0.25, 0.55, 0.25, 1.0)
+		CellType.TREE, CellType.TREE_FRUIT:
+			base = Color(0.12, 0.34, 0.15, 1.0)
+		CellType.ROCK:
+			base = Color(0.34, 0.33, 0.33, 1.0)
+		CellType.ASH: # a road
+			base = Color(0.70, 0.62, 0.46, 1.0)
+		CellType.ICE:
+			base = Color(0.62, 0.78, 0.88, 1.0)
+		CellType.CRYSTAL_FLOOR:
+			base = Color(0.45, 0.42, 0.75, 1.0)
+		CellType.PIT:
+			base = Color(0.10, 0.10, 0.16, 1.0)
 		CellType.STAIRS:
 			base = Color(0.92, 0.86, 0.20, 1.0)
 		CellType.STAIRS_BLUE:
@@ -133,6 +140,24 @@ func _get_world_minimap_tile_color(cell_type: int) -> Color:
 	# Same palette as the world map itself.
 	return WorldMapTiles.minimap_color(cell_type)
 
+# What is known of the areas around, as far as it falls into the 50 x 50 tiles from `corner` on.
+func _draw_beyond(corner: Vector2i):
+	var size = Vector2i(MapDefinitions.MAP_WIDTH, MapDefinitions.MAP_HEIGHT)
+	var frame = Rect2i(corner, size)
+	_minimap_image.fill(NOTHING)
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var step = Vector2i(dx, dy)
+			var part = frame.intersection(Rect2i(step * size, size))
+			if step == Vector2i.ZERO or not part.has_area(): continue
+			var land: Dictionary = main_scene.land_beyond(main_scene._world_player_pos + step)
+			if land.is_empty(): continue
+			for x in range(part.position.x, part.end.x):
+				for y in range(part.position.y, part.end.y):
+					var at = Vector2i(x, y)
+					var local = at - step * size
+					if main_scene.is_explored_in(land, local): _minimap_image.set_pixelv(at - corner, _get_minimap_tile_color(land.map_data[local.x][local.y], main_scene.is_seen_beyond(at)))
+
 func update_minimap():
 	if not _minimap_texture_rect:
 		return
@@ -149,9 +174,20 @@ func update_minimap():
 	_height_legend.visible = ElevationMap.ENABLED and not is_world
 	_current_height_label.visible = ElevationMap.ENABLED and not is_world
 
-	for x in range(map_w):
-		for y in range(map_h):
-			var color = Color(0.0, 0.0, 0.0, 0.82)
+	# On the surface the land goes on past the border, so there the map goes along
+	# with the player; a dungeon floor lies still.
+	var corner = Vector2i.ZERO
+	var player_at = main_scene.tile_map.local_to_map(main_scene.player.position) if is_instance_valid(main_scene.player) else Vector2i(-1, -1)
+	if main_scene.current_floor == 0 and not is_world and main_scene._is_grid_in_bounds(player_at):
+		corner = player_at - Vector2i(map_w, map_h) / 2
+		_draw_beyond(corner)
+
+	for px in range(map_w):
+		for py in range(map_h):
+			var x = corner.x + px
+			var y = corner.y + py
+			if x < 0 or y < 0 or x >= map_w or y >= map_h: continue
+			var color = NOTHING
 			if is_world:
 				color = _get_world_minimap_tile_color(main_scene._world_map_data[x][y])
 			else:
@@ -162,13 +198,11 @@ func update_minimap():
 						var height = main_scene.get_tile_height(Vector2i(x, y))
 						if height == ElevationMap.LOW: color = color.darkened(0.3).lerp(Color(0.12, 0.27, 0.46), 0.25)
 						elif height == ElevationMap.HIGH: color = color.lightened(0.25).lerp(Color(0.75, 0.62, 0.32), 0.2)
-			_minimap_image.set_pixel(x, y, color)
+			_minimap_image.set_pixel(px, py, color)
 
-	if is_instance_valid(main_scene.player):
-		var p = main_scene.tile_map.local_to_map(main_scene.player.position)
-		if p.x >= 0 and p.x < map_w and p.y >= 0 and p.y < map_h:
-			_minimap_image.set_pixel(p.x, p.y, Color(1.0, 0.2, 0.2, 1.0))
-			_current_height_label.text = "現在：%s" % ["▼ 低地", "・通常", "▲ 高地"][main_scene.get_movement_height(p)]
+	if player_at.x >= 0 and player_at.x < map_w and player_at.y >= 0 and player_at.y < map_h:
+		_minimap_image.set_pixel(player_at.x - corner.x, player_at.y - corner.y, Color(1.0, 0.2, 0.2, 1.0))
+		_current_height_label.text = "現在：%s" % ["▼ 低地", "・通常", "▲ 高地"][main_scene.get_movement_height(player_at)]
 
 	_minimap_texture.update(_minimap_image)
 

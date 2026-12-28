@@ -296,7 +296,9 @@ func _replay_skill(clone: ShadowClone, action: Dictionary) -> void:
 				foe = _resolve_attack_target(clone, {"target_ref": null, "target_grid": grid})
 			if foe != null and dmg > 0 and is_instance_valid(foe) and foe.has_method("take_damage"):
 				var elems = action.get("elements", ["normal"])
+				if main_node.CrystalWard.is_turned(action) and main_node.CrystalWard.new(main_node, clone, dmg, elems).turns(foe): return
 				foe.take_damage(dmg, clone, elems)
+				if "fire" in elems: main_node.hazard_manager.land_fire(grid)
 				var world_pos = Vector2(grid) * TILE_SIZE + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
 				if main_node.has_method("_spawn_skill_particles"):
 					main_node._spawn_skill_particles(world_pos, action.get("particle", "fire"), 0.4)
@@ -306,9 +308,13 @@ func _replay_skill(clone: ShadowClone, action: Dictionary) -> void:
 			var bradius = int(action.get("radius", 1))
 			var belems = action.get("elements", ["normal"])
 			if get_tree() and bdmg > 0:
+				var ward = main_node.CrystalWard.new(main_node, clone, bdmg, belems)
 				var bworld = Vector2(bgrid) * TILE_SIZE + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
 				if main_node.has_method("_spawn_skill_particles"):
 					main_node._spawn_skill_particles(bworld, action.get("particle", "fire"), 0.5)
+				if "fire" in belems:
+					for bx in range(bgrid.x - bradius, bgrid.x + bradius + 1):
+						for by in range(bgrid.y - bradius, bgrid.y + bradius + 1): main_node._ignite_grass(Vector2i(bx, by))
 				for e in get_tree().get_nodes_in_group("enemies"):
 					if not is_instance_valid(e) or e.is_queued_for_deletion():
 						continue
@@ -316,7 +322,7 @@ func _replay_skill(clone: ShadowClone, action: Dictionary) -> void:
 						continue
 					var eg = _world_to_grid(e.position)
 					if absi(eg.x - bgrid.x) <= bradius and absi(eg.y - bgrid.y) <= bradius and e.has_method("take_damage"):
-						e.take_damage(bdmg, clone, belems)
+						if not (main_node.CrystalWard.is_turned(action) and ward.turns(e)): e.take_damage(bdmg, clone, belems)
 		"self":
 			var world_pos = clone.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0)
 			if main_node.has_method("_spawn_skill_particles"):

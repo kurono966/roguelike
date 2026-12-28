@@ -42,7 +42,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"range": 6,
 			"is_magic": true,
 			"elements": ["fire", "magic"],
-			"description": "前方へ火の玉を放つ。当たった敵は炎上する。\n落ちた所に草・木の壁・油があれば火がつき、隣り合う燃えるものへターンごとに燃え広がる。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
+			"description": "前方へ火の玉を放つ。当たった敵は炎上する。\n落ちた所に草・木・花・油などがあれば火がつき、隣り合う燃えるものへターンごとに燃え広がる。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
 			"effect": "burn"
 		},
 		{
@@ -55,7 +55,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"range": 6,
 			"is_magic": true,
 			"elements": ["ice", "magic"],
-			"description": "前方へ氷の玉を放つ。当たった敵は凍りつき、2ターン動けない。\n凍った敵は、氷以外の攻撃を当てると砕けて1.5倍のダメージ。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
+			"description": "前方へ氷の玉を放つ。当たった敵は約3割の確率で凍りつき、2ターン動けない。\n凍った敵は、氷以外の攻撃を当てると砕けて1.5倍のダメージ。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。",
 			"effect": "freeze"
 		},
 		{
@@ -88,7 +88,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"damage": 8,
 			"is_magic": true,
 			"elements": ["electric", "magic"],
-			"description": "前方へ雷を放つ。隣り合う者へ次々に伝わる（自分にも）。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。"
+			"description": "前方へ雷を放つ。隣り合う者へ次々に伝わり（自分にも）、伝わった相手は約3割の確率で麻痺する。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。"
 		},
 		{
 			"id": "charge",
@@ -128,7 +128,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"damage": 0.8,
 			"effect": "paralyze",
 			"elements": ["normal"],
-			"description": "[土蜘蛛] 粘着く糸で敵を拘束し、麻痺させる。"
+			"description": "[土蜘蛛] 粘着く糸を放ち、当たった敵を約3割の確率で麻痺させる。"
 		},
 		{
 			"id": "blank_shot",
@@ -181,6 +181,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"blind_chance": 0.4,
 			"transfer_status": true,
 			"elements": ["normal"],
+			"turned": true, # a ray, not a missile: crystal floor sends it back
 			"description": "自分のHPを[color=red]5[/color]消費して血の光線を放つ。\n知力(INT)の[color=magenta]1.5倍[/color]の威力を加算する。\n[color=crimson]盲目[/color]: 40%の確率で敵の視界を奪う。\n[color=orchid]転移[/color]: 自身の状態異常を敵にも付与する。"
 		},
 		{
@@ -194,7 +195,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"is_magic": true,
 			"effect": "freeze",
 			"elements": ["ice", "magic"],
-			"description": "指定した範囲の水と敵を凍らせる。\n[color=cyan]魔法[/color]: 氷床は歩行可能になる。凍った敵は2ターン動けない。"
+			"description": "指定した範囲の水を凍らせ、中の敵も約3割の確率で凍りつかせる。\n[color=cyan]魔法[/color]: 氷床は歩行可能になる。凍った敵は2ターン動けない。"
 		},
 		{
 			"id": "collapse",
@@ -317,7 +318,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"int_scaling": 0.5,
 			"is_magic": true,
 			"elements": ["fire", "magic"],
-			"description": "指定した場所に印を刻み、2ターン後に3×3マスを爆発させる。\n敵が動いた後に発動する。草や油に火がつき、自分も巻き込まれる。\n[color=cyan]魔法[/color]: 威力は知力によって大きく増加する。"
+			"description": "指定した場所に印を刻み、2ターン後に3×3マスを爆発させる。\n敵が動いた後に発動する。草や木、油に火がつき、自分も巻き込まれる。\n[color=cyan]魔法[/color]: 威力は知力によって大きく増加する。"
 		},
 		{
 			"id": "pull_vortex",
@@ -341,6 +342,30 @@ static func get_all_skills() -> Array[Dictionary]:
 			"is_magic": true,
 			"elements": ["magic"],
 			"description": "3ターン後、使った場所へ自動で戻る。\n戻るのは位置だけで、HPは戻らない。眠りや麻痺の間も発動する。\n根付いていると戻れない。別の階や土地へ移ると消える。"
+		},
+		{
+			"id": "place_swap",
+			"name": "位置替え",
+			"mp_cost": 4,
+			"type": SKILL_TYPE_POINT,
+			"range": 6,
+			"cooldown": 4,
+			"is_magic": true,
+			"elements": ["magic"],
+			"description": "見えている敵か仲間と、自分の場所を入れ替える。\n入れ替わった先の足元（刻印・油・水・罠など）は、そのまま相手に効く。\n番人のような大物や根を張った敵、自分が立てない所にいる相手には効かない。"
+		},
+		# Two uses to one skill; see world/terrain_scoop.gd (stage) for the second.
+		{
+			"id": "terrain_scoop",
+			"name": "地形すくい",
+			"short": "すくう",
+			"mp_cost": 3,
+			"type": SKILL_TYPE_POINT,
+			"range": 1,
+			"throw_range": 4,
+			"is_magic": true,
+			"elements": ["magic"],
+			"description": "隣か足元のものを1つ持ち上げ、もう一度使うと4マス先まで投げる（MP不要）。\n水や溶岩から壁・床・品物・生き物まで、ほぼ何でも持てる。\n生き物は3ターンのうちに投げないと暴れ、攻撃力ぶんのダメージを与えて隣に飛び出す。\n[color=cyan]魔法[/color]: 威力は知力によって増加する。"
 		}
 	]
 

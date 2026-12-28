@@ -30,19 +30,14 @@ func _ready():
 	# Get references from scene
 	panel = $Panel
 	panel.add_theme_font_size_override("font_size", 16)
+	panel.add_theme_stylebox_override("panel", _get_panel_style())
 	UiPalette.style_heading($Panel/VBox/Header, "IN SIGHT")
 	$Panel/VBox/Header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	list_container = $Panel/VBox/ListContainer
 	preload("res://ui/panel_drag.gd").attach(panel, $Panel/VBox/Header)
 
-func _get_panel_style() -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.066, 0.064, 0.062, 0.9)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.21, 0.2, 0.19, 1.0)
-	style.set_corner_radius_all(2)
-	style.set_content_margin_all(10)
-	return style
+func _get_panel_style() -> StyleBox:
+	return UiPalette.frame(10)
 
 func open():
 	if not main_node:

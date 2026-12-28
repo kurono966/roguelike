@@ -7,6 +7,7 @@ extends RefCounted
 #   thunder  leaps a gap of one tile, and never comes back to its caster
 
 const Frost = preload("res://actors/frost.gd")
+const Holding = preload("res://actors/holding.gd")
 
 const FIRE = "fire_focus"
 const ICE = "ice_focus"
@@ -27,12 +28,15 @@ static func intelligence(caster) -> int:
 	if caster.has_method("get_total_intelligence"): return caster.get_total_intelligence()
 	return int(caster.intelligence) if "intelligence" in caster else 0
 
-# What the caster's mind adds to a spell: more with a staff of its element.
+# What the caster adds to a spell: the mind, more of it with a staff of the
+# spell's element, and one for every level gained. Weapons keep pace with the
+# foes' growing health through better finds (FoeStrength); spells do so by this.
 static func power(caster, skill: Dictionary) -> int:
 	var mind = intelligence(caster)
+	var practice = maxi(0, int(caster.level) - 1) if is_instance_valid(caster) and "level" in caster else 0
 	for id in ELEMENTS:
-		if ELEMENTS[id] in skill.get("elements", []) and has(caster, id): return mind + int(mind * FOCUS)
-	return mind
+		if ELEMENTS[id] in skill.get("elements", []) and has(caster, id): return mind + int(mind * FOCUS) + practice
+	return mind + practice
 
 # ---------------------------------------------------------------- fire
 
@@ -43,7 +47,11 @@ static func burn(caster) -> Dictionary:
 
 # ---------------------------------------------------------------- ice
 
+# A spell of ice has struck; it takes hold only now and then.
 static func freeze(caster, target) -> bool:
+	if Frost.open_to(target) and not Holding.takes():
+		Frost.missed(target)
+		return false
 	if has(caster, ICE): return Frost.freeze(target, Frost.TURNS + ICE_EXTRA_TURNS, ICE_SHATTER)
 	return Frost.freeze(target)
 

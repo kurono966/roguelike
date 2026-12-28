@@ -18,6 +18,16 @@ const COLOR = Color(0.62, 0.9, 1.0)
 static func resists(target) -> bool:
 	return TerrainTactics.is_key_enemy(target) or ("resistances" in target and "ice" in target.resistances)
 
+# Whether the ice could take hold of it now at all.
+static func open_to(target) -> bool:
+	return is_instance_valid(target) and not target.is_queued_for_deletion() and not target.is_in_group("player") and "status_effects" in target and target.hp > 0 \
+		and not resists(target) and not target.status_effects.has(ID) and not target.status_effects.has(WARD)
+
+# A cold blow that did not take hold. It still puts out a fire.
+static func missed(target):
+	target.remove_effect("burn")
+	_log(target, "%s は凍りつくのを免れた。" % target.enemy_name, Color.GRAY)
+
 # turns: how many it is to lose. True if the ice took hold.
 static func freeze(target, turns: int = TURNS, shatter: float = SHATTER) -> bool:
 	if not is_instance_valid(target) or target.is_queued_for_deletion() or target.is_in_group("player"): return false

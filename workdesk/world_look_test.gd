@@ -102,6 +102,7 @@ func run():
 	key(KEY_ESCAPE)
 	check("and aiming", not tm.is_active() and not ui.is_visible)
 	key(KEY_ESCAPE)
-	check("with nothing to end Esc opens the inventory as before", ui.is_visible)
+	check("with nothing to end Esc opens the pause menu", ui.pause_menu.is_open and paused and not ui.is_visible)
+	ui.pause_menu.shut()
 	print("FAILURES: %d" % fails)
 	quit(1 if fails else 0)

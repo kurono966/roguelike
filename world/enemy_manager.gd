@@ -43,7 +43,7 @@ func spawn_enemies_for_floor(floor: int, branch: int, rooms: Array):
 		return
 	
 	if floor == 0:
-		_spawn_village_npcs()
+		_spawn_country_folk()
 		return
 	
 	_walkable = Placement.on_foot(main_node)
@@ -116,18 +116,24 @@ func _get_random_position_in_room(room: Rect2i, enemy_data: Dictionary = {}) -> 
 		return Vector2i.ZERO
 	return Placement.enemy_cell(main_node, room, enemy_data, _walkable)
 
-func _spawn_village_npcs():
-	# Spawn friendly NPCs in starting village
-	var npc_positions = [
-		Vector2i(10, 10),
-		Vector2i(15, 12),
-		Vector2i(12, 15)
-	]
-	
-	for pos in npc_positions:
-		if not map_controller.is_grid_in_bounds(pos):
-			continue
-		
+# Out in the country a few people are about, by the houses if there are any and
+# else somewhere along the ways. They are never just there all of a sudden: not
+# within sight of where the player enters.
+const FOLK = 3
+const OUT_OF_SIGHT = 10
+
+func _spawn_country_folk():
+	var rooms: Array = main_node._rooms
+	if rooms.is_empty(): return
+	var seen_from: Vector2i = main_node.tile_map.local_to_map(main_node.player.position) if is_instance_valid(main_node.player) else Vector2i(-99, -99)
+	var taken = Placement._taken(main_node)
+	for i in FOLK:
+		var around: Rect2i = rooms[randi_range(1, rooms.size() - 1)].grow(2) if rooms.size() > 1 else rooms[0].grow(12)
+		var cells = Placement._cells(main_node, around).filter(func(at): return main_node._map_data[at.x][at.y] in Placement.GROUND \
+			and not taken.has(at) and Vector2(at).distance_to(Vector2(seen_from)) >= OUT_OF_SIGHT)
+		if cells.is_empty(): continue
+		var pos: Vector2i = cells.pick_random()
+		taken[pos] = true
 		var npc = EnemyScene.instantiate()
 		npc.position = Vector2(pos) * TILE_SIZE
 		npc.enemy_id = "villager"

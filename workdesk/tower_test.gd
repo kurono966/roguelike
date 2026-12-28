@@ -60,6 +60,7 @@ func settle(): for i in 50: await process_frame
 
 func run():
 	seed(5)
+	preload("res://actors/enemy/foe_strength.gd").on = false # counted with the kinds' own numbers; foe_strength_test has the rest
 	main = load("res://world/main.tscn").instantiate()
 	root.add_child(main)
 	for i in 8: await process_frame

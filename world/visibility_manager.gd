@@ -13,6 +13,7 @@ var frozen_tiles: Dictionary
 var steam_tiles: Dictionary
 
 const Mimic = preload("res://actors/enemy/mimic.gd")
+const AppearGlow = preload("res://actors/enemy/appear_glow.gd")
 const CellType = MapDefinitions.CellType
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
@@ -137,6 +138,7 @@ func update_single_entity_visibility(entity):
 		entity.visible = _is_in_bounds(cell) and visible_tiles[cell.x][cell.y]
 		return
 	entity.visible = is_entity_visible_to_player(entity)
+	if entity.visible and entity.is_in_group("enemies"): AppearGlow.in_view(entity, main_node)
 
 
 func _cast_light_octant(origin: Vector2i, row: int, start_slope: float, end_slope: float, xx: int, xy: int, yx: int, yy: int):
@@ -235,17 +237,13 @@ func draw_map():
 					
 					# Tint burning grass tiles red
 					if burning_grass.has(pos):
-						var fire_overlay = preload("res://world/fire_tile_overlay.gd").new()
-						fire_overlay.position = Vector2(tile_coords) * TILE_SIZE
+						var fire_overlay = preload("res://world/fire_tile_overlay.gd").on(main_node, pos)
 						fire_overlay.add_to_group("fire_overlays")
 						main_node.add_child(fire_overlay)
 					
 					# Tint frozen tiles light blue
 					if frozen_tiles.has(pos):
-						var frost_overlay = ColorRect.new()
-						frost_overlay.color = Color(0.5, 0.8, 1.0, 0.4)
-						frost_overlay.size = Vector2(TILE_SIZE, TILE_SIZE)
-						frost_overlay.position = Vector2(tile_coords) * TILE_SIZE
+						var frost_overlay = main_node.TileOverlays.frost(tile_coords)
 						frost_overlay.add_to_group("fire_overlays") # Repurposing group for easy clearing
 						main_node.add_child(frost_overlay)
 						
@@ -267,3 +265,4 @@ func draw_map():
 					tile_map.set_cell(LAYER_MEMORY, Vector2i(x, y), -1)
 
 	main_node._draw_height_overlay()
+	if main_node.minimap_controller: main_node.minimap_controller.update_minimap()

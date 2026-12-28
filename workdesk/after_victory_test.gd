@@ -52,6 +52,7 @@ func win():
 	campaign.finish_victory()
 
 func run():
+	preload("res://actors/enemy/foe_strength.gd").on = false # counted with the kinds' own numbers; foe_strength_test has the rest
 	seed(11)
 	saver = root.get_node("SaveManager")
 	saver.own_path = OWN; saver.auto_path = AUTO; saver.old_auto_path = OLD

@@ -76,7 +76,7 @@ func run():
 		await press(code)
 		check("and then the bag", not bag.visible)
 		await press(code)
-		check("with nothing to end it opens the bag", bag.visible)
+		check("with nothing to end it opens the pause menu", gui.pause_menu.is_open and paused and not bag.visible)
 		await press(code)
 	check("no turn has passed", main._turn_count == turns)
 

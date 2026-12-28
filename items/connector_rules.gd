@@ -25,6 +25,14 @@ const RESONANCE = {
 	"yellow": [{"dexterity": 1}, {"dexterity": 3}],
 	"purple": [{"max_mp": 4}, {"max_mp": 8, "intelligence": 2}],
 }
+# What each point of the player's growth in the colour adds to its resonance,
+# per tier (whole numbers only count once they are full).
+const RESONANCE_GROWTH = {
+	"red": [{"penetration_bonus": 0.01}, {"penetration_bonus": 0.02}],
+	"blue": [{"max_hp": 1.0}, {"max_hp": 2.0}],
+	"yellow": [{"dexterity": 1.0 / 3.0}, {"dexterity": 0.5}],
+	"purple": [{"max_mp": 1.0}, {"max_mp": 2.0}],
+}
 # Every colour linked at least once: the opposite pull to resonance.
 const HARMONY = {"crit_bonus": 0.05, "hit_bonus": 0.05}
 
@@ -127,10 +135,19 @@ static func effects(counts: Dictionary, affinity: Dictionary = {}) -> Dictionary
 	for color in COLORS:
 		var tier = resonance_tier(int(counts.get(color, 0)))
 		if tier > 0:
-			_add(result, RESONANCE[color][tier - 1])
+			_add(result, resonance(color, tier, int(affinity.get(color, 0))))
 	if has_harmony(counts):
 		_add(result, HARMONY)
 	return result
+
+# A resonance tier's stats for a player with `points` of growth in the colour.
+static func resonance(color: String, tier: int, points: int = 0) -> Dictionary:
+	var stats = RESONANCE[color][tier - 1].duplicate()
+	var growth = RESONANCE_GROWTH[color][tier - 1]
+	for stat in growth:
+		var more = float(growth[stat]) * points
+		stats[stat] = stats.get(stat, 0) + (more if stat in PERCENT_STATS else floori(more + 0.001))
+	return stats
 
 static func _add(into: Dictionary, bonus: Dictionary):
 	for stat in bonus:
@@ -156,14 +173,14 @@ static func resonance_name(color: String, tier: int) -> String:
 	return "%s共鳴%s" % [NAMES[color], TIER_MARKS[tier]]
 
 # What one colour's links are doing now and what the next tier would add.
-static func describe_color(color: String, count: int) -> Dictionary:
+static func describe_color(color: String, count: int, points: int = 0) -> Dictionary:
 	var tier = resonance_tier(count)
 	var info = {"tier": tier, "now": "", "next": "", "needed": 0}
 	if tier > 0:
-		info.now = "%s：%s" % [resonance_name(color, tier), format_stats(RESONANCE[color][tier - 1])]
+		info.now = "%s：%s" % [resonance_name(color, tier), format_stats(resonance(color, tier, points))]
 	if tier < RESONANCE_STEPS.size():
 		info.needed = RESONANCE_STEPS[tier] - count
-		info.next = "あと%d本で%s（%s）" % [info.needed, resonance_name(color, tier + 1), format_stats(RESONANCE[color][tier])]
+		info.next = "あと%d本で%s（%s）" % [info.needed, resonance_name(color, tier + 1), format_stats(resonance(color, tier + 1, points))]
 	return info
 
 # The difference between two effect dictionaries, as display text.
@@ -173,6 +190,18 @@ static func describe_change(before: Dictionary, after: Dictionary) -> String:
 		var d = after.get(stat, 0) - before.get(stat, 0)
 		if not is_zero_approx(float(d)): delta[stat] = d
 	return format_stats(delta)
+
+# "攻撃+4→+5" for every stat that differs.
+static func describe_growth(before: Dictionary, after: Dictionary) -> String:
+	var parts = []
+	for stat in STAT_LABELS:
+		var old = before.get(stat, 0)
+		var new = after.get(stat, 0)
+		if is_equal_approx(float(old), float(new)): continue
+		var unit = "%" if stat in PERCENT_STATS else ""
+		var shown = [old, new].map(func(v): return roundi(float(v) * 100.0) if unit != "" else int(v))
+		parts.append("%s+%d%s→+%d%s" % [STAT_LABELS[stat], shown[0], unit, shown[1], unit])
+	return " ".join(parts)
 
 # Port keys ("x,y,dx,dy" in grid space) of every joined port, linked or
 # crossed, for drawing.

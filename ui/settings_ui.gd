@@ -1,4 +1,5 @@
 extends Control
+const InputManager = preload("res://autoloads/input_manager.gd")
 
 signal ui_visibility_changed
 
@@ -111,6 +112,13 @@ func _ready():
 	ambience_volume_label = amb_row[1]
 	ambience_volume_slider.value_changed.connect(_on_ambience_volume_changed)
 
+	var close_button = Button.new()
+	close_button.text = "閉じる (%s)" % InputManager.cancel_key()
+	close_button.custom_minimum_size.y = 36
+	UiPalette.style_button(close_button)
+	close_button.pressed.connect(close)
+	vbox.add_child(close_button)
+
 	# Initialize values
 	_load_volume_settings()
 	ambience_volume_slider.value = AudioServer.get_bus_volume_db(ambience_bus_index)
@@ -148,14 +156,8 @@ func _on_ambience_volume_changed(value: float):
 	AudioServer.set_bus_mute(ambience_bus_index, value <= -80)
 	ambience_volume_label.text = "ミュート" if value <= -80 else "%d dB" % int(value)
 
-func _get_panel_style() -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.066, 0.064, 0.062, 0.9)
-	style.set_border_width_all(1)
-	style.border_color = Color(0.21, 0.2, 0.19, 1.0)
-	style.set_corner_radius_all(2)
-	style.set_content_margin_all(20)
-	return style
+func _get_panel_style() -> StyleBox:
+	return UiPalette.frame(20)
 
 func _center_panel():
 	var viewport_size = get_viewport().get_visible_rect().size

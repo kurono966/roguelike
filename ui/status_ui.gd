@@ -216,7 +216,9 @@ func update_status_info():
 	
 	left_text += "\n[b]コネクタ適性[/b]\n"
 	left_text += "[color=#ff4d40]赤 %d[/color] / [color=#5599ff]青 %d[/color] / [color=#ffe04d]黄 %d[/color] / [color=#bd66ff]紫 %d[/color]\n" % [player.get_connector_affinity("red"), player.get_connector_affinity("blue"), player.get_connector_affinity("yellow"), player.get_connector_affinity("purple")]
-	left_text += "接続1辺あたり：赤は攻撃、青は防御、黄は命中、紫は会心を強化。\n"
+	var per_link = ConnectorRules.COLORS.map(func(color): return ConnectorRules.format_stats(ConnectorRules.effects({color: 1}, player.connector_affinity)))
+	left_text += "接続1本の効果： [color=#ff4d40]%s[/color] / [color=#5599ff]%s[/color] / [color=#ffe04d]%s[/color] / [color=#bd66ff]%s[/color]\n" % per_link
+	left_text += "レベルアップで上げた色ほど、その色の接続・共鳴・混線が強くなる。\n"
 	left_text += "同じ色の接続2本で共鳴Ⅰ、4本で共鳴Ⅱ。四色すべて接続すると調和。\n"
 	left_text += "\n[b]習得間近のスキル（不足合計5以下）[/b]\n力・技・知力と4色の不足分を合計。レベルは別判定。\n"
 	left_text += player.get_nearby_skill_unlocks_text() + "\n"
@@ -316,7 +318,9 @@ func _reaction_record(player) -> String:
 		if not known.has(id): continue
 		var entry = LinkReactions.info(id)
 		var mark = "[color=gold]◆%s（発動中）[/color]" % entry.name if active.has(id) else "◆%s" % entry.name
-		text += "%s [color=#8fdcff]%s[/color]\n　[color=#aaaaaa]%s[/color]\n" % [mark, LinkReactions.recipe_text(id), entry.effect]
+		text += "%s [color=#8fdcff]%s[/color]\n　[color=#aaaaaa]%s[/color]\n" % [mark, LinkReactions.recipe_text(id), LinkReactions.effect_text(id, player.connector_affinity)]
+		var growth = LinkReactions.growth_text(id)
+		if growth != "": text += "　[color=#888888]%s[/color]\n" % growth
 	for id in ids:
 		if not known.has(id): text += "[color=#888888]◇未発見　%s[/color]\n" % LinkReactions.hint_text(id)
 	return text

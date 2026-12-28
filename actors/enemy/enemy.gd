@@ -9,6 +9,8 @@ const SealWardens = preload("res://world/seal_wardens.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
 const Frost = preload("res://actors/frost.gd")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
+const Credit = preload("res://world/credit.gd")
+const GroundShadow = preload("res://actors/ground_shadow.gd")
 
 const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 
@@ -16,6 +18,7 @@ const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 var hp = 5 # Enemy's health points
 var max_hp = 5
 var _is_highlighted = false
+var seen_on := -1 # the stay on a floor during which the player has it in view; see appear_glow.gd
 var enemy_name: String = "ザコムシ"  # 敵の名前
 var sprite_path: String = "res://assets/zakomushi.png"  # スプライトのパス
 var can_swim = false # Default: cannot swim
@@ -108,6 +111,7 @@ var penetration_rate: float = 0.0 # Defense penetration (0.0 - 1.0)
 var intelligence: int = 0
 var _use_fallback_draw: bool = false
 var last_attacker = null # Tracks who dealt the killing blow
+var hurt_by_player: bool = false # Whether the player had any hand in its wounds (see Credit)
 
 enum AiType { AGGRESSIVE, COWARD, SNIPER, IMMOBILE, RANDOM, GRASS_SCATTER, ALLY_FOLLOW }
 var ai_type: AiType = AiType.AGGRESSIVE
@@ -192,7 +196,7 @@ func add_effect(effect_id: String, duration: int, data: Dictionary = {}):
 		
 	var effect_data = data.duplicate()
 	effect_data["duration"] = duration
-	status_effects[effect_id] = effect_data
+	status_effects[effect_id] = Credit.mark(get_parent(), effect_data)
 	
 	if effect_id == "paralyze":
 		if get_node_or_null("/root/LogUI"):
@@ -212,6 +216,13 @@ func remove_effect(effect_name: String):
 	if status_effects.erase(effect_name):
 		_update_status_visuals()
 
+# What a lasting effect does is the doing of whoever brought it on.
+func _suffer(effect: Dictionary, damage: int, elements = ["normal"]):
+	var world = get_parent()
+	var before = Credit.lend(world, Credit.is_marked(effect))
+	take_damage(damage, null, elements)
+	Credit.give_back(world, before)
+
 func process_turn_effects():
 	var effects_to_remove = []
 	
@@ -223,14 +234,14 @@ func process_turn_effects():
 				effects_to_remove.append(effect_name)
 				continue
 			var damage = data.get("damage", 1)
-			take_damage(damage)
+			_suffer(data, damage)
 			if get_node_or_null("/root/LogUI"):
 				get_node_or_null("/root/LogUI").add_log("%s は炎上のダメージを受けた (%d)" % [enemy_name, damage], Color(1.0, 0.5, 0.0))
 			if hp <= 0: return
 
 		elif effect_name == "poison":
 			var damage = maxi(1, int(data.get("damage", 1)))
-			take_damage(damage, null, ["poison"])
+			_suffer(data, damage, ["poison"])
 			var world = get_parent()
 			var in_sight = not (world and world.has_method("_can_player_recognize_entity")) or world._can_player_recognize_entity(self)
 			if in_sight and get_node_or_null("/root/LogUI"):
@@ -365,6 +376,10 @@ func _load_enemy_sprite():
 		sprite.scale = Vector2.ONE * PlayerAppearance.map_scale(own_look)
 	_base_scale = sprite.scale
 	_use_fallback_draw = false
+	# A thing that is no thing yet lies on the ground just like the real ones.
+	GroundShadow.clear(sprite if disguised else self)
+	if disguised: GroundShadow.below(self)
+	else: GroundShadow.under(sprite, is_flying)
 	_start_idle_animation()
 	return
 
@@ -619,6 +634,10 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	if SealWardens.is_one(self): final_amount = SealWardens.soften(self, final_amount, attacker, elements)
 
 	hp -= final_amount
+	if Credit.strikes(get_parent(), attacker):
+		hurt_by_player = true
+		# Their fire has the last word over whoever struck it before.
+		if attacker == null and not is_in_group("npcs"): last_attacker = null
 	Epithets.on_hurt(self, get_parent())
 	TrialMonsters.on_hurt(self, get_parent(), elements)
 	turns_since_damage = 0
@@ -729,6 +748,9 @@ func die():
 	if _death_processed: return
 	_death_processed = true
 	var main = get_parent()
+	# What it leaves behind (fire, a blast) is the doing of whoever felled it.
+	var killer_is_player = _felled_by_player()
+	var before = Credit.lend(main, killer_is_player)
 	if main and "campaign" in main and main.campaign and is_in_group("enemies"):
 		main.campaign.on_enemy_defeated(self)
 	if main and "campaign" in main and main.campaign and is_npc: main.campaign.requests.on_giver_lost(self)
@@ -752,22 +774,13 @@ func die():
 		asp.finished.connect(asp.queue_free)
 		asp.play()
 	
-	# プレイヤーに経験値を与える（プレイヤーが直接倒した場合のみ）
-	var killer_is_player = false
+	# プレイヤーに経験値を与える（プレイヤーがダメージに関わって倒れた場合のみ）
 	var tree = get_tree()
 	if tree:
 		var players = tree.get_nodes_in_group("player")
 		if players.size() > 0:
 			var player = players[0]
-			# 影の分身がとどめを刺した場合は、その源（プレイヤー）を倒した者として扱う
-			# Whoever wounded it last may be gone by now; then what finished it had no attacker.
-			var credited = last_attacker if is_instance_valid(last_attacker) else null
-			if credited is ShadowClone and is_instance_valid(credited.source):
-				credited = credited.source
-			# Grant EXP only if killed by the player, not by an NPC ally
-			if credited == player or (credited == null and not is_in_group("npcs")):
-				killer_is_player = true
-			if killer_is_player and player.has_method("gain_exp"):
+			if (killer_is_player or _worn_down_by_player()) and player.has_method("gain_exp"):
 				player.gain_exp(exp_reward)
 			if killer_is_player and NpcCrime.is_person(self) and main and "turn_manager" in main and main.turn_manager:
 				NpcCrime.on_person_killed(main, self, corpse)
@@ -820,7 +833,21 @@ func die():
 				parent.spawn_world_item(item, position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0))
 		inventory_items.clear()
 	
+	Credit.give_back(main, before)
 	queue_free()
+
+# Struck down by the player or their shadow; or, where nobody struck last (or
+# whoever did is gone by now), worn down with the player's help.
+func _felled_by_player() -> bool:
+	var credited = last_attacker if is_instance_valid(last_attacker) else null
+	if credited != null: return Credit.strikes(get_parent(), credited)
+	return hurt_by_player and not is_in_group("npcs")
+
+# Whoever had the last blow, the player's share in the fight is worth the
+# experience. Only that: a companion's kill is neither the player's crime nor
+# does it set off what their gear does on a kill.
+func _worn_down_by_player() -> bool:
+	return hurt_by_player and not is_in_group("npcs") and not is_in_group("allies")
 
 func _make_hostile():
 	if not is_npc: return

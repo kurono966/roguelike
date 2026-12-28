@@ -37,6 +37,7 @@ func save_game(player: CharacterBody2D, main: Node2D, target_path: String = SAVE
 	config.set_value("world", "is_on_world_map", main._is_on_world_map if "_is_on_world_map" in main else false)
 	config.set_value("world", "campaign", main.campaign.serialize() if main.campaign else {})
 	config.set_value("world", "run_id", main.run_id)
+	config.set_value("world", "land_seed", main.land_seed)
 	config.set_value("world", "journey", JourneyRecord.pack(main, self))
 	config.set_value("world", "world_map_data", main._world_map_data if "_world_map_data" in main else [])
 	config.set_value("world", "world_player_pos_x", main._world_player_pos.x if "_world_player_pos" in main else 0)
@@ -187,6 +188,7 @@ func _write_player(config: ConfigFile, player, gs):
 	config.set_value("player", "bonus_action_available", player.bonus_action_available if "bonus_action_available" in player else false)
 	config.set_value("player", "ranged_weapon_shots_fired", player.ranged_weapon_shots_fired if "ranged_weapon_shots_fired" in player else 0)
 	config.set_value("player", "base_known_skills", player.base_known_skills.duplicate() if "base_known_skills" in player else [])
+	config.set_value("player", "scooped", _make_safe(player.scooped) if "scooped" in player else {})
 	config.set_value("player", "skill_goal", player.skill_goal if "skill_goal" in player else "")
 	config.set_value("player", "max_hp", player.max_hp if "max_hp" in player else 10)
 	config.set_value("player", "hp", player.hp if "hp" in player else 10)
@@ -266,14 +268,21 @@ func records() -> Array:
 	out.sort_custom(func(a, b): return int(a.summary.time) > int(b.summary.time))
 	return out
 
-static func describe(record: Dictionary) -> Array:
-	var s: Dictionary = record.summary
+static func who(s: Dictionary) -> String: return "%s%s　Lv.%d" % [s.name, "（%s）" % s.role if str(s.role) != "" else "", int(s.level)]
+
+static func when(s: Dictionary) -> String:
 	var zone = int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 	var at = Time.get_datetime_dict_from_unix_time(int(s.time) + zone)
-	var who = "%s%s　Lv.%d" % [s.name, "（%s）" % s.role if str(s.role) != "" else "", int(s.level)]
+	return "%d/%d %02d:%02d" % [at.month, at.day, at.hour, at.minute]
+
+static func progress(s: Dictionary) -> String:
 	var state = ("冒険達成・旅の続き" if s.get("going_on", false) else "冒険達成") if s.won else "封印核 %d/3" % int(s.cores)
 	if int(s.get("loop", 0)) > 0: state = "%d周目　%s" % [int(s.loop) + 1, state]
-	return ["%s　%s" % [who, s.place], "%s　%d/%d %02d:%02d　%dターン　%s" % [record.kind, at.month, at.day, at.hour, at.minute, int(s.turns), state]]
+	return "%dターン　%s" % [int(s.turns), state]
+
+static func describe(record: Dictionary) -> Array:
+	var s: Dictionary = record.summary
+	return ["%s　%s" % [who(s), s.place], "%s　%s　%s" % [record.kind, when(s), progress(s)]]
 
 # Keeps the journey as it is now. Not after a death, nor over a finished record.
 func autosave(main) -> bool:

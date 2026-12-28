@@ -54,12 +54,7 @@ func _setup_numpad_inputs():
 	key.keycode = KEY_I
 	InputMap.action_add_event(ACTION_TOGGLE_INVENTORY, key)
 	
-	# ESCキーもインベントリを閉じるために使用可能に
-	var esc_key = InputEventKey.new()
-	esc_key.keycode = KEY_ESCAPE
-	InputMap.action_add_event(ACTION_TOGGLE_INVENTORY, esc_key)
-	
-	print("Inventory toggle key (I/ESC) has been set up")
+	print("Inventory toggle key (I) has been set up")
 	
 	# ログ切り替えキーの設定
 	if not InputMap.has_action(ACTION_TOGGLE_LOG):

@@ -102,7 +102,7 @@ func check_placement():
 				if Defs.is_interactive(e.kind): interactive_total += 1
 				if cells.has(cell): problems.append("two objects on %s" % cell)
 				cells[cell] = true
-				if cell.x < 4 or cell.y < 4 or cell.x >= 46 or cell.y >= 46: problems.append("%s near edge %s" % [e.kind, cell])
+				if cell.x < 1 or cell.y < 1 or cell.x >= 49 or cell.y >= 49: problems.append("%s on the edge %s" % [e.kind, cell])
 				if arrival.has_point(cell): problems.append("%s in arrival area %s" % [e.kind, cell])
 				var tile = map_data[cell.x][cell.y]
 				match Defs.DEFS[e.kind].spot:

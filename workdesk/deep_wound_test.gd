@@ -50,7 +50,7 @@ func run():
 	foe.attack_power = 20
 	foe.penetration_rate = 0.0
 	foe.heat = 0
-	for armour in [[0, 20, 4], [40, 4, 4]]:
+	for armour in [[0, 20, 5], [40, 5, 5]]:
 		var shell = item("ring")
 		shell.defense = armour[0]
 		p.equipment_component.equipment_data.clear()
@@ -132,10 +132,10 @@ func run():
 	check("the save remembers it", p.hp == 28 and p.deep_wound == 14, "%d %d" % [p.hp, p.deep_wound])
 	var ui = root.get_node("PlayerUi")
 	ui.update_hp(p.hp, p.max_hp)
-	check("the HP bar shows it", ui.deep_mark.visible and ui.deep_label.text == "深手14" and is_equal_approx(ui.deep_mark.anchor_left, 1.0 - 14.0 / p.max_hp), "%s %s" % [ui.deep_label.text, ui.deep_mark.anchor_left])
+	check("the HP bar shows it", is_equal_approx(ui.hp_bar.sealed, 14.0) and ui.hp_bar.mark_of(ui.hp_bar.strokes() - 1) == ui.StrokeGauge.Mark.SEALED and ui.deep_label.text == "深手14", "%s %s" % [ui.deep_label.text, ui.hp_bar.sealed])
 	p._refresh_growth_stats()
 	check("a new level heals everything", DeepWound.now(p) == 0 and p.deep_wound == 0 and p.hp == p.max_hp)
-	check("and the mark goes away", not ui.deep_mark.visible and not ui.deep_label.visible)
+	check("and the mark goes away", ui.hp_bar.sealed == 0.0 and not ui.deep_label.visible)
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("FAILURES: ", failures)

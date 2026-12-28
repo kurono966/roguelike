@@ -16,6 +16,7 @@ func _check(ok: bool, message: String):
 		push_error(message)
 
 func _run():
+	preload("res://actors/holding.gd").chance = 1.0 # how often it takes hold: see holding_test
 	main = load("res://world/main.tscn").instantiate()
 	add_child(main)
 	main.set_process(false)

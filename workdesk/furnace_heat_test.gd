@@ -59,6 +59,7 @@ func wait_turn():
 	await main._end_player_turn(-1, "wait")
 
 func run():
+	preload("res://actors/enemy/foe_strength.gd").on = false # counted with the kinds' own numbers; foe_strength_test has the rest
 	seed(11)
 	main = load("res://world/main.tscn").instantiate()
 	root.add_child(main)
@@ -116,7 +117,7 @@ func run():
 			sturdy.hp = 9999
 			await main.combat_manager.handle_attack(bones, sturdy)
 			worst[by] = maxi(worst[by], 9999 - sturdy.hp)
-	check("a fifth of a blow goes through any armour, and a little more with heat", worst == {0: 3, 5: 4}, str(worst))
+	check("a quarter of a blow goes through any armour, and a little more with heat", worst == {0: 4, 5: 5}, str(worst))
 
 	# --- a floor already visited stays as it was
 	heat.turns = 0

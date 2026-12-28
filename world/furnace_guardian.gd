@@ -207,7 +207,11 @@ func _throw_ember(enemy):
 	flight.tween_property(spark, "position", victim.position + middle, 0.2)
 	flight.tween_callback(spark.queue_free)
 	_say("炉の守護者が熾火を投げつけた！")
-	victim.take_damage(EMBER + EMBER_PER_AMPLIFIER * amplifiers(), enemy, ["fire"])
+	var ember = EMBER + EMBER_PER_AMPLIFIER * amplifiers()
+	var landing = _cell(victim)
+	if main.CrystalWard.new(main, enemy, ember, ["fire"]).turns(victim): return
+	victim.take_damage(ember, enemy, ["fire"])
+	main.hazard_manager.scorch([landing])
 
 static func _stage_of(enemy) -> int:
 	return STAGES.filter(func(share): return enemy.hp <= enemy.max_hp * share).size()
@@ -240,9 +244,11 @@ func burn_with_fists(enemy, victim):
 
 func _burn(enemy, cells: Array, amount: int, looks: String):
 	FurnaceHeat.StrikeEffect.strike(main, cells, looks, _cell(enemy))
+	var ward = main.CrystalWard.new(main, enemy, amount, ["fire"])
 	for actor in main.get_tree().get_nodes_in_group("entities"):
 		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or actor == enemy or not actor.has_method("take_damage"): continue
-		if cells.has(_cell(actor)): actor.take_damage(amount, enemy, ["fire"])
+		if cells.has(_cell(actor)) and not ward.turns(actor): actor.take_damage(amount, enemy, ["fire"])
+	main.hazard_manager.scorch(cells)
 
 func _show_marks():
 	campaign.warning_cells.assign(queue[0].cells if not queue.is_empty() else [])

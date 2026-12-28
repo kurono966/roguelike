@@ -13,6 +13,7 @@ extends RefCounted
 
 const PlayerStats = preload("res://actors/player_stats.gd")
 const Frost = preload("res://actors/frost.gd")
+const TerrainScoop = preload("res://world/terrain_scoop.gd")
 
 const GOOD = "good"
 const BAD = "bad"
@@ -140,6 +141,11 @@ static func _bag(player, out: Array):
 		"perfect": _add(out, "tidy", "整頓", GOOD, short, "装備が隙間なく並んでいる。")
 
 static func _strengths(player, main, out: Array):
+	var held = TerrainScoop.held(player)
+	if held != "":
+		var about = TerrainScoop.KINDS[held]
+		var alive = held == TerrainScoop.CREATURE
+		_add(out, "scooped", "%sを%s" % [TerrainScoop.name_of(player.scooped), "抱えている" if alive else "所持"], MIXED if alive else GOOD, "投げられる", "地形すくいで持ち上げている。もう一度使うと、MPなしで4マス先まで投げられる。%s" % about.about, int(player.scooped.turns) if alive else -1, about.icon)
 	var instinct = player.get_battle_instinct_state()
 	if instinct.bonus > 0.0:
 		_add(out, "instinct", "闘争本能", GOOD, "攻+%d%%" % roundi(instinct.bonus * 100.0), "戦士の力。隣にいる敵1体ごとに攻撃力+40%（3体まで）。")
@@ -152,7 +158,7 @@ static func _strengths(player, main, out: Array):
 		for c in LinkEffects.conditions(player):
 			_add(out, "link_" + c[0], c[1], GOOD if c[5] else MIXED, c[2], c[3], c[4], "link")
 	if player.is_on_crystal:
-		_add(out, "crystal", "結晶の床", GOOD, "毎ターンMP+1", "結晶の床に立っている間、MPが毎ターン回復する。")
+		_add(out, "crystal", "結晶の床", GOOD, "毎ターンMP+1・魔法を反射", "結晶の床に立っている間、MPが毎ターン回復し、攻撃魔法の威力が1.5倍になる。\n魔法や、火・氷・雷・水などの力は、放った側へ跳ね返る。殴打や矢は防げない。")
 	var game_state = player.get_node_or_null("/root/GameState")
 	if game_state and game_state.player_class == 4 and player.is_on_water and player.is_using_swim_gear():
 		_add(out, "swim", "水の加護", GOOD, "毎ターンHP+1", "泳ぎ手の力。水中ではHPが毎ターン回復し、泳いだあと続けてもう1回行動できる（連続はしない）。")

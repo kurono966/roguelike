@@ -17,9 +17,12 @@ const FOREST := 3
 const FIRE := 4
 const CRYSTAL := 5
 
-const HP := 150
-const HP_PER_CORE := 60
-const ATTACK := 8
+const HP := 200
+const HP_PER_CORE := 100
+const ATTACK := 11
+const ATTACK_PER_CORE := 3
+# Its guard makes the crystal one last long enough as it is.
+const SHARE_OF_HP := {CRYSTAL: 0.7}
 const EXP := 40
 const EXP_PER_CORE := 15
 
@@ -61,9 +64,9 @@ static func branch_of(enemy) -> int:
 
 # Each core already taken makes the remaining keepers sturdier.
 static func prepare(enemy, cores: int):
-	enemy.max_hp = HP + HP_PER_CORE * cores
+	enemy.max_hp = roundi((HP + HP_PER_CORE * cores) * SHARE_OF_HP.get(branch_of(enemy), 1.0))
 	enemy.hp = enemy.max_hp
-	enemy.attack_power = ATTACK + cores
+	enemy.attack_power = ATTACK + ATTACK_PER_CORE * cores
 	enemy.exp_reward = EXP + EXP_PER_CORE * cores
 	enemy.warden = {"wait": 2, "aim": []}
 
@@ -193,6 +196,10 @@ func _strike(enemy, state: Dictionary, branch: int):
 	_say({STONE: "岩の柱が突き上げた！", WATER: "波が打ち寄せた！", FOREST: "蔓が地を打った！", FIRE: "%sが爆ぜた！ 今なら脆い。" % enemy.enemy_name if bursting else "赤い筋が燃え上がった！", CRYSTAL: "光の束が駆け抜けた！"}[branch])
 	var looks = {STONE: "stone", WATER: "water", FOREST: "vine", FIRE: "burst" if bursting else "fire", CRYSTAL: "light"}[branch]
 	FurnaceHeat.StrikeEffect.strike(main, cells, looks, main.tile_map.local_to_map(enemy.position), way)
+	# Rock and vines are not to be turned; water, fire and light are.
+	if branch in [WATER, FIRE, CRYSTAL]:
+		var ward = main.CrystalWard.new(main, enemy, damage, [element])
+		hit = hit.filter(func(actor): return not ward.turns(actor))
 	for actor in hit:
 		if not is_instance_valid(actor): continue
 		actor.take_damage(damage, enemy, [element])
@@ -204,6 +211,7 @@ func _strike(enemy, state: Dictionary, branch: int):
 		FOREST:
 			for cell in cells:
 				if main._map_data[cell.x][cell.y] == C.FLOOR: main._map_data[cell.x][cell.y] = C.GRASS
+		FIRE: main.hazard_manager.scorch(cells)
 		WATER:
 			for cell in cells: main.terrain_features.add(cell, main.terrain_features.SHALLOW)
 			for actor in hit:

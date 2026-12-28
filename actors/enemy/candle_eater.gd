@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Credit = preload("res://world/credit.gd")
 const MAX_CHARGE = 3
 const SEARCH_RADIUS = 6
 
@@ -53,10 +54,10 @@ static func release_fire(enemy, main):
 			var cell = Vector2i(x, y)
 			if not main._is_grid_in_bounds(cell) or not main._has_line_of_sight(center, cell): continue
 			var terrain = main._map_data[x][y]
-			if terrain in [MapDefinitions.CellType.GRASS, MapDefinitions.CellType.WOOD_WALL]:
+			if not main.hazard_manager.fuel_at(cell).is_empty():
 				main._ignite_grass(cell)
 			elif terrain in [MapDefinitions.CellType.FLOOR, MapDefinitions.CellType.ASH] and not main._burning_grass.has(cell):
-				main._burning_grass[cell] = {"turns_remaining": 2 + enemy.flame_charge, "spread_chance": 30, "temporary_floor": true}
+				main._burning_grass[cell] = Credit.mark(main, {"turns_remaining": 2 + enemy.flame_charge, "spread_chance": 30, "temporary_floor": true})
 	if main._can_player_recognize_entity(enemy):
 		_log(main, "燭台喰いの腹から火が溢れた！ 周囲%dマスに残り火" % radius)
 	main._draw_map()

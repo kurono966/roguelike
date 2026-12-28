@@ -216,7 +216,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "scroll_mapping", "name": "千里眼の巻物", "type": -1, "w": 1, "h": 1, "desc": "フロアの構造を見通す巻物。\nマップ全体を明らかにする。"}))
 	
 	# Scroll of Observation
-	items.append(create_item({"id": "scroll_observation", "name": "観測の巻物", "type": -1, "w": 1, "h": 1, "desc": "周囲の見える範囲を再構成する巻物。"}))
+	items.append(create_item({"id": "scroll_observation", "name": "観測の巻物", "type": -1, "w": 1, "h": 1, "desc": "見えている範囲を、森や火山、氷原など、でたらめな地形に変える巻物。\n人や物のあるマス、階段、扉はそのまま。通れた所への道は必ず残る。\n範囲の罠は消える。村では使えない。"}))
 	
 	# Potion of Strength
 	items.append(create_item({"id": "potion_str", "name": "怪力の薬", "type": -1, "w": 1, "h": 1, "desc": "飲むと20ターンの間、怪力になる薬。\n力+5。押した敵は3マス飛び、重い敵も動かせる。\n投げると、当たった相手が怪力になる。"}))

@@ -786,7 +786,7 @@ func _stats_text(counts: Dictionary, affinity: Dictionary) -> String:
 		lines.append("[color=#%s]反応[/color]" % head)
 		for reaction in reactions:
 			var entry = LinkReactions.info(reaction.id)
-			lines.append("◆%s　[color=#%s]%s[/color]" % [entry.name, dim, entry.effect])
+			lines.append("◆%s　[color=#%s]%s[/color]" % [entry.name, dim, LinkReactions.effect_text(reaction.id, affinity)])
 	lines.append("")
 	lines.append("[color=#%s]接続[/color]" % head)
 	if int(counts.get("total", 0)) == 0:
@@ -795,8 +795,8 @@ func _stats_text(counts: Dictionary, affinity: Dictionary) -> String:
 		var n = int(counts.get(color, 0))
 		if n == 0 or not reactions.is_empty(): continue
 		var tint = ItemArt.port_color(color).to_html(false)
-		var info = ConnectorRules.describe_color(color, n)
-		var line = "[color=#%s]%s[/color] %d本　%s" % [tint, ConnectorRules.NAMES[color], n, ConnectorRules.format_stats(ConnectorRules.effects({color: n}, affinity))]
+		var info = ConnectorRules.describe_color(color, n, int(affinity.get(color, 0)))
+		var line = "[color=#%s]%s[/color] %d本（適性%d）　%s" % [tint, ConnectorRules.NAMES[color], n, int(affinity.get(color, 0)), ConnectorRules.format_stats(ConnectorRules.effects({color: n}, affinity))]
 		lines.append(line)
 		# The strip under the grid shows the next step too: give way to reactions.
 		if info.next != "": lines.append("　[color=#%s]%s[/color]" % [dim, info.next])

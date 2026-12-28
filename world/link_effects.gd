@@ -7,13 +7,15 @@ extends RefCounted
 # a reaction is here. player.link_state holds what carries over between turns
 # and is saved with the player.
 
+const Credit = preload("res://world/credit.gd")
+const Holding = preload("res://actors/holding.gd")
 const C = MapDefinitions.CellType
 const TILE = MapDefinitions.TILE_SIZE
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 
 const TINT = Color(0.80, 0.74, 0.95)
-const SIDESTEP_CHANCE = 0.2
 const LOW_HP = 0.3
+const COUNTER_SHARE = 4 # 返し火花: strikes back with a quarter of the attack power
 const HP_PER_MP = 2 # 血の触媒: price of one missing MP
 const CHARGE_FULL = 3 # 蓄電連鎖: hits stored before the sure critical
 const MOLT_REST = 150
@@ -31,6 +33,10 @@ static func active(player) -> Array:
 
 static func has(player, id: String) -> bool:
 	return active(player).has(id)
+
+# How strong a crossing is with the player's growth in its two colours.
+static func crossing(player, id: String) -> float:
+	return LinkReactions.crossing_value(id, LinkReactions.crossing_points(id, player.connector_affinity))
 
 static func is_low(player) -> bool:
 	return player.hp > 0 and float(player.hp) <= float(player.max_hp) * LOW_HP
@@ -55,15 +61,21 @@ static func on_melee_miss(main, player, defender):
 	for other in _hostiles(main, player):
 		if other == defender or _reach(here, main.tile_map.local_to_map(other.position)) != 1: continue
 		if main.has_method("_can_player_recognize_entity") and not main._can_player_recognize_entity(other): continue
-		var damage = _against(player, other, player.attack_power)
+		var damage = _against(player, other, player.attack_power + int(crossing(player, "overrun")))
 		_log(player, "流れ打ち！ 勢いのまま %s に当たった。(%d)" % [_name(other), damage])
 		other.take_damage(damage, player, ["normal"])
 		return
 
+# The magic stays in the blade for the one action right after the spell:
+# link_state holds the last turn on which it can be struck out of it.
+static func is_spellblade_lit(player) -> bool:
+	return player.turn_counter <= int(player.link_state.get("spellblade", -1))
+
 # Extra damage for a swing that is about to land (used up by it).
 static func take_spellblade(player) -> int:
-	if not player.link_state.get("spellblade", false): return 0
+	var lit = is_spellblade_lit(player)
 	player.link_state.erase("spellblade")
+	if not lit: return 0
 	if not has(player, "spellblade"): return 0
 	var bonus = int(player.get_total_intelligence())
 	_log(player, "魔法剣！ 刃に残った魔力が弾けた。(+%d)" % bonus)
@@ -97,9 +109,8 @@ static func on_melee_hit(main, player, defender, damage: int, is_crit: bool, amb
 		var second = maxi(1, damage / 2)
 		_log(player, "双爪！ もう片方の爪が %s を裂く。(%d)" % [_name(defender), second])
 		defender.take_damage(second, player, ["normal"])
-	if ids.has("shadow_pin") and ambush and _alive(defender) and defender.has_method("apply_effect"):
-		# A creature's effects tick before it acts: three ticks cost two turns.
-		defender.apply_effect("paralyze", {"duration": 3})
+	# A creature's effects tick before it acts: three ticks cost two turns.
+	if ids.has("shadow_pin") and ambush and _alive(defender) and Holding.bind(defender, 3):
 		_log(player, "影縫い！ %s は影を縫い止められた。" % _name(defender))
 	if ids.has("arc_blade") and is_crit and is_instance_valid(defender):
 		_log(player, "雷走り！ 刃から雷がほとばしる。")
@@ -126,9 +137,13 @@ static func after_melee(main, player, defender, is_crit: bool):
 	if not _can_stand(main, player, behind): return
 	var epoch = main._floor_epoch
 	_log(player, "回り込み！ %s の背後へすり抜けた。" % _name(defender))
-	if defender.has_method("apply_effect"): defender.apply_effect("paralyze", {"duration": 2})
+	Holding.bind(defender, 2)
 	await GridVisualMotion.slide(player, Vector2(behind) * TILE, 0.14).finished
 	if epoch != main._floor_epoch: return
+	var cut = int(crossing(player, "backstep"))
+	if cut > 0 and _alive(defender):
+		_log(player, "すり抜けざまに %s を斬りつけた。(%d)" % [_name(defender), cut])
+		defender.take_damage(cut, player, ["normal"])
 	TerrainTactics.land(main, player, behind, direction)
 
 static func _can_stand(main, player, cell: Vector2i) -> bool:
@@ -145,7 +160,7 @@ static func _can_stand(main, player, cell: Vector2i) -> bool:
 static func sidestep(player) -> bool:
 	if not has(player, "sidestep") or player.is_paralyzed(): return false
 	if player.has_status_effect("sleep") or player.has_status_effect("rooted"): return false
-	if randf() >= SIDESTEP_CHANCE: return false
+	if randf() >= crossing(player, "sidestep"): return false
 	player.link_state["riposte"] = true
 	_log(player, "見切った！ 相手の体勢が崩れた。次の一撃は必ず会心になる。")
 	return true
@@ -158,11 +173,12 @@ static func on_struck(main, player, attacker):
 	var there: Vector2i = main.tile_map.local_to_map(attacker.position)
 	if _reach(here, there) != 1: return
 	var who = _name(attacker)
+	var before = Credit.lend(main, true) # it is the foe's turn, but this is the player's doing
 	if ids.has("steam_burst") and _ready_at(player, "steam_ready"):
 		player.link_state["steam_ready"] = player.turn_counter + STEAM_REST
 		_log(player, "蒸気噴き！ 熱い蒸気が %s の目をくらませた。" % who)
 		# A short puff, not the cloud a fire on water makes.
-		if not main._steam_tiles.has(there): main._steam_tiles[there] = {"turns_remaining": 3, "density": 2}
+		if not main._steam_tiles.has(there): main._steam_tiles[there] = Credit.mark(main, {"turns_remaining": 3, "density": 2})
 		if attacker.has_method("apply_effect"): attacker.apply_effect("blind", {"duration": 4})
 	if ids.has("searing_shield") and attacker.has_method("apply_effect") and not main._is_fire_immune(attacker):
 		_log(player, "焼け盾！ %s に火が燃え移った。" % who)
@@ -172,7 +188,7 @@ static func on_struck(main, player, attacker):
 		if not main._hazards.has(there): main.create_hazard("acid_puddle", attacker.position)
 		if main._hazards.has(there): main._hazards[there]["duration"] = 4
 	if ids.has("counter_spark"):
-		var damage = _against(player, attacker, maxi(1, player.attack_power / 2))
+		var damage = _against(player, attacker, maxi(1, player.attack_power / COUNTER_SHARE))
 		_log(player, "返し火花！ %s を殴り返した。(%d)" % [who, damage])
 		attacker.take_damage(damage, player, ["normal"])
 	if ids.has("ram_shield") and _alive(attacker) and _ready_at(player, "ram_ready"):
@@ -180,6 +196,7 @@ static func on_struck(main, player, attacker):
 			player.link_state["ram_ready"] = player.turn_counter + RAM_REST
 			_log(player, "角盾！ %s を突き飛ばした。" % who)
 			await TerrainTactics.push(main, attacker, there - here, 2, player, TerrainTactics.SLAM_BASE)
+	Credit.give_back(main, before)
 
 # Damage on its way to the player, after resistances; returns what is left.
 static func soak(player, damage: int) -> int:
@@ -190,9 +207,10 @@ static func soak(player, damage: int) -> int:
 	if (ids.has("bulwark") and is_braced(player)) or (ids.has("last_stand") and is_low(player)):
 		damage = ceili(damage / 2.0)
 	if ids.has("mana_shell") and player.mp > 0:
-		var taken = mini(damage / 2, player.mp * 2)
+		var worth = crossing(player, "mana_shell")
+		var taken = mini(damage / 2, floori(player.mp * worth + 0.001))
 		if taken > 0:
-			player.mp -= ceili(taken / 2.0)
+			player.mp -= mini(player.mp, ceili(taken / worth - 0.001))
 			damage -= taken
 			_refresh_mp(player)
 			_log(player, "魔力の殻が %d ダメージを肩代わりした。" % taken)
@@ -273,7 +291,7 @@ static func _pierce(main, player, target, origin: Vector2i, cell: Vector2i, dama
 static func blood_price(player, mp_cost: int, hp_cost: int = 0) -> int:
 	var short = mp_cost - player.mp
 	if short <= 0: return 0
-	var price = short * HP_PER_MP
+	var price = ceili(short * HP_PER_MP * (1.0 - crossing(player, "blood_fuel")) - 0.001)
 	if player.hp <= price + hp_cost or not has(player, "blood_fuel"): return -1
 	return price
 
@@ -289,9 +307,8 @@ static func pay_mp(player, mp_cost: int):
 
 static func on_skill_used(player, skill: Dictionary):
 	if not skill.get("is_magic", false) or not has(player, "spellblade"): return
-	if player.link_state.get("spellblade", false): return
-	player.link_state["spellblade"] = true
-	_log(player, "魔法剣。刃に魔力が宿った。")
+	if not is_spellblade_lit(player): _log(player, "魔法剣。次の一手だけ、刃に魔力が宿る。")
+	player.link_state["spellblade"] = player.turn_counter + 1
 
 static func on_kill(main, player, enemy):
 	var ids = active(player)
@@ -306,6 +323,7 @@ static func on_kill(main, player, enemy):
 
 static func on_turn_end(player):
 	announce_new(player)
+	if not is_spellblade_lit(player): player.link_state.erase("spellblade")
 	if player.hp <= 0 or player.turn_counter % PERPETUAL_EVERY != 0 or not has(player, "perpetual"): return
 	var hp_left = float(player.hp) / maxf(1.0, player.max_hp)
 	var mp_left = float(player.mp) / maxf(1.0, player.max_mp)
@@ -321,8 +339,9 @@ static func announce_new(player):
 		if player.discovered_reactions.has(id): continue
 		player.discovered_reactions.append(id)
 		var entry = LinkReactions.info(id)
-		_log(player, "接続反応「%s」を発見した！ %s" % [entry.name, entry.effect], Color.CYAN)
-		player.announce_link_reaction(entry.name, entry.effect, LinkReactions.recipe_text(id))
+		var effect = LinkReactions.effect_text(id, player.connector_affinity)
+		_log(player, "接続反応「%s」を発見した！ %s" % [entry.name, effect], Color.CYAN)
+		player.announce_link_reaction(entry.name, effect, LinkReactions.recipe_text(id))
 
 # What the reactions are doing right now, for Conditions: [id, name, short, detail, turns, good].
 static func conditions(player) -> Array:
@@ -336,8 +355,8 @@ static func conditions(player) -> Array:
 		var charge = int(state.charge)
 		var text = "次の一撃が会心" if charge >= CHARGE_FULL else "%d/%d" % [charge, CHARGE_FULL]
 		out.append(["charge", "蓄電", text, "近接攻撃を当てるたびに溜まり、満ちると次の一撃が必ず会心になる。", -1, true])
-	if ids.has("spellblade") and state.get("spellblade", false):
-		out.append(["spellblade", "魔法剣", "次の近接+%d" % player.get_total_intelligence(), "魔法の余韻が刃に残っている。次に当てる近接攻撃に知力ぶんの威力が乗る。", -1, true])
+	if ids.has("spellblade") and is_spellblade_lit(player):
+		out.append(["spellblade", "魔法剣", "次の近接+%d" % player.get_total_intelligence(), "魔法の余韻が刃に残っている。すぐ次の行動で近接攻撃を当てると、知力ぶんの威力が乗る。", 1, true])
 	if (ids.has("bulwark") and is_braced(player)) or (ids.has("last_stand") and is_low(player)):
 		out.append(["halved", "堅守", "被害-50%", "接続反応の力で、受けるダメージが半分になっている。", -1, true])
 	if ids.has("molt") and not _ready_at(player, "molt_ready"):

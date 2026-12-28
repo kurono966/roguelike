@@ -2,16 +2,17 @@
 
 const UIAnimations = preload("res://ui/ui_animations.gd")
 const DeepWound = preload("res://actors/deep_wound.gd")
+const StrokeGauge = preload("res://ui/stroke_gauge.gd")
+const TerrainScoop = preload("res://world/terrain_scoop.gd")
 
 # Status UI references
 var status_panel: PanelContainer
-var hp_bar: ProgressBar
+var hp_bar: StrokeGauge
 var hp_label: Label
-var deep_mark: Panel # the end of the HP bar that rest does not refill
 var deep_label: Label
-var mp_bar: ProgressBar
+var mp_bar: StrokeGauge
 var mp_label: Label
-var exp_bar: ProgressBar
+var exp_bar: StrokeGauge
 var exp_label: Label
 
 var level_val_label: Label
@@ -111,7 +112,7 @@ func _ready():
 	hp_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	hp_hbox.add_child(hp_lbl)
 	
-	hp_bar = create_progress_bar(Color(0.48, 0.15, 0.15)) # Deep red-brown
+	hp_bar = create_gauge(Color(0.74, 0.32, 0.28)) # Red ochre
 	hp_hbox.add_child(hp_bar)
 	
 	hp_label = Label.new()
@@ -129,7 +130,7 @@ func _ready():
 	mp_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	mp_hbox.add_child(mp_lbl)
 	
-	mp_bar = create_progress_bar(Color(0.18, 0.24, 0.45)) # Muted indigo
+	mp_bar = create_gauge(Color(0.40, 0.50, 0.75)) # Slate blue
 	mp_hbox.add_child(mp_bar)
 	
 	mp_label = Label.new()
@@ -146,7 +147,7 @@ func _ready():
 	exp_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
 	exp_hbox.add_child(exp_lbl)
 	
-	exp_bar = create_progress_bar(Color(0.2, 0.4, 0.4)) # Muted slate teal
+	exp_bar = create_gauge(Color(0.40, 0.60, 0.55)) # Verdigris
 	exp_hbox.add_child(exp_bar)
 	
 	exp_label = Label.new()
@@ -244,14 +245,8 @@ func _create_skill_bar_deferred():
 
 # --- UI Styling Helpers ---
 
-func get_panel_style() -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Very dark gray-blue, translucent
-	style.set_border_width_all(1)
-	style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
-	style.set_corner_radius_all(2)
-	style.set_content_margin_all(10)
-	return style
+func get_panel_style() -> StyleBox:
+	return UiPalette.frame(10)
 
 func get_slot_style(is_filled: bool, is_selected: bool) -> StyleBoxFlat:
 	var style = StyleBoxFlat.new()
@@ -260,64 +255,39 @@ func get_slot_style(is_filled: bool, is_selected: bool) -> StyleBoxFlat:
 		style.set_border_width_all(2)
 		style.border_color = Color(0.76, 0.68, 0.52, 1.0) # Gold highlight
 	elif is_filled:
-		style.bg_color = Color(0.08, 0.08, 0.1, 0.85)
+		style.bg_color = Color(0.112, 0.107, 0.102, 0.95)
 		style.set_border_width_all(1)
-		style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted border
+		style.border_width_bottom = 2
+		style.border_color = Color(0.34, 0.32, 0.28, 1.0) # Raised: something lies in it
 	else:
-		style.bg_color = Color(0.04, 0.04, 0.05, 0.3) # Dim background
+		style.bg_color = Color(0.028, 0.028, 0.03, 0.75) # Sunken and empty
 		style.set_border_width_all(1)
-		style.border_color = Color(0.12, 0.12, 0.15, 0.4) # Dim border
+		style.border_width_top = 2
+		style.border_color = Color(0.15, 0.145, 0.14, 0.7)
 	style.set_corner_radius_all(3)
 	return style
 
-func create_progress_bar(fill_color: Color) -> ProgressBar:
-	var bar = ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(120, 14) # leaves room for a deep wound behind the numbers
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	
-	# Background style
-	var bg = StyleBoxFlat.new()
-	bg.bg_color = Color(0.12, 0.12, 0.14, 1.0)
-	bg.set_corner_radius_all(2)
-	bar.add_theme_stylebox_override("background", bg)
-	
-	# Fill style
-	var fg = StyleBoxFlat.new()
-	fg.bg_color = fill_color
-	fg.set_corner_radius_all(2)
-	bar.add_theme_stylebox_override("fill", fg)
-	
-	return bar
+func create_gauge(ink: Color) -> StrokeGauge:
+	var gauge = StrokeGauge.new()
+	gauge.ink = ink
+	return gauge
 
 # --- Update Methods called from Game logic ---
 
 func _add_deep_wound(row: HBoxContainer):
-	deep_mark = Panel.new()
-	deep_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	deep_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var look = StyleBoxFlat.new()
-	look.bg_color = Color(DeepWound.COLOR.darkened(0.62), 1.0)
-	look.border_color = DeepWound.COLOR.darkened(0.2)
-	look.border_width_left = 1
-	look.corner_radius_top_right = 2
-	look.corner_radius_bottom_right = 2
-	deep_mark.add_theme_stylebox_override("panel", look)
-	deep_mark.visible = false
-	hp_bar.add_child(deep_mark)
+	hp_bar.sealed_ink = DeepWound.COLOR.darkened(0.25)
 	deep_label = Label.new()
 	deep_label.add_theme_color_override("font_color", DeepWound.COLOR)
 	deep_label.add_theme_font_size_override("font_size", 14)
 	deep_label.visible = false
 	row.add_child(deep_label)
 
-func _show_deep_wound(deep: int, max_hp: int):
-	if not deep_mark or not deep_label: return
-	deep_mark.visible = deep > 0
+func _show_deep_wound(deep: int):
+	if not deep_label: return
+	hp_bar.sealed = deep
 	if deep_label.visible != (deep > 0):
 		deep_label.visible = deep > 0
 		if status_panel: status_panel.reset_size.call_deferred() # a container does not shrink by itself
-	deep_mark.anchor_left = 1.0 - clampf(float(deep) / maxf(1.0, max_hp), 0.0, 1.0)
 	deep_label.text = "深手%d" % deep
 
 func update_hp(current_hp: int, max_hp: int) -> void:
@@ -329,7 +299,7 @@ func update_hp(current_hp: int, max_hp: int) -> void:
 		return
 	_hp_target = target
 	hp_bar.max_value = max_hp
-	_show_deep_wound(deep, max_hp)
+	_show_deep_wound(deep)
 	
 	if current_tween:
 		current_tween.kill()
@@ -583,10 +553,10 @@ func update_skill_bar(known_skills: Array, cooldowns: Dictionary):
 		if is_filled:
 			var skill_id = known_skills[i]
 			is_selected = (skill_id == _last_active_skill_id)
-			var skill_data = SkillDatabase.get_skill_by_id(skill_id)
+			var skill_data = TerrainScoop.stage(get_tree().get_first_node_in_group("player"), SkillDatabase.get_skill_by_id(skill_id))
 			
 			if skill_data and skill_data.has("name"):
-				var skill_name = skill_data.name
+				var skill_name = skill_data.get("short", skill_data.name)
 				if skill_name.length() > 3:
 					name_label.text = skill_name.left(3)
 				else:
@@ -683,7 +653,7 @@ func _create_drag_ghost(skill_id: String):
 	ghost_label.add_theme_color_override("font_color", Color.WHITE)
 	ghost_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if skill_data and skill_data.has("name"):
-		var n = skill_data.name
+		var n = skill_data.get("short", skill_data.name)
 		ghost_label.text = n.left(3) if n.length() > 3 else n
 	else:
 		ghost_label.text = "???"

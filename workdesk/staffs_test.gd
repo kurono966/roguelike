@@ -136,6 +136,7 @@ func run():
 	player = main.player
 	Engine.time_scale = 30.0
 	preload("res://actors/enemy/epithets.gd").chance = 0.0
+	preload("res://actors/holding.gd").chance = 1.0 # how often it takes hold: see holding_test
 	player.exp_to_next_level = 1 << 40
 	player.intelligence = 10; player.dexterity = -100
 

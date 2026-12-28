@@ -2,6 +2,8 @@ extends Node2D
 
 class_name WorldItem
 
+const GroundShadow = preload("res://actors/ground_shadow.gd")
+
 # `position` is exactly the corner of the tile it lies on: every rule that asks
 # what is on a tile goes by it. Shift the sprite, never the node, for looks.
 var item_data: BaseItem
@@ -29,6 +31,7 @@ func _update_label():
 		$Sprite2D.texture = ItemLooks.texture_of(item_data)
 		$Sprite2D.position = Vector2(16, 16)
 		$Label.visible = false
+		GroundShadow.below(self)
 		_start_bob()
 
 func _start_bob():

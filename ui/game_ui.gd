@@ -8,6 +8,7 @@ var unified_ui
 var skill_menu_ui
 var dialog_menu
 var help_ui
+var pause_menu
 var status_ui
 var entity_list_ui
 var settings_ui
@@ -37,6 +38,10 @@ func _ready() -> void:
 	add_child(dialog_menu)
 	dialog_menu.visible = false
 	dialog_menu.option_selected.connect(_on_dialog_option_selected)
+	
+	# Beneath the help and the settings, which open over it.
+	pause_menu = preload("res://ui/pause_menu.gd").new()
+	add_child(pause_menu)
 	
 	help_ui = preload("res://ui/help_ui.gd").new()
 	add_child(help_ui)
@@ -116,7 +121,7 @@ func _process(delta):
 			tooltip_panel.position.y = base_pos.y - tooltip_panel.size.y - 4
 
 func _modal_open() -> bool:
-	return is_visible or is_skill_visible or is_status_visible or is_settings_visible 		or help_ui.visible or dialog_menu.visible or is_trade_visible
+	return is_visible or is_skill_visible or is_status_visible or is_settings_visible 		or help_ui.visible or dialog_menu.visible or is_trade_visible or pause_menu.is_open
 
 func show_tooltip(text: String):
 	# Map hover tooltips never float above an open menu.

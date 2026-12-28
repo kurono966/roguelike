@@ -14,7 +14,6 @@ func _run():
 	var main = load("res://world/main.tscn").instantiate()
 	add_child(main)
 	main.set_process(false)
-	main.tileset_manager.set_process(false)
 	main.current_floor = 2
 	main._is_on_world_map = false
 	var pos = Vector2i(25, 25)
@@ -23,11 +22,9 @@ func _run():
 	var image = main.tileset_manager._combined_image
 	var pit_rect = Rect2i(MapDefinitions.PIT_ATLAS_START * 32, 0, 16 * 32, 32)
 	var before = image.get_region(pit_rect).get_data()
-	var crystal_before = image.get_region(Rect2i(46 * 32, 0, 32, 32)).get_data()
-	for time_sec in [0.0, 0.5, 1.5]:
-		main.tileset_manager._animate_crystals(time_sec)
-		_check(image.get_region(pit_rect).get_data() == before, "Crystal animation overwrote pit images")
-	_check(image.get_region(Rect2i(46 * 32, 0, 32, 32)).get_data() != crystal_before, "Crystal animation stopped working")
+	# Nothing repaints the tiles' pictures while the game runs.
+	for i in 20: await get_tree().process_frame
+	_check(image.get_region(pit_rect).get_data() == before, "Pit images changed while the game ran")
 	for mask in range(16):
 		main._map_data[25][25] = main.CellType.PIT
 		for bit in range(4):

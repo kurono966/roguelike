@@ -197,7 +197,8 @@ func _create_item_view(item: BaseItem) -> Control:
 	for reaction in _reactions:
 		if reaction.items.has(item):
 			var entry = LinkReactions.info(reaction.id)
-			tooltip += "\n◆%s：%s" % [entry.name, entry.effect]
+			var gear = _gear()
+			tooltip += "\n◆%s：%s" % [entry.name, LinkReactions.effect_text(reaction.id, gear.get_connector_affinities() if gear else {})]
 	item_control.tooltip_text = tooltip
 	
 	# Body, rarity edge and ports are drawn by the item control itself (ItemArt).

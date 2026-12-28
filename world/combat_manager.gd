@@ -3,6 +3,8 @@ extends Node
 
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
 const DeepWound = preload("res://actors/deep_wound.gd")
+const Holding = preload("res://actors/holding.gd")
+const BlowEffect = preload("res://world/blow_effect.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
 
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
@@ -140,6 +142,8 @@ func handle_attack(attacker, defender):
 
 
 	if is_instance_valid(defender):
+		if is_instance_valid(attacker) and attacker.get("enemy_id") in BlowEffect.CLAWED:
+			BlowEffect.claw(main_node, attacker.position + Vector2.ONE * TILE_SIZE / 2.0, defender.position + Vector2.ONE * TILE_SIZE / 2.0)
 		if defender.has_method("take_damage"):
 			if pierced > 0 and "deep_wound" in defender: defender.take_damage(final_damage, attacker, ["normal"], is_crit, pierced)
 			else: defender.take_damage(final_damage, attacker, ["normal"], is_crit)
@@ -174,10 +178,7 @@ func handle_attack(attacker, defender):
 		# Check for Paralyze
 		if attacker.on_hit_effects.has("paralyze"):
 			var data = attacker.on_hit_effects["paralyze"]
-			var chance = data.get("chance", 0.0)
-			var roll = randf()
-			
-			if roll < chance:
+			if Holding.takes(float(data.get("chance", 0.0))):
 				var dur = data.get("duration", 3)
 				if main_node.player.has_method("apply_status_effect"):
 					main_node.player.apply_status_effect("paralysis", dur)

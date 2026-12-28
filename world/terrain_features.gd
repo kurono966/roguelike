@@ -7,6 +7,7 @@ extends Node2D
 
 const C = MapDefinitions.CellType
 const TILE = MapDefinitions.TILE_SIZE
+const Credit = preload("res://world/credit.gd")
 
 const CRACKED = "cracked"
 const SHALLOW = "shallow"
@@ -215,7 +216,7 @@ func ignite(pos: Vector2i, creeping: bool = false) -> bool:
 	while not queue.is_empty():
 		var cell = queue.pop_back()
 		if main._burning_grass.has(cell) or not is_oil(cell): continue
-		main._burning_grass[cell] = {"turns_remaining": 2, "spread_chance": 100, "temporary_floor": true, "oil": true}
+		main._burning_grass[cell] = Credit.mark(main, {"turns_remaining": 2, "spread_chance": 100, "temporary_floor": true, "oil": true})
 		lit += 1
 		seen_any = seen_any or main._visible_tiles[cell.x][cell.y]
 		if creeping:
@@ -273,10 +274,12 @@ func _name_of(entity) -> String:
 
 # ---------------------------------------------------------------- generation
 
-static func generate(map_data: Array, rooms: Array, floor_number: int, branch: int, local_type: int, rng: RandomNumberGenerator) -> Array:
+static func generate(map_data: Array, rooms: Array, floor_number: int, branch: int, local_type: int, rng: RandomNumberGenerator, fords: Array = []) -> Array:
 	var placed := {}
 	if map_data.is_empty(): return []
 	if floor_number == 0:
+		for at in fords: # where a brook can be waded (Countryside)
+			if map_data[at.x][at.y] in BASE[SHALLOW]: placed[at] = SHALLOW
 		const W = MapDefinitions.WorldCell
 		if local_type in [W.WETLAND, W.SWAMP, W.RIVERBANK, W.LAKESHORE, W.COAST, W.SWAMP_EDGE]:
 			_shore_band(map_data, placed, rng, 0.7, 0.35)
@@ -397,25 +400,14 @@ func _draw_cracked(canvas: CanvasItem, o: Vector2, pos: Vector2i, crumbling: boo
 			canvas.draw_rect(Rect2(p, Vector2(2, 2)), Color(0.75, 0.62, 0.45, 0.9))
 
 func _draw_shallow(canvas: CanvasItem, o: Vector2, pos: Vector2i):
-	var water = Color(0.22, 0.45, 0.78, 0.42)
-	var mask = _connected(pos, SHALLOW)
-	var inset = 3.0
-	var rect = Rect2(o + Vector2(0 if mask & 8 else inset, 0 if mask & 1 else inset), Vector2.ZERO)
-	rect.end = o + Vector2(TILE - (0 if mask & 2 else inset), TILE - (0 if mask & 4 else inset))
-	canvas.draw_rect(rect, water)
-	# A pale waterline only where the shallows end, so a pool reads as one sheet.
-	var shore = Color(0.62, 0.80, 1.0, 0.5)
-	var a = rect.position
-	var b = rect.end
-	if not mask & 1: canvas.draw_line(a, Vector2(b.x, a.y), shore, 1.0)
-	if not mask & 2: canvas.draw_line(Vector2(b.x, a.y), b, shore, 1.0)
-	if not mask & 4: canvas.draw_line(Vector2(a.x, b.y), b, shore, 1.0)
-	if not mask & 8: canvas.draw_line(a, Vector2(a.x, b.y), shore, 1.0)
-	var ripple = Color(0.75, 0.88, 1.0, 0.55)
+	# The sheet of water itself is ground, and TerrainLook paints it; here are only
+	# two small ripples, in the glyphs' own cells.
+	var ripple = Color(0.60, 0.78, 0.95, 0.60)
 	for i in 2:
-		var c = o + Vector2(8 + _hash(pos, 70 + i) * 16, 8 + _hash(pos, 80 + i) * 16)
-		var r = 3.0 + _hash(pos, 90 + i) * 2.5
-		canvas.draw_arc(c, r, PI * 1.1, PI * 1.9, 8, ripple, 1.0)
+		var at = o + Vector2(2 + 4 * int(_hash(pos, 70 + i) * 4), 6 + 12 * i + 4 * int(_hash(pos, 80 + i) * 2))
+		canvas.draw_rect(Rect2(at + Vector2(0, 4), Vector2(4, 4)), ripple)
+		canvas.draw_rect(Rect2(at + Vector2(4, 0), Vector2(8, 4)), ripple)
+		canvas.draw_rect(Rect2(at + Vector2(12, 4), Vector2(4, 4)), ripple)
 
 func _draw_oil(canvas: CanvasItem, o: Vector2, pos: Vector2i):
 	var mask = _connected(pos, OIL)
@@ -460,3 +452,6 @@ class _Layer extends Node2D:
 			var data = owner_features.features[pos]
 			if not owner_features._ground_supports(pos, data.kind): continue
 			owner_features._draw_feature(self, pos, data)
+		if not is_instance_valid(m.next_door): return
+		for pos in m.next_door.features:
+			if m.is_known_beyond(pos) and m.is_seen_beyond(pos) != remembered: owner_features._draw_feature(self, pos, m.next_door.features[pos])

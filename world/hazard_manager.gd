@@ -12,7 +12,22 @@ extends Node
 ## and writes them through the `main` reference so there is a single source
 ## of truth and nothing needs to be kept in sync.
 
+const Credit = preload("res://world/credit.gd")
+const C = MapDefinitions.CellType
+
+# What the land has to burn: for how many turns, and how readily it hands the fire
+# on each turn (%). What stands on it adds its own (WorldObjectDefs.BURNS), and oil
+# burns by rules of its own (terrain_features).
+const FUEL = {
+	C.GRASS: {"name": "草むら", "turns": 5, "spread": 50},
+	C.WOOD_WALL: {"name": "木製の壁", "turns": 5, "spread": 30},
+	C.TREE: {"name": "木", "turns": 8, "spread": 30},
+	C.TREE_FRUIT: {"name": "果実のなる木", "turns": 8, "spread": 30},
+}
+
 var main: Node2D
+var _told := {} # what was said to catch fire this turn, so that a whole meadow is one line
+var _told_on := []
 
 func setup(m: Node2D) -> void:
 	main = m
@@ -25,11 +40,11 @@ func create_hazard(type: String, world_pos: Vector2):
 	var grid_pos = main.tile_map.local_to_map(world_pos)
 	if grid_pos.x < 0 or grid_pos.x >= main.MAP_WIDTH or grid_pos.y < 0 or grid_pos.y >= main.MAP_HEIGHT: return
 	
-	main._hazards[grid_pos] = {
+	main._hazards[grid_pos] = Credit.mark(main, {
 		"type": type,
 		"duration": 20, # Default duration
 		"damage": 2 # Acid damage
-	}
+	})
 	spawn_hazard_visual(grid_pos, type)
 
 func spawn_hazard_visual(grid_pos: Vector2i, type: String):
@@ -58,6 +73,7 @@ func process_hazards():
 			if e_grid == grid_pos:
 				if data.type == "acid_puddle":
 					if entity.has_method("take_damage"):
+						var before = Credit.lend(main, Credit.is_marked(data))
 						entity.take_damage(data.damage)
 						if main.has_node("/root/LogUI"):
 							var name = entity.name
@@ -67,6 +83,7 @@ func process_hazards():
 						# Also apply burn?
 						if entity.has_method("apply_effect") and randf() < 0.3:
 							entity.apply_effect("burn", {"duration": 3, "damage": 1})
+						Credit.give_back(main, before)
 		
 		if data.duration <= 0:
 			to_remove.append(grid_pos)
@@ -181,34 +198,64 @@ func land_fire(pos: Vector2i):
 	ignite_grass(pos, true)
 	if main._burning_grass.has(pos): main._burning_grass[pos]["fresh"] = true
 
+# Flames that sweep over the ground: the furnace's waves, its guardian's and the
+# volcano keeper's. They set alight whatever there is to burn.
+func scorch(cells: Array):
+	var before = main._burning_grass.size()
+	for cell in cells: land_fire(cell)
+	if main._burning_grass.size() != before: main._draw_map()
+
+# What there is to burn on a tile besides oil: the land itself and what stands
+# there, whichever lasts longer and spreads better. Empty if nothing is.
+func fuel_at(pos: Vector2i) -> Dictionary:
+	var fuel: Dictionary = FUEL.get(main._map_data[pos.x][pos.y], {}).duplicate()
+	var object = main.world_objects.burnable_at(pos) if main.world_objects else null
+	if object == null: return fuel
+	var own: Dictionary = object.Defs.BURNS[object.get_kind()]
+	if fuel.is_empty(): fuel["ground_stays"] = true
+	fuel["name"] = object.get_display_name()
+	fuel["turns"] = maxi(own.turns, fuel.get("turns", 0))
+	fuel["spread"] = maxi(own.spread, fuel.get("spread", 0))
+	return fuel
+
 # A creeping fire takes oil one tile a turn too, instead of the whole slick at once.
 func ignite_grass(pos: Vector2i, creeping: bool = false):
-	# Grass and wooden walls share fire timers, visuals, and save/cache storage.
+	# All that burns shares fire timers, visuals, and save/cache storage.
 	if not main._is_grid_in_bounds(pos):
 		return
-	var cell = main._map_data[pos.x][pos.y]
 	var features = main.terrain_features
 	if features and features.is_shallow(pos):
 		return # waterlogged
 	if features and features.is_oil(pos):
 		features.ignite(pos, creeping)
 		return
-	if cell not in [main.CellType.GRASS, main.CellType.WOOD_WALL]:
-		return
 	if main._burning_grass.has(pos):
 		return  # Already burning
+	var fuel = fuel_at(pos)
+	if fuel.is_empty():
+		return
 	
-	main._burning_grass[pos] = {
-		"turns_remaining": 5,
-		"spread_chance": 30 if cell == main.CellType.WOOD_WALL else 50
-	}
+	main._burning_grass[pos] = Credit.mark(main, {
+		"turns_remaining": fuel.turns,
+		"spread_chance": fuel.spread
+	})
+	if fuel.has("ground_stays"): main._burning_grass[pos]["temporary_floor"] = true
 	if creeping: main._burning_grass[pos]["creeping"] = true
 	
 	# Visual effect for initial ignition
 	update_burning_grass_visual(pos)
 	
+	_tell_burning(pos, fuel.name)
+
+func _tell_burning(pos: Vector2i, what: String):
+	if not main._visible_tiles[pos.x][pos.y]: return
+	var now = [main._floor_epoch, main._turn_count]
+	if _told_on != now: _told.clear()
+	_told_on = now
+	if _told.has(what): return
+	_told[what] = true
 	if main.has_node("/root/LogUI"):
-		main.get_node("/root/LogUI").add_log("[炎] 木製の壁が燃え始めた！" if cell == main.CellType.WOOD_WALL else "[炎] 草むらが燃え始めた！", Color.ORANGE_RED)
+		main.get_node("/root/LogUI").add_log("[炎] %sが燃え始めた！" % what, Color.ORANGE_RED)
 
 func process_burning_grass():
 	"""Process burning grass each turn: spread fire and damage entities"""
@@ -216,33 +263,35 @@ func process_burning_grass():
 		return
 	
 	var to_remove = []
+	var cleared = [] # those of them where the land itself was burned away
 	var new_fires = {} # tile: whether the fire creeps
+	var players_fires = {} # tiles the player's fire reaches
 	
 	# 1. Collect all entities on burning tiles first to avoid issues with freed nodes in nested loops
 	var entities_on_fire = {} # entity: total_damage
 	if not main or not main.get_tree():
 		return
 	var oil_victims = {}
-	for pos in main._burning_grass.keys():
-		if main._burning_grass[pos].get("fresh", false): continue
-		var is_oil_fire = main._burning_grass[pos].get("oil", false)
-		for entity in main.get_tree().get_nodes_in_group("entities"):
-			if is_instance_valid(entity):
-				var entity_grid = main.tile_map.local_to_map(entity.position)
-				if entity_grid == pos:
-					# Burning oil clings: hotter, and it sets you alight.
-					entities_on_fire[entity] = main.terrain_features.OIL_FIRE_DAMAGE if is_oil_fire else 2
-					if is_oil_fire: oil_victims[entity] = main._burning_grass[pos].get("creeping", false)
+	for entity in main.get_tree().get_nodes_in_group("entities"):
+		if not is_instance_valid(entity): continue
+		var fire = main._burning_grass.get(main.tile_map.local_to_map(entity.position), {})
+		if fire.is_empty() or fire.get("fresh", false): continue
+		# Burning oil clings: hotter, and it sets you alight.
+		var is_oil_fire = fire.get("oil", false)
+		entities_on_fire[entity] = main.terrain_features.OIL_FIRE_DAMAGE if is_oil_fire else 2
+		if is_oil_fire: oil_victims[entity] = fire.get("creeping", false)
 	
 	# 2. Apply damage to each entity once
 	for entity in entities_on_fire.keys():
 		if is_instance_valid(entity) and entity.has_method("take_damage"):
 			var fire_dmg = entities_on_fire[entity]
-			if is_fire_immune(entity):
+			if is_fire_immune(entity) or main.CrystalWard.keeps_off(main, entity, "炎"):
 				continue
+			var before = Credit.lend(main, Credit.is_marked(main._burning_grass.get(main.tile_map.local_to_map(entity.position), {})))
 			entity.take_damage(fire_dmg, null, ["fire"])
 			if oil_victims.has(entity) and is_instance_valid(entity) and entity.has_method("apply_effect"):
 				entity.apply_effect("burn", {"duration": 3, "damage": 1, "creeping": oil_victims[entity]})
+			Credit.give_back(main, before)
 			
 			var entity_name = entity.name
 			if "enemy_name" in entity:
@@ -279,16 +328,19 @@ func process_burning_grass():
 					var chance = 100 if main.terrain_features.is_oil(adj_pos) else spread_chance
 					if randi() % 100 < chance:
 						new_fires[adj_pos] = new_fires.get(adj_pos, true) and fire_data.get("creeping", false)
+						if Credit.is_marked(fire_data): players_fires[adj_pos] = true
 		
 		# Remove if burned out
 		if fire_data.turns_remaining <= 0:
 			to_remove.append(pos)
 			if fire_data.get("oil", false):
 				main.terrain_features.burned_out(pos)
+			if main.world_objects: main.world_objects.burn_down(pos)
 			# Convert to floor
 			if not fire_data.get("temporary_floor", false):
 				main._map_data[pos.x][pos.y] = main.CellType.FLOOR
 				main._update_astar_tile(pos, false)
+				cleared.append(pos)
 	
 	# Remove burned out fires
 	for pos in to_remove:
@@ -296,12 +348,14 @@ func process_burning_grass():
 	
 	# Add new fires
 	for pos in new_fires:
+		var before = Credit.lend(main, players_fires.has(pos))
 		ignite_grass(pos, new_fires[pos])
+		Credit.give_back(main, before)
 	
 	# Update visuals
 	if not to_remove.is_empty():
 		# Rebuild wall occluders once for the entire batch of burned tiles.
-		main._update_shadow_cell(to_remove[0])
+		if not cleared.is_empty(): main._update_shadow_cell(cleared[0])
 		main._calculate_fov()
 	main._draw_map()
 
@@ -311,8 +365,7 @@ func is_fire_immune(entity) -> bool:
 func try_enemy_grass_ignition(enemy, grid_pos: Vector2i):
 	if grid_pos.x < 0 or grid_pos.x >= main.MAP_WIDTH or grid_pos.y < 0 or grid_pos.y >= main.MAP_HEIGHT:
 		return
-	var on_oil = main.terrain_features and main.terrain_features.is_oil(grid_pos)
-	if (main._map_data[grid_pos.x][grid_pos.y] != main.CellType.GRASS and not on_oil) or main._burning_grass.has(grid_pos):
+	if not main._is_flammable_tile(grid_pos) or main._burning_grass.has(grid_pos):
 		return
 	if randf() <= enemy.grass_ignition_chance:
 		ignite_grass(grid_pos)
@@ -326,7 +379,7 @@ func flame_scatter_has_grass(enemy, radius: int = 2) -> bool:
 				continue
 			if Vector2(origin).distance_to(Vector2(pos)) > radius:
 				continue
-			if main._map_data[pos.x][pos.y] in [main.CellType.GRASS, main.CellType.WOOD_WALL] and not main._burning_grass.has(pos):
+			if not main._burning_grass.has(pos) and not fuel_at(pos).is_empty():
 				return true
 	return false
 
@@ -370,7 +423,7 @@ func execute_flame_scatter(enemy):
 				continue
 			if Vector2(origin).distance_to(Vector2(pos)) > radius:
 				continue
-			if main._map_data[pos.x][pos.y] in [main.CellType.GRASS, main.CellType.WOOD_WALL] and not main._burning_grass.has(pos):
+			if not main._burning_grass.has(pos) and not fuel_at(pos).is_empty():
 				ignite_grass(pos)
 				if main._burning_grass.has(pos) and main._map_data[pos.x][pos.y] == main.CellType.GRASS:
 					main._burning_grass[pos].spread_chance = 25
@@ -404,10 +457,10 @@ func create_steam(pos: Vector2i):
 	"""Fire hitting water creates steam that obscures vision - gas-like random spread"""
 	# Place steam at origin first (always)
 	if pos.x >= 0 and pos.x < main.MAP_WIDTH and pos.y >= 0 and pos.y < main.MAP_HEIGHT:
-		main._steam_tiles[pos] = {
+		main._steam_tiles[pos] = Credit.mark(main, {
 			"turns_remaining": 8,
 			"density": 3  # density: 3=thick, 2=medium, 1=thin
-		}
+		})
 	
 	# BFS-style random spread from origin
 	var frontier = [pos]
@@ -435,10 +488,10 @@ func create_steam(pos: Vector2i):
 					var density = max(1, 3 - _wave)
 					var turns = 6 + randi() % 3 - _wave
 					if not main._steam_tiles.has(npos) or main._steam_tiles[npos].turns_remaining < turns:
-						main._steam_tiles[npos] = {
+						main._steam_tiles[npos] = Credit.mark(main, {
 							"turns_remaining": max(2, turns),
 							"density": density
-						}
+						})
 					next_frontier.append(npos)
 		frontier = next_frontier
 	
@@ -492,6 +545,7 @@ func process_steam():
 					"turns_remaining": max(1, data.turns_remaining - 1),
 					"density": max(1, density - 1)
 				}
+				if Credit.is_marked(data): new_steam[npos][Credit.MARK] = true
 	
 	for pos in to_remove:
 		main._steam_tiles.erase(pos)
@@ -512,7 +566,7 @@ func process_steam():
 		if not is_instance_valid(entity):
 			continue
 		var entity_grid = main.tile_map.local_to_map(entity.position)
-		if not main._steam_tiles.has(entity_grid):
+		if not main._steam_tiles.has(entity_grid) or main.CrystalWard.keeps_off(main, entity, "蒸気"):
 			continue
 		
 		var entity_id = entity.get_instance_id()
@@ -520,7 +574,9 @@ func process_steam():
 		current_exposure[entity_id] = turns_in_steam
 		
 		if turns_in_steam >= 2 and entity.has_method("take_damage"):
+			var before = Credit.lend(main, Credit.is_marked(main._steam_tiles[entity_grid]))
 			entity.take_damage(1, null, ["steam"])
+			Credit.give_back(main, before)
 			if main.has_node("/root/LogUI"):
 				var entity_name = entity.name
 				if "enemy_name" in entity:
@@ -636,10 +692,10 @@ func trigger_trap(pos: Vector2i, entity: Node):
 func create_poison_gas(pos: Vector2i):
 	# Gas-like random spread from origin
 	if pos.x >= 0 and pos.x < main.MAP_WIDTH and pos.y >= 0 and pos.y < main.MAP_HEIGHT:
-		main._poison_gas_tiles[pos] = {
+		main._poison_gas_tiles[pos] = Credit.mark(main, {
 			"turns_remaining": 10,
 			"density": 3
-		}
+		})
 	
 	var frontier = [pos]
 	var visited = {pos: true}
@@ -664,10 +720,10 @@ func create_poison_gas(pos: Vector2i):
 					var density = max(1, 3 - _wave)
 					var turns = 8 + randi() % 3 - _wave
 					if not main._poison_gas_tiles.has(npos) or main._poison_gas_tiles[npos].turns_remaining < turns:
-						main._poison_gas_tiles[npos] = {
+						main._poison_gas_tiles[npos] = Credit.mark(main, {
 							"turns_remaining": max(2, turns),
 							"density": density
-						}
+						})
 					next_frontier.append(npos)
 		frontier = next_frontier
 	
@@ -715,6 +771,7 @@ func process_poison_gas():
 					"turns_remaining": max(1, data.turns_remaining - 1),
 					"density": max(1, density - 1)
 				}
+				if Credit.is_marked(data): new_gas[npos][Credit.MARK] = true
 	
 	for pos in to_remove:
 		main._poison_gas_tiles.erase(pos)
@@ -733,7 +790,7 @@ func process_poison_gas():
 		if not is_instance_valid(entity):
 			continue
 		var entity_grid = main.tile_map.local_to_map(entity.position)
-		if not main._poison_gas_tiles.has(entity_grid):
+		if not main._poison_gas_tiles.has(entity_grid) or main.CrystalWard.keeps_off(main, entity, "毒ガス"):
 			continue
 		
 		var entity_id = entity.get_instance_id()
@@ -741,6 +798,7 @@ func process_poison_gas():
 		current_exposure[entity_id] = turns_in_gas
 		
 		if turns_in_gas >= 1 and entity.has_method("take_damage"):
+			var before = Credit.lend(main, Credit.is_marked(main._poison_gas_tiles[entity_grid]))
 			entity.take_damage(2, null, ["poison"])
 			if main.has_node("/root/LogUI"):
 				var entity_name = entity.name
@@ -753,6 +811,7 @@ func process_poison_gas():
 			# Apply poison status effect if it exists
 			if entity.has_method("apply_effect"):
 				entity.apply_effect("poison", {"duration": 5, "damage": 1})
+			Credit.give_back(main, before)
 				
 	main._poison_gas_exposure = current_exposure
 	

@@ -15,173 +15,13 @@ const WALL_DARK = Color(0.16, 0.16, 0.17, 1.0)
 const WALL_BASE = Color(0.34, 0.34, 0.36, 1.0)
 const WALL_HIGHLIGHT = Color(0.53, 0.52, 0.50, 1.0)
 
-# Water animation state
+# The baked picture of every tile, side by side. Nothing repaints it while the
+# game runs: water, molten rock and crystal move in the shader (TerrainLook).
 var _combined_image: Image = null
-var _atlas_source: TileSetAtlasSource = null
-var _water_anim_time: float = 0.0
-var _water_update_timer: float = 0.0
-const WATER_UPDATE_INTERVAL: float = 0.25 # Update every 250ms
 
 func setup(main: Node2D):
 	main_node = main
 	tile_map = main.tile_map
-
-func _process(delta):
-	if _combined_image == null or _atlas_source == null:
-		return
-	_water_update_timer += delta
-	if _water_update_timer >= WATER_UPDATE_INTERVAL:
-		_water_update_timer = 0.0
-		_water_anim_time += WATER_UPDATE_INTERVAL
-		_animate_water()
-
-func _animate_water():
-	var time_sec = _water_anim_time
-	
-	# ASCII tilde ~ glyph bitmap (7 rows x 5 cols)
-	var wave_bitmap = [
-		".....",
-		".#.#.",
-		"#.#.#",
-		".....",
-		".#.#.",
-		"#.#.#",
-		"....."
-	]
-	
-	# Calculate animation offset (horizontal wave movement)
-	var x_offset = int(time_sec * 8.0) % 64  # ~8 pixels/sec scroll
-	
-	# Water colors
-	var bg_water = Color(0.02, 0.04, 0.08, 1.0)  # Dark blue background
-	var base_water = Color(0.35, 0.62, 0.95, 1.0)  # ASCII ~ foreground color
-	
-	# Glyph drawing parameters (matching _draw_ascii_char)
-	var scale = 4
-	var origin = Vector2i(6, 2)
-	
-	# Regenerate each of the 16 water tiles with ASCII-style animated waves
-	for mask in range(16):
-		for x in range(TILE_SIZE):
-			for y in range(TILE_SIZE):
-				var center = Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0)
-				var radius = TILE_SIZE/2.0
-				var pos = Vector2(x + 0.5, y + 0.5)
-				var dist = pos.distance_to(center)
-				var in_shape = false
-				
-				if dist <= radius: in_shape = true
-				
-				if (mask & 1) and y < center.y and abs(x - center.x) < radius: in_shape = true
-				if (mask & 2) and x >= center.x and abs(y - center.y) < radius: in_shape = true
-				if (mask & 4) and y >= center.y and abs(x - center.x) < radius: in_shape = true
-				if (mask & 8) and x < center.x and abs(y - center.y) < radius: in_shape = true
-				
-				if in_shape:
-					# Determine if this pixel is part of the ~ glyph
-					# Map pixel to glyph bitmap coordinates with horizontal scroll
-					var gx = (x - origin.x) / scale
-					var gy = (y - origin.y) / scale
-					
-					# Apply horizontal scroll animation to glyph x
-					var scroll_offset = int(floor(time_sec * 4.0)) % 5
-					gx = (gx - scroll_offset + 5) % 5
-					
-					var is_char_pixel = false
-					if gy >= 0 and gy < wave_bitmap.size():
-						var row = wave_bitmap[gy]
-						if gx >= 0 and gx < row.length():
-							is_char_pixel = row.substr(gx, 1) == "#"
-					
-					var c: Color
-					if is_char_pixel:
-						# ASCII wave character with shimmer effect
-						# Time-based brightness variation for shimmer
-						var shimmer = sin(float(x) * 0.3 + float(y) * 0.2 + time_sec * 3.0) * 0.08
-						# Per-pixel noise for subtle texture variation
-						var noise_seed = mask * 100 + int(time_sec * 2.0)
-						var noise_val = _hash_noise(x, y, noise_seed)
-						var noise_shade = (noise_val - 0.5) * 0.06
-						
-						var shade = shimmer + noise_shade
-						c = base_water.lightened(max(shade, 0.0)).darkened(max(-shade, 0.0))
-					else:
-						# Background water with subtle shimmer
-						var bg_shimmer = sin(float(x) * 0.5 + float(y) * 0.3 + time_sec * 2.0) * 0.03
-						c = bg_water.lightened(max(bg_shimmer, 0.0)).darkened(max(-bg_shimmer, 0.0))
-					
-					# Calculate pixel position in the combined image
-					var px = (18 + mask) * TILE_SIZE + x
-					var py = y
-					_combined_image.set_pixel(px, py, c)
-	
-	# Animate crystal tiles (indices 43 and 46..61) with magical sparkling & pulse
-	_animate_crystals(time_sec)
-	
-	# Update the texture with the modified combined image
-	_atlas_source.texture = ImageTexture.create_from_image(_combined_image)
-
-func _animate_crystals(time_sec: float):
-	var crystal_glyph = [
-		"#...#",
-		".#.#.",
-		"..#..",
-		"#####",
-		"..#..",
-		".#.#.",
-		"#...#"
-	]
-	var scale = 4
-	var origin = Vector2i(6, 2)
-	
-	# A slow, shallow shimmer (not a flashing pulse): the crystal catches the
-	# light and lets it go again, every few seconds.
-	var pulse = (sin(time_sec * 1.4) + 1.0) * 0.5
-	var base_bg = Color(0.03, 0.05, 0.12, 1.0)
-	var glow_intensity = 0.05 + pulse * 0.07
-	
-	# Crystal foreground: cyan-blue, warming slightly towards white at the crest
-	var crystal_fg = Color(0.45, 0.85, 1.0, 1.0).lerp(Color(1.0, 1.0, 1.2, 1.0), pulse * 0.4)
-	
-	# Tile indices to update: 43 (single tile) and 46..61 (autotiles)
-	var target_indices = [43]
-	for m in range(16):
-		target_indices.append(46 + m)
-		
-	for idx in target_indices:
-		for x in range(TILE_SIZE):
-			for y in range(TILE_SIZE):
-				var px = idx * TILE_SIZE + x
-				var py = y
-				
-				# Subtle sparkling background
-				var bg_sparkle = sin(float(x * 3 + y * 5) + time_sec * 6.0) * 0.04
-				var bg_c = base_bg.lightened(max(0.0, bg_sparkle + pulse * 0.06))
-				
-				# Soft radial glow around crystal center
-				var dist_center = Vector2(x - TILE_SIZE/2.0, y - TILE_SIZE/2.0).length()
-				if dist_center < TILE_SIZE/2.0:
-					var g_alpha = glow_intensity * (1.0 - dist_center / (TILE_SIZE/2.0))
-					bg_c = bg_c.lerp(Color(0.4, 0.8, 1.0, 1.0), g_alpha)
-					
-				# Glyph pixel check
-				var gx = (x - origin.x) / scale
-				var gy = (y - origin.y) / scale
-				var is_glyph = false
-				if gy >= 0 and gy < crystal_glyph.size() and gx >= 0 and gx < crystal_glyph[gy].length():
-					is_glyph = crystal_glyph[gy].substr(gx, 1) == "#"
-					
-				if is_glyph:
-					var dy = y % scale
-					var final_c = crystal_fg
-					if dy == 0:
-						final_c = final_c.lightened(0.3) # 3D top shine
-					elif dy == scale - 1:
-						final_c = final_c.darkened(0.2)
-					_combined_image.set_pixel(px, py, final_c)
-				else:
-					_combined_image.set_pixel(px, py, bg_c)
-
 
 func create_tileset():
 	var tileset = TileSet.new()
@@ -570,9 +410,7 @@ func create_tileset():
 	combined_image.blit_rect(wood_image, Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(90 * TILE_SIZE, 0))
 	combined_image.blit_rect(_make_plank_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(MapDefinitions.PLANK_ATLAS * TILE_SIZE, 0))
 	
-	# Store references for water animation
 	_combined_image = combined_image
-	_atlas_source = source
 	
 	source.texture = ImageTexture.create_from_image(combined_image)
 	
@@ -1053,8 +891,9 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 		"door_locked": {"char": "+", "fg": Color(0.55, 0.62, 1.0, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
 		"ice": {"char": "_", "fg": Color(0.72, 0.92, 1.0, 1.0), "bg": Color(0.02, 0.05, 0.07, 1.0)},
 		"lava": {"char": "~", "fg": Color(1.0, 0.28, 0.08, 1.0), "bg": Color(0.10, 0.02, 0.01, 1.0)},
-		"crystal": {"char": "*", "fg": Color(0.72, 0.95, 1.0, 1.0), "bg": Color(0.02, 0.03, 0.05, 1.0)},
+		"crystal": {"char": "*", "fg": Color(0.48, 0.86, 1.0, 1.0), "bg": Color(0.02, 0.03, 0.05, 1.0)},
 		"pit": {"char": " ", "fg": Color(0.42, 0.50, 0.88, 1.0), "bg": Color(0.12, 0.18, 0.45, 1.0)},
+		"road": {"char": "cobble", "fg": Color(0.37, 0.345, 0.305, 1.0), "bg": Color(0.03, 0.028, 0.025, 1.0)},
 		"tree": {"char": "T", "fg": Color(0.28, 0.78, 0.28, 1.0), "bg": Color(0.02, 0.04, 0.02, 1.0)},
 		"tree_fruit": {"char": "Y", "fg": Color(0.65, 0.95, 0.35, 1.0), "bg": Color(0.02, 0.04, 0.02, 1.0)},
 		"rock": {"char": "^", "fg": Color(0.70, 0.68, 0.66, 1.0), "bg": Color(0.025, 0.025, 0.03, 1.0)}
@@ -1072,7 +911,7 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 	_blit_ascii_tile(combined_image, 38, specs["door_locked"])
 	combined_image.blit_rect(_make_ice_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(39 * TILE_SIZE, 0))
 	_blit_ascii_tile(combined_image, 40, specs["lava"])
-	# Index 41 (ash, the paved road) keeps its procedural tile
+	_blit_ascii_tile(combined_image, 41, specs["road"])
 	combined_image.blit_rect(_make_volcanic_ash_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(42 * TILE_SIZE, 0))
 	_blit_ascii_tile(combined_image, 43, specs["crystal"])
 	_blit_ascii_tile(combined_image, 44, specs["stairs_down"])

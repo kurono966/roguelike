@@ -65,7 +65,7 @@ func check_rules():
 	check("blue resonance I adds max HP", blue1.max_hp == 5 and blue1.defense == 2, str(blue1))
 	check("blue resonance II replaces I", blue2.max_hp == 12 and blue2.defense == 4 + 2, str(blue2))
 	var red2 = ConnectorRules.effects({"red": 2}, {"red": 1})
-	check("red edges scale with affinity, resonance adds penetration", red2.attack == 4 and is_equal_approx(red2.penetration_bonus, 0.10), str(red2))
+	check("red edges and their resonance scale with affinity", red2.attack == 4 and is_equal_approx(red2.penetration_bonus, 0.11), str(red2))
 	var mixed = ConnectorRules.effects({"red": 1, "blue": 1, "yellow": 1, "purple": 1})
 	check("four colours give harmony", ConnectorRules.has_harmony({"red": 1, "blue": 1, "yellow": 1, "purple": 1}) and is_equal_approx(mixed.hit_bonus, 0.03 + 0.05) and is_equal_approx(mixed.crit_bonus, 0.03 + 0.05))
 	check("three colours do not", not ConnectorRules.has_harmony({"red": 3, "blue": 1, "yellow": 1}))

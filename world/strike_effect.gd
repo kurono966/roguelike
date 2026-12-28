@@ -6,7 +6,8 @@ extends Node2D
 #
 # Kinds: "fire" (the furnace's waves, streaks of flame), "burst" (outwards from
 # its middle), "water" (rolls along its way), "stone", "vine", "light" (a ray),
-# and the player's own: "rune", "vortex" (winds in on its middle), "recall".
+# and the player's own: "rune", "vortex" (winds in on its middle), "recall",
+# "swap".
 
 const RISE = 0.09
 const HOLD = 0.24
@@ -24,11 +25,12 @@ const COLORS = { # from the ground to the tip; the last one tints the ground
 	"rune": [Color("ffffff"), Color("a8dcff"), Color("4a8cff"), Color("7fc4ff")],
 	"vortex": [Color("ffffff"), Color("cfc6ff"), Color("8f7dff"), Color("b3a6ff")],
 	"recall": [Color("ffffff"), Color("a9f5e8"), Color("3fc4b2"), Color("7be8d8")],
+	"swap": [Color("ffffff"), Color("f0ccff"), Color("b45fe0"), Color("e3a8ff")],
 }
-const HEIGHT = {"fire": 11, "burst": 13, "water": 8, "stone": 10, "vine": 12, "light": 6, "rune": 13, "vortex": 0, "recall": 18} # blocks
+const HEIGHT = {"fire": 11, "burst": 13, "water": 8, "stone": 10, "vine": 12, "light": 6, "rune": 13, "vortex": 0, "recall": 18, "swap": 16} # blocks
 const SPIKE = [0.0, 0.35, 0.7, 1.0, 0.8, 0.5, 0.25, 0.0]
-const PITCH = {"fire": 1.0, "burst": 0.75, "water": 1.25, "stone": 0.6, "vine": 1.5, "light": 2.0, "rune": 0.85, "vortex": 1.8, "recall": 2.4}
-const SHAKE = {"burst": 6.0, "stone": 5.0, "rune": 6.0, "vortex": 0.0, "recall": 0.0}
+const PITCH = {"fire": 1.0, "burst": 0.75, "water": 1.25, "stone": 0.6, "vine": 1.5, "light": 2.0, "rune": 0.85, "vortex": 1.8, "recall": 2.4, "swap": 2.1}
+const SHAKE = {"burst": 6.0, "stone": 5.0, "rune": 6.0, "vortex": 0.0, "recall": 0.0, "swap": 0.0}
 static var _sound: AudioStreamWAV
 
 var main
@@ -110,7 +112,7 @@ func _draw_rising(cell: Vector2i, t: float, tints: Array):
 			"water": tall = roundi(HEIGHT.water * (0.8 + 0.2 * chance) * up)
 			"stone": tall = roundi(HEIGHT.stone * SPIKE[column] * up)
 			"vine": tall = roundi(HEIGHT.vine * (0.6 + 0.4 * chance) * up) if column in [1, 3, 6] else 0
-			"recall": tall = roundi(HEIGHT.recall * (0.6 + 0.4 * chance) * up) if column in [2, 3, 4, 5] else 0
+			"recall", "swap": tall = roundi(HEIGHT[kind] * (0.6 + 0.4 * chance) * up) if column in [2, 3, 4, 5] else 0
 		for row in tall:
 			var part = float(row) / tall
 			var tint: Color = tints[0] if part < 0.4 else (tints[1] if part < 0.78 else tints[2])

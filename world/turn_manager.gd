@@ -12,6 +12,9 @@ const FallenHeroes = preload("res://world/fallen_heroes.gd")
 const SealWardens = preload("res://world/seal_wardens.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
 const CellType = MapDefinitions.CellType
+const Credit = preload("res://world/credit.gd")
+const AppearGlow = preload("res://actors/enemy/appear_glow.gd")
+const HeldCreature = preload("res://world/held_creature.gd")
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
 const TILE_SIZE = MapDefinitions.TILE_SIZE
@@ -44,6 +47,7 @@ func end_player_turn(action_id: String = ""):
 		if main_node.has_node("/root/LogUI"):
 			main_node.get_node("/root/LogUI").add_log("スイマーボーナス: もう1回行動できる！", Color(0.3, 0.8, 1.0))
 		
+		AppearGlow.take_stock(main_node)
 		main_node._current_game_state = main_node.TurnPhase.PLAYER_TURN
 		return
 
@@ -53,6 +57,7 @@ func end_player_turn(action_id: String = ""):
 	if player and player.has_method("on_turn_end"):
 		player.on_turn_end()
 	
+	Credit.begin_world_turn(main_node)
 	main_node._current_game_state = main_node.TurnPhase.ENEMY_TURN
 	main_node._turn_count += 1
 	var arrival_every = main_node.SPAWN_INTERVAL
@@ -112,6 +117,8 @@ func start_player_turn():
 			if floor_epoch != main_node._floor_epoch: return
 			return
 
+	Credit.end_world_turn(main_node)
+	AppearGlow.take_stock(main_node)
 	main_node._current_game_state = main_node.TurnPhase.PLAYER_TURN
 
 func process_enemy_turns():
@@ -477,6 +484,7 @@ func process_enemy_turns():
 		await main_node.campaign.arts.tick()
 		if floor_epoch != main_node._floor_epoch: return
 	Epithets.announce(main_node)
+	HeldCreature.tick(main_node)
 
 	await start_player_turn()
 	if floor_epoch != main_node._floor_epoch: return

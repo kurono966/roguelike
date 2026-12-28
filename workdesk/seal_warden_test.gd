@@ -25,6 +25,8 @@ func foes(id := "") -> Array:
 # A bare hall with the keeper of `branch` some way off from the player.
 func meet(branch: int, gap := Vector2i(3, 0), ground := C.FLOOR):
 	for enemy in foes(): enemy.free()
+	for group in ["npcs", "items"]: # whatever the village had here would stand in the way
+		for node in get_nodes_in_group(group): node.free()
 	main._traps.clear()
 	main._burning_grass.clear()
 	main._frozen_tiles.clear()
@@ -77,7 +79,7 @@ func run():
 	check("a keeper is sturdy", keeper.max_hp == Wardens.HP and keeper.hp == keeper.max_hp and keeper.attack_power == Wardens.ATTACK)
 	campaign.cores.assign([2, 3])
 	keeper = meet(0)
-	check("and sturdier with every core taken", keeper.max_hp == Wardens.HP + 2 * Wardens.HP_PER_CORE and keeper.attack_power == Wardens.ATTACK + 2)
+	check("and sturdier with every core taken", keeper.max_hp == Wardens.HP + 2 * Wardens.HP_PER_CORE and keeper.attack_power == Wardens.ATTACK + 2 * Wardens.ATTACK_PER_CORE)
 	campaign.cores.clear()
 	for branch in campaign.DOMAINS:
 		keeper = meet(branch)

@@ -106,7 +106,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Block input if major UI is open
 	var game_ui = get_node_or_null("/root/GameUI")
 	if game_ui:
-		if game_ui.is_visible or game_ui.is_skill_visible or game_ui.is_status_visible or game_ui.help_ui.visible or game_ui.dialog_menu.visible or game_ui.is_trade_visible:
+		if game_ui.is_visible or game_ui.is_skill_visible or game_ui.is_status_visible or game_ui.help_ui.visible or game_ui.dialog_menu.visible or game_ui.is_trade_visible or game_ui.pause_menu.is_open:
 			return
 
 	# 画面の拡大縮小（ターンを消費しない。照準中や自動移動中も使える）
@@ -186,9 +186,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			asp.play()
 			get_tree().create_timer(0.1).timeout.connect(asp.queue_free)
 
-	# UI Toggles. Esc opens the inventory too, but first of all it ends aiming and looking around.
-	var ends_targeting = main_node.target_manager and main_node.target_manager.is_active() and event.is_action_pressed("ui_cancel")
-	if event.is_action_pressed("toggle_inventory") and not ends_targeting:
+	# Esc ends aiming and looking around (below), then walking and resting that go on
+	# by themselves; with nothing left to end it opens the pause menu.
+	if event.is_action_pressed("ui_cancel") and not (main_node.target_manager and main_node.target_manager.is_active()):
+		if main_node._is_auto_moving or main_node._is_path_following or main_node._is_resting or main_node._is_auto_exploring:
+			main_node._cancel_active_auto_movement()
+		else:
+			GameUI.pause_menu.open(main_node)
+		get_viewport().set_input_as_handled()
+		return
+
+	# UI Toggles
+	if event.is_action_pressed("toggle_inventory"):
 		GameUI.toggle_ui()
 		get_viewport().set_input_as_handled()
 		return
@@ -472,6 +481,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if event is InputEventKey and event.pressed and not event.is_echo():
+		# The world map, there and back
+		if event.keycode == KEY_M:
+			main_node.toggle_world_map()
+			get_viewport().set_input_as_handled()
+			return
+
 		# Zoom out (To world map)
 		if event.keycode == KEY_COMMA or event.keycode == KEY_LESS or event.unicode == 60:
 			if main_node.has_method("_zoom_out_to_world_map"):
@@ -490,7 +505,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if main_node._is_on_world_map:
 			if event.keycode in [KEY_Q, KEY_E, KEY_Z, KEY_G, KEY_B, KEY_C, KEY_D, KEY_R, KEY_V, KEY_F, KEY_P]:
 				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("ワールドマップではそのアクションを行えません。", Color.GRAY)
+					main_node.get_node("/root/LogUI").add_log("世界地図の上では、それはできない。（M か Enter で、いまいる土地に降りる）", Color.GRAY)
 				get_viewport().set_input_as_handled()
 				return
 

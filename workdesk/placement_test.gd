@@ -123,7 +123,8 @@ func run():
 	for branch in total:
 		var t = total[branch]
 		check("dungeon %d is peopled" % branch, t.enemies >= 90 and t.wrong == 0, str(t))
-		check("dungeon %d has its things, each on its own tile" % branch, t.things >= 35 and t.badly == 0 and t.same == 0, str(t))
+		# Every room has an even chance: 54 on average over eight floors, 33 once in a while.
+		check("dungeon %d has its things, each on its own tile" % branch, t.things >= 25 and t.badly == 0 and t.same == 0, str(t))
 		check("dungeon %d: %s" % [branch, "most things can be walked to"], t.beyond * (2 if branch == 2 else 8) < t.things, str(t))
 	check("in the water dungeon a good part live in the water", total[2].wet * 6 > total[2].enemies, str(total[2]))
 

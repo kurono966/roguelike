@@ -1,18 +1,10 @@
 extends "res://world/elevation_overlay.gd"
 
-var _elapsed = 0.0
-
 func _init():
 	var foreground_material = ShaderMaterial.new()
 	foreground_material.shader = preload("res://world/terrain_foreground.gdshader")
 	material = foreground_material
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-
-func _process(delta: float):
-	_elapsed += delta
-	if _elapsed >= 0.25:
-		_elapsed = 0.0
-		queue_redraw() # The atlas texture is replaced by water/crystal animation.
 
 func _draw():
 	if not is_instance_valid(main) or main._is_on_world_map: return

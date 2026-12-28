@@ -34,6 +34,56 @@ static func panel_style(margin: int = 12, solid: bool = false) -> StyleBoxFlat:
 	return style
 
 
+## Frames of the HUD and of the larger windows: the same dark surface with some
+## depth to it. A soft shadow around it, a double hairline, brass at the corners.
+const FRAME_SHADOW := 7
+static var _frames := {}
+
+
+static func frame(margin: int = 12, solid: bool = false) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = _frame_texture(solid)
+	style.set_texture_margin_all(FRAME_SHADOW + 14)
+	style.set_expand_margin_all(FRAME_SHADOW)
+	style.set_content_margin_all(margin)
+	return style
+
+
+static func _frame_texture(solid: bool) -> Texture2D:
+	if _frames.has(solid):
+		return _frames[solid]
+	var side := 64
+	var far := side - FRAME_SHADOW * 2 - 1
+	var body := PANEL_SOLID if solid else PANEL
+	var image := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	for x in side:
+		for y in side:
+			var p := Vector2i(x - FRAME_SHADOW, y - FRAME_SHADOW)
+			var from := Vector2i(mini(p.x, far - p.x), mini(p.y, far - p.y)) # in from the nearest edges
+			var edge := mini(from.x, from.y)
+			var color: Color
+			if edge < 0 or from.x + from.y < 1:
+				var out := Vector2(maxi(0, -from.x), maxi(0, -from.y)).length()
+				color = Color(0, 0, 0, 0.34 * pow(clampf(1.0 - out / FRAME_SHADOW, 0.0, 1.0), 2.0))
+			elif edge == 0:
+				color = LINE.lightened(0.10) if p.y == 0 else LINE
+				if maxi(from.x, from.y) <= 9:
+					color = LINE.lerp(ACCENT, 0.62 - 0.05 * maxi(from.x, from.y))
+			elif edge == 1:
+				color = Color(body.darkened(0.45), body.a)
+			elif edge == 2:
+				color = Color(LINE.darkened(0.42), body.a)
+			else:
+				# Lighter at the top, as if lit from there.
+				var down := clampf(float(p.y - 14) / float(far - 28), 0.0, 1.0)
+				color = Color(body.lightened(0.028).lerp(body.darkened(0.22), down), body.a)
+				if from == Vector2i(4, 4):
+					color = Color(LINE.lerp(ACCENT, 0.5), 1.0)
+			image.set_pixel(x, y, color)
+	_frames[solid] = ImageTexture.create_from_image(image)
+	return _frames[solid]
+
+
 static func line_style(color: Color = LINE, left_only: bool = false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0, 0, 0, 0)
@@ -136,8 +186,31 @@ static func mute(color: Color, saturation: float = 0.5, max_value: float = 0.78)
 	return Color.from_hsv(color.h, color.s * saturation, minf(color.v, max_value), color.a)
 
 
-static func modal_style(margin: int = 24) -> StyleBoxFlat:
-	return panel_style(margin, true)
+static func modal_style(margin: int = 24) -> StyleBoxTexture:
+	return frame(margin, true)
+
+
+## One line of a list of choices: bare text, with a brass bar beside the one in focus.
+static func style_option(button: Button) -> void:
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0, 0, 0, 0)
+	normal.content_margin_left = 14
+	var active := StyleBoxFlat.new()
+	active.bg_color = Color(ACCENT, 0.08)
+	active.border_width_left = 2
+	active.border_color = ACCENT
+	active.content_margin_left = 18
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("disabled", normal)
+	button.add_theme_stylebox_override("hover", active)
+	button.add_theme_stylebox_override("pressed", active)
+	button.add_theme_stylebox_override("focus", active)
+	button.add_theme_color_override("font_color", TEXT_DIM)
+	button.add_theme_color_override("font_hover_color", TEXT)
+	button.add_theme_color_override("font_focus_color", TEXT)
+	button.add_theme_color_override("font_disabled_color", TEXT_FAINT)
+	button.mouse_entered.connect(button.grab_focus)
 
 
 static func style_button(button: Button, emphasis: bool = false) -> void:

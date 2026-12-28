@@ -9,8 +9,8 @@ const SkillDatabase = preload("res://skills/skill_database.gd")
 
 const GROUPS = [["level"], SkillPath.STATS, SkillPath.COLORS]
 const GROUP_TITLES = ["", "能力（レベルごとに1つ）", "コネクタの色（レベルごとに1つ）"]
-const HEAD := 46.0
-const DETAIL := 146.0
+const HEAD := 44.0
+const DETAIL := 142.0
 const NAME_W := 122.0
 const LEVELS_W := 72.0
 const SHORT_W := 34.0 # the "+3" after a bar
@@ -66,7 +66,7 @@ func toggle_goal():
 
 # ---------------------------------------------------------------- layout
 
-func _row_height() -> float: return clampf(floorf((size.y - HEAD - DETAIL) / maxi(1, rows.size())), 16.0, 26.0)
+func _row_height() -> float: return clampf(floorf((size.y - HEAD - DETAIL) / maxi(1, rows.size())), 14.0, 26.0)
 func _detail_top() -> float: return HEAD + _row_height() * rows.size() + 10.0
 func _row_at(at: Vector2) -> int:
 	var index = int(floorf((at.y - HEAD) / _row_height()))
@@ -123,17 +123,18 @@ func _draw_row(index: int, columns: Dictionary):
 	var row = rows[index]
 	var height = _row_height()
 	var top = HEAD + index * height
-	var base = top + height * 0.5 + 6
+	var letters = mini(16, int(height) - 2) # so that crowded rows do not touch
+	var base = top + height * 0.5 + letters * 0.375
 	var is_goal = SkillPath.goal(player_ref) == row.id
 	if row.id == selected: draw_rect(Rect2(0, top, size.x, height), Color(UiPalette.ACCENT, 0.13))
 	elif index == _hover: draw_rect(Rect2(0, top, size.x, height), Color(1, 1, 1, 0.05))
 	elif index % 2 == 1: draw_rect(Rect2(0, top, size.x, height), Color(1, 1, 1, 0.014))
 	if is_goal: PointBar.draw_goal(self, Vector2(7, top + height * 0.5))
-	_text(row.name, Vector2(17, base), 16, UiPalette.TEXT_FAINT if row.learned else (UiPalette.TEXT if row.id == selected or is_goal else Color(UiPalette.TEXT, 0.8)))
+	_text(row.name, Vector2(17, base), letters, UiPalette.TEXT_FAINT if row.learned else (UiPalette.TEXT if row.id == selected or is_goal else Color(UiPalette.TEXT, 0.8)))
 	if row.learned:
-		_text("習得済", Vector2(NAME_W, base), 15, UiPalette.TEXT_FAINT)
+		_text("習得済", Vector2(NAME_W, base), mini(15, letters), UiPalette.TEXT_FAINT)
 	else:
-		_text("あと%d" % row.levels, Vector2(NAME_W, base), 16, UiPalette.ACCENT if row.levels <= 3 else UiPalette.TEXT_DIM)
+		_text("あと%d" % row.levels, Vector2(NAME_W, base), letters, UiPalette.ACCENT if row.levels <= 3 else UiPalette.TEXT_DIM)
 	var block = Vector2(columns.block, minf(12.0, height - 8.0))
 	for key in row.need:
 		var hue = PointBar.hue(key)

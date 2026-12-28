@@ -11,14 +11,8 @@ const MAX_LINES = 250  # 履歴として保持する行数
 enum DisplayMode { NORMAL, EXPANDED, HIDDEN }
 var display_mode: DisplayMode = DisplayMode.NORMAL
 
-func get_panel_style() -> StyleBoxFlat:
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color(0.066, 0.064, 0.062, 0.9) # Dark translucent
-	style.set_border_width_all(1)
-	style.border_color = Color(0.21, 0.2, 0.19, 1.0) # Muted metallic
-	style.set_corner_radius_all(2)
-	style.set_content_margin_all(8)
-	return style
+func get_panel_style() -> StyleBox:
+	return UiPalette.frame(8)
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -138,7 +132,7 @@ func _get_log_context() -> String:
 	return "%s / T%d" % [floor_name, main._turn_count]
 
 func _is_detail_message(message: String) -> bool:
-	for prefix in ["適応力：", "HP回復 +", "MP回復 +", "水の中で傷が癒える", "結晶の魔力でMPが回復した", "装備変更:", "遠距離武器が再使用可能", "'H'", "'L'"]:
+	for prefix in ["適応力：", "HP回復 +", "MP回復 +", "水の中で傷が癒える", "結晶の魔力でMPが回復した", "結晶の守り：", "装備変更:", "遠距離武器が再使用可能", "'H'", "'L'"]:
 		if message.begins_with(prefix): return true
 	return message.contains("ターゲットを選択してください") or message.ends_with("のターゲットを選択してください")
 

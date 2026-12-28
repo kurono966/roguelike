@@ -1,7 +1,7 @@
 extends Control
 
 const CURSOR_SOUND = preload("res://assets/sounds/movecursor.mp3")
-const TILE := 32.0
+const GroundShadow = preload("res://actors/ground_shadow.gd")
 
 @onready var content: VBoxContainer = $Content
 @onready var menu: VBoxContainer = $Content/Menu
@@ -16,31 +16,17 @@ var _flicker := 1.0
 var _leaving := false
 var _cursor_player: AudioStreamPlayer
 var _ready_for_sound := false
-var _glow: GradientTexture2D
+var _floor: ColorRect
+var _hero: Node2D
 var _records: Array = [] # what can be gone on from, the latest first
 var _continue: Button
 var _detail: Label # says which record 「つづきから」 would open
 var _picker: VBoxContainer
 
 
-func _glow_texture() -> GradientTexture2D:
-	if _glow == null:
-		var g := Gradient.new()
-		g.set_color(0, Color(0.62, 0.4, 0.2, 0.16))
-		g.set_color(1, Color(0.62, 0.4, 0.2, 0.0))
-		g.add_point(0.45, Color(0.55, 0.35, 0.18, 0.05))
-		_glow = GradientTexture2D.new()
-		_glow.gradient = g
-		_glow.fill = GradientTexture2D.FILL_RADIAL
-		_glow.fill_from = Vector2(0.5, 0.5)
-		_glow.fill_to = Vector2(0.5, 0.0)
-		_glow.width = 256
-		_glow.height = 256
-	return _glow
-
-
 func _ready():
 	UiPalette.push_hud_hidden(get_tree())
+	_add_floor()
 	_add_continue()
 	_style_text()
 	_style_buttons()
@@ -69,37 +55,53 @@ func _draw():
 	var view := get_viewport_rect().size
 	draw_rect(Rect2(Vector2.ZERO, view), UiPalette.BG)
 
-	# Lantern-lit floor on the right: a grid of faint tiles fading with distance.
-	var center := Vector2(view.x * 0.72, view.y * 0.5)
-	var radius := minf(view.x, view.y) * 0.42
-	var snapped_center := (center / TILE).floor() * TILE + Vector2(TILE, TILE) * 0.5
-	var span := int(ceil(radius / TILE)) + 1
-	for gx in range(-span, span + 1):
-		for gy in range(-span, span + 1):
-			var p := snapped_center + Vector2(gx, gy) * TILE
-			var d := p.distance_to(snapped_center) / radius
-			if d >= 1.0:
-				continue
-			var light := pow(1.0 - d, 2.2) * _flicker
-			var tile_col := Color(0.62, 0.44, 0.26, 0.10 * light)
-			draw_rect(Rect2(p - Vector2(TILE, TILE) * 0.5 + Vector2(1, 1), Vector2(TILE - 2, TILE - 2)), tile_col)
-			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(0.8, 0.66, 0.46, 0.22 * light))
+	# A lantern on the right, on the dungeon's own flagstones (see _add_floor).
+	var center := Vector2(view.x * 0.72, view.y * 0.5).snapped(Vector2(4, 4))
+	_floor.material.set_shader_parameter("lantern", center)
+	_floor.material.set_shader_parameter("radius", minf(view.x, view.y) * 0.56)
+	_floor.material.set_shader_parameter("flicker", _flicker)
+	_hero.position = center - Vector2(16, 16)
+	_hero.modulate = Color(_flicker, _flicker, _flicker)
 
-	# Soft warm glow from a smooth radial gradient.
-	var glow_size := Vector2(radius, radius) * 2.6
-	draw_texture_rect(_glow_texture(), Rect2(snapped_center - glow_size * 0.5, glow_size), false, Color(1, 1, 1, _flicker))
 
-	# The adventurer.
-	var font := get_theme_default_font()
-	var glyph := "@"
-	var size := 40
-	var glyph_size := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-	var pos := snapped_center + Vector2(-glyph_size.x * 0.5, glyph_size.y * 0.3)
-	draw_string(font, pos, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.92, 0.78, 0.55, 0.9 * _flicker))
+# The floor, the adventurer on it, and the frame over both.
+func _add_floor():
+	_floor = ColorRect.new()
+	_floor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_floor.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://assets/shaders/title_floor.gdshader")
+	_floor.material = look
+	add_child(_floor)
+	move_child(_floor, 0)
+	_hero = Node2D.new()
+	_hero.scale = Vector2.ONE
+	var glyph := Sprite2D.new()
+	glyph.texture = AsciiArtGenerator.create_ascii_sprite("@", Color(1.0, 0.80, 0.50), true)
+	glyph.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	glyph.position = Vector2(16, 16)
+	GroundShadow.under(glyph)
+	_hero.add_child(glyph)
+	add_child(_hero)
+	move_child(_hero, 1)
+	var rim := Control.new()
+	rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rim.draw.connect(_draw_rim.bind(rim))
+	add_child(rim)
+	move_child(rim, 2)
 
+
+func _draw_rim(rim: Control):
 	# Hairline frame inset from the screen edge.
 	var inset := 24.0
-	draw_rect(Rect2(Vector2(inset, inset), view - Vector2(inset, inset) * 2.0), Color(UiPalette.LINE, 0.45), false, 1.0)
+	var area := Rect2(Vector2(inset, inset), rim.size - Vector2(inset, inset) * 2.0)
+	rim.draw_rect(area, Color(UiPalette.LINE, 0.6), false, 1.0)
+	rim.draw_rect(area.grow(-4.0), Color(UiPalette.LINE, 0.25), false, 1.0)
+	# Brass at the corners, like the frames in the game.
+	for corner in [[area.position, Vector2(1, 1)], [Vector2(area.end.x, area.position.y), Vector2(-1, 1)], [area.end, Vector2(-1, -1)], [Vector2(area.position.x, area.end.y), Vector2(1, -1)]]:
+		rim.draw_line(corner[0], corner[0] + Vector2(28 * corner[1].x, 0), Color(UiPalette.ACCENT, 0.6), 1.0)
+		rim.draw_line(corner[0], corner[0] + Vector2(0, 28 * corner[1].y), Color(UiPalette.ACCENT, 0.6), 1.0)
 
 
 func _style_text():

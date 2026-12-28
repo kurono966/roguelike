@@ -74,6 +74,10 @@ func _process(delta):
 	queue_redraw()
 
 func _draw():
+	# On the ground like everything else; what hovers or grows flat has no need of it.
+	if not get_kind() in ["flowers", "reeds", "wisp", "ore"]:
+		draw_rect(Rect2(8, 26, 20, 4), Color(0, 0, 0, 0.42))
+		draw_rect(Rect2(12, 30, 12, 2), Color(0, 0, 0, 0.28))
 	var tex = Defs.get_texture(get_kind(), int(entry.get("variant", 0)), spent, _frame)
 	draw_texture_rect(tex, Rect2(Vector2.ZERO, Vector2(32, 32)), false)
 

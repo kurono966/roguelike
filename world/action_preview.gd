@@ -59,6 +59,8 @@ func refresh(target_override = null):
 	if main._is_on_world_map or (ui and (ui.is_visible or ui.is_skill_visible or ui.is_status_visible or ui.help_ui.visible or ui.dialog_menu.visible or ui.is_trade_visible)): return
 	var tm = main.target_manager
 	if tm.is_active():
+		if tm.targeting_skill is Dictionary and tm.targeting_skill.get("id", "") == main.TerrainScoop.ID and not tm.targeting_skill.has("throws"):
+			marks.assign(main.TerrainScoop.within_reach(main))
 		if known(tm.keyboard_target_grid): focus_cell = tm.keyboard_target_grid
 		if tm.is_attack_targeting() and tm.aoe_radius > 0:
 			for x in range(-tm.aoe_radius, tm.aoe_radius + 1):

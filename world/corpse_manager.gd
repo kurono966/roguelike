@@ -53,15 +53,7 @@ func settle(corpse) -> bool:
 	var from: Vector2i = corpse.death_grid
 	var below = FallenItems.floor_below(main) if corpse.hero == "" else "" # a hero stays on the floor they fell on
 	if below == "":
-		var spot = main.terrain_features._nearest_safe_ground(from) if main.terrain_features else from
-		if spot == from:
-			remove_corpse(corpse)
-			return true
-		corpse.death_grid = spot
-		corpse.death_position = Vector2(spot) * MapDefinitions.TILE_SIZE
-		corpse.position = corpse.death_position
-		if corpse.hero != "": main.campaign.heroes.places[corpse.hero].cell = spot
-		refresh_visibility()
+		move_aside(corpse)
 		return true
 	if not fallen.has(below): fallen[below] = []
 	fallen[below].append(_entry(corpse))
@@ -70,6 +62,18 @@ func settle(corpse) -> bool:
 		log_ui.add_log("%s の死体は穴の底へ落ちていった。" % corpse.enemy_name, Color(0.8, 0.8, 0.7))
 	remove_corpse(corpse)
 	return true
+
+# To the nearest solid ground, when it cannot stay where it is.
+func move_aside(corpse):
+	var spot = main.terrain_features._nearest_safe_ground(corpse.death_grid) if main.terrain_features else corpse.death_grid
+	if spot == corpse.death_grid:
+		remove_corpse(corpse)
+		return
+	corpse.death_grid = spot
+	corpse.death_position = Vector2(spot) * MapDefinitions.TILE_SIZE
+	corpse.position = corpse.death_position
+	if corpse.hero != "": main.campaign.heroes.places[corpse.hero].cell = spot
+	refresh_visibility()
 
 func take_fallen(floor_key: String) -> Array:
 	var waiting: Array = fallen.get(floor_key, [])
@@ -271,6 +275,7 @@ func resurrect(corpse):
 	if cell.x < 0: return null
 	var enemy = EnemyScene.instantiate()
 	enemy.apply_definition(definition)
+	preload("res://actors/enemy/foe_strength.gd").give(enemy, main)
 	enemy.enemy_name = preload("res://world/furnace_heat.gd").plain_name(preload("res://actors/enemy/epithets.gd").plain_name(corpse.enemy_name))
 	enemy.position = Vector2(cell) * MapDefinitions.TILE_SIZE
 	enemy.add_to_group("enemies")

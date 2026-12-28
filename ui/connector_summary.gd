@@ -26,11 +26,13 @@ func _details() -> String:
 	var lines = ["接続：同じ色の端子を向かい合わせると成立（虹はどの色とも）"]
 	for color in ConnectorRules.COLORS:
 		var n = int(counts.get(color, 0))
-		var info = ConnectorRules.describe_color(color, n)
-		var line = "%s %d本：%s" % [ConnectorRules.NAMES[color], n, ConnectorRules.format_stats(ConnectorRules.effects({color: n}, affinity))]
+		var points = int(affinity.get(color, 0))
+		var info = ConnectorRules.describe_color(color, n, points)
+		var line = "%s（適性%d）%d本：%s" % [ConnectorRules.NAMES[color], points, n, ConnectorRules.format_stats(ConnectorRules.effects({color: n}, affinity))]
 		if line.ends_with("："): line += "なし"
 		if info.next != "": line += "／" + info.next
 		lines.append(line)
+	lines.append("レベルアップで上げた色ほど、その色の接続・共鳴・混線が強くなる")
 	var harmony = ConnectorRules.format_stats(ConnectorRules.HARMONY)
 	lines.append("四色調和（全色1本以上）：%s%s" % [harmony, "（達成）" if ConnectorRules.has_harmony(counts) else ""])
 	lines.append("混線（違う色どうし）：数値は伸びないが、変わった反応が起きる")

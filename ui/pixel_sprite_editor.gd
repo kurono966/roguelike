@@ -269,7 +269,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	var panel_style := UiPalette.modal_style(22)
+	var panel_style := UiPalette.panel_style(22, true)
 	panel_style.bg_color.a = 1.0 # Opaque: the creation screen must not show through.
 	panel.add_theme_stylebox_override("panel", panel_style)
 	center.add_child(panel)

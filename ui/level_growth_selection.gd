@@ -98,6 +98,7 @@ func refresh():
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if color_turn:
 			button.text += "  [%d → %d]" % [player.get_connector_affinity(option.key), player.get_connector_affinity(option.key) + 1]
+			button.text += "\n今の装備で：" + growth_effect(player, str(option.key))
 			var palette = UiPalette.CONNECTOR
 			button.add_theme_color_override("font_color", palette[option.key])
 			button.add_theme_color_override("font_focus_color", palette[option.key])
@@ -110,6 +111,25 @@ func refresh():
 	hint.text += "\n右は近づくスキル：白いマスが今回増える分、「あと」は習得までのレベル数。"
 	hint.text += "◆ が目標です。" if goal != "" else "K の「覚える」で目標を決めると ◆ が付きます。"
 	(aimed if aimed else buttons.front()).grab_focus()
+
+# What one more point in the colour does with the equipment worn right now:
+# "赤1本 攻撃+4→+5／流れ打ち 威力+4→威力+5".
+static func growth_effect(of, color: String) -> String:
+	var gear = of.equipment_component
+	var now: Dictionary = gear.get_connector_affinities()
+	var then = now.duplicate()
+	then[color] += 1
+	var count = int(gear.get_connector_bonus().get(color, 0))
+	var parts = []
+	if count > 0:
+		parts.append("%s%d本 %s" % [ConnectorRules.NAMES[color], count, ConnectorRules.describe_growth(ConnectorRules.effects({color: count}, now), ConnectorRules.effects({color: count}, then))])
+	else:
+		parts.append("%sの接続なし（1本つなぐと%s）" % [ConnectorRules.NAMES[color], ConnectorRules.format_stats(ConnectorRules.effects({color: 1}, then))])
+	for id in gear.get_link_reaction_ids():
+		var entry = LinkReactions.info(id)
+		if not entry.has("growth") or not color in [entry.a, entry.b]: continue
+		parts.append("%s %s" % [entry.name, LinkReactions.growth_now(id, LinkReactions.crossing_points(id, then))])
+	return "／".join(parts)
 
 # Shows on the button which skills the choice brings closer; true if the goal needs it.
 func _add_growth_hint(button: Button, key: String) -> bool:

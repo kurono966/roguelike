@@ -68,6 +68,17 @@ const DEFS = {
 		"desc": "ゆらゆらと漂う青白い火。触れると何が起きるかわからない。"},
 }
 
+# Those that fire takes hold of: for how many turns, and how readily they hand
+# it on each turn (%). Nothing is left of them. A cactus is too full of water for
+# it; a chest is bound in iron.
+const BURNS = {
+	"flowers": {"turns": 4, "spread": 50}, "reeds": {"turns": 4, "spread": 50},
+	"dead_bush": {"turns": 4, "spread": 70}, "herb": {"turns": 4, "spread": 50},
+	"mushroom": {"turns": 4, "spread": 30}, "berry_bush": {"turns": 6, "spread": 50},
+	"stump": {"turns": 8, "spread": 30}, "fallen_log": {"turns": 8, "spread": 30},
+	"beehive": {"turns": 6, "spread": 30}, "signpost": {"turns": 8, "spread": 30},
+}
+
 # Lines carved on a stele; one is chosen per stone.
 const STELE_LORE = [
 	"「五つの迷宮の底で、核は眠りを守る」",
@@ -135,7 +146,7 @@ static func is_interactive(kind: String) -> bool:
 # ---------------------------------------------------------------- placement
 
 const OPEN_GROUND = [CellType.FLOOR, CellType.GRASS, CellType.VOLCANIC_ASH]
-const EDGE_MARGIN = 4 # area borders blend into the neighbours; keep clear of them
+const EDGE_MARGIN = 1 # the land runs on over the border; only the neighbours of a spot must be within
 
 # Picks spots on a freshly generated surface area. May turn a few open cells into
 # a boulder (stele) or water (well); returns [{kind, x, y, variant}].

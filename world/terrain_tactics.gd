@@ -233,7 +233,7 @@ static func land(main, entity, pos: Vector2i, direction: Vector2i = Vector2i.ZER
 			entity.status_effects["floundering"] = {"duration": 2}
 			if entity.has_method("_update_status_visuals"): entity._update_status_visuals()
 			_log(main, "%s は水に落ちてもがいている！" % _name_of(main, entity), Color(0.5, 0.75, 1.0))
-	if main._burning_grass.has(pos) and not main._is_fire_immune(entity) and entity.has_method("apply_effect"):
+	if main._burning_grass.has(pos) and not main._is_fire_immune(entity) and entity.has_method("apply_effect") and not main.CrystalWard.keeps_off(main, entity, "炎"):
 		entity.apply_effect("burn", {"duration": 3, "damage": 1})
 	if main._traps.has(pos) and main.hazard_manager:
 		main.hazard_manager.trigger_trap(pos, entity)
