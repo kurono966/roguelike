@@ -180,14 +180,14 @@ func _map_numpad_by_position():
 
 # Comes before anything in the game sees the key, menus that pop up included.
 func _let_backspace_cancel(event: InputEvent):
-	if not event is InputEventKey or event.keycode != KEY_BACKSPACE or event.get_modifiers_mask() != 0 or _is_typing(): return
+	if not event is InputEventKey or event.keycode != KEY_BACKSPACE or event.get_modifiers_mask() != 0 or is_typing(): return
 	event.keycode = KEY_ESCAPE
 	event.physical_keycode = KEY_ESCAPE
 	event.key_label = KEY_ESCAPE
 	event.unicode = 0
 
 # In a field for text it goes on deleting letters.
-func _is_typing() -> bool:
+func is_typing() -> bool:
 	for window in [get_window()] + get_window().get_embedded_subwindows():
 		var focus = window.gui_get_focus_owner() if window.visible else null
 		if focus is LineEdit or focus is TextEdit: return true

@@ -41,7 +41,7 @@ func present(player):
 	UiPalette.style_heading(eyebrow, "FALLEN", 12)
 	eyebrow.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	_column.add_child(eyebrow)
-	_add_text("力尽きた", 32, UiPalette.TEXT)
+	_add_text("星図は、ここで途切れている。", 32, UiPalette.TEXT)
 	var rule = ColorRect.new()
 	rule.color = UiPalette.BAD
 	rule.custom_minimum_size = Vector2(40, 1)
@@ -60,7 +60,7 @@ func present(player):
 	lines.append("%s%sは、%sで倒れた。" % [who, "（%s）" % role if role != "" else "", place if place != "" else "旅の途中"])
 	var cause = str(player.last_damage_cause) if "last_damage_cause" in player else ""
 	if cause != "":
-		lines.append("最後に受けたのは、%sの一撃だった。" % cause if not cause in ["炎", "毒", "雷", "冷気"] else "%sに蝕まれ、立ち上がれなかった。" % cause)
+		lines.append("最後に受けたのは、%sの一撃だった。" % cause if not cause in ["炎", "毒", "雷", "冷気", "溶岩"] else "%sに蝕まれ、立ち上がれなかった。" % cause)
 	epitaph = "\n".join(lines)
 	_add_text(epitaph, 18, UiPalette.TEXT_DIM)
 
@@ -70,7 +70,7 @@ func present(player):
 	if main and main.get("campaign"):
 		kills = int(main.campaign.kills)
 		cores = main.campaign.cores.size()
-	_add_text("Lv.%d　%dターン　討伐 %d体　封印核 %d/3" % [player.level, turns, kills, cores], 16, UiPalette.TEXT)
+	_add_text("Lv.%d　%dターン　討伐 %d体　道しるべの星 %d/3" % [player.level, turns, kills, cores], 16, UiPalette.TEXT)
 	var remains: Dictionary = main.campaign.heroes.newest if main and main.get("campaign") else {}
 	if not remains.is_empty(): _add_text("亡骸は %s に残る。次の旅で、墓守に蘇らされる前に弔おう。" % MapDefinitions.floor_label(remains.floor, remains.branch), 14, UiPalette.TEXT_DIM)
 

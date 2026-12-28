@@ -28,15 +28,15 @@ alignment = 1
 
 [node name="Eyebrow" type="Label" parent="Content"]
 layout_mode = 2
-text = "A DUNGEON CRAWL"
+text = "A STAR SURVEYOR'S TALE"
 
 [node name="TitleLabel" type="Label" parent="Content"]
 layout_mode = 2
-text = "Roguelike"
+text = "名なしの星の測量士"
 
 [node name="Subtitle" type="Label" parent="Content"]
 layout_mode = 2
-text = "五つの迷宮、三つの封印核、そして深層の炉。"
+text = "五つの迷宮、三つの道しるべの星、そして天底（てんてい）。"
 
 [node name="Rule" type="ColorRect" parent="Content"]
 custom_minimum_size = Vector2(48, 1)

@@ -37,7 +37,7 @@ alignment = 1
 [node name="Title" type="Label" parent="Panel/VBoxContainer"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "新しい冒険者"
+text = "見習いの測量士"
 horizontal_alignment = 1
 
 [node name="ClassContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]

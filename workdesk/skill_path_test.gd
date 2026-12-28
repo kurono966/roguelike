@@ -75,8 +75,8 @@ func run_test():
 
 	grown(4, [2, 2, 6], [1, 1, 0, 1], ["fireball", "heal"])
 	var rows = SkillPath.all(player)
-	check("every skill is listed, learned ones last", rows.size() == ids.size() and rows.back().id == "fireball" and rows.back().learned)
-	check("the nearest first, counted in levels", rows[0].levels == 3 and range(1, rows.size() - 1).all(func(i): return rows[i - 1].levels <= rows[i].levels), "%s %d" % [rows[0].name, rows[0].levels])
+	check("every skill is listed, learned ones last", rows.size() == ids.size() and rows.slice(-2).map(func(row): return row.id) == ["heal", "fireball"] and rows.slice(-2).all(func(row): return row.learned))
+	check("the nearest first, counted in levels", rows[0].levels == 3 and range(1, rows.size() - 2).all(func(i): return rows[i - 1].levels <= rows[i].levels), "%s %d" % [rows[0].name, rows[0].levels])
 	check("ability and colour are raised together, so they do not add up", SkillPath.levels_to_go(player, "freeze") == 3 and SkillPath.missing(player, "freeze") == {"int": 3, "blue": 1})
 	player.pending_growth_choices = 1
 	player.pending_connector_choices = 1

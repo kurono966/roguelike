@@ -69,7 +69,7 @@ class Land:
 
 # Why it does nothing here; "" where it works.
 static func refusal(main_node) -> String:
-	if main_node._current_branch == main_node.campaign.FINAL_BRANCH: return "炉の熱に縛られて、ここの地形は組み替わらない。"
+	if main_node._current_branch == main_node.campaign.FINAL_BRANCH: return "名なし星に引き寄せられて、ここの地形は組み替わらない。"
 	var village = main_node.current_floor == main_node.campaign.VILLAGE_FLOOR and not main_node.in_tower()
 	if main_node.current_floor == 0: village = main_node._world_map_data[main_node._world_player_pos.x][main_node._world_player_pos.y] == MapDefinitions.WorldCell.VILLAGE
 	return "人の暮らす村の地形は組み替わらない。" if village else ""

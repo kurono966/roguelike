@@ -312,7 +312,7 @@ func _reaction_record(player) -> String:
 	var known: Array = player.discovered_reactions
 	var active: Array = player.equipment_component.get_link_reaction_ids()
 	var ids = LinkReactions.all_ids()
-	var text = "\n[b][font_size=22]接続反応の記録 %d/%d[/font_size][/b]\n" % [known.size(), ids.size()]
+	var text = "\n[b][font_size=22]星座の記録 %d/%d[/font_size][/b]\n" % [known.size(), ids.size()]
 	text += "[color=#888888]装備の性質は、持ち物にマウスを合わせると分かる。[/color]\n"
 	for id in ids:
 		if not known.has(id): continue

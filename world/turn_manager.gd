@@ -53,6 +53,7 @@ func end_player_turn(action_id: String = ""):
 
 	# Normal turn end - Reset cooldown
 	main_node._swimmer_cooldown = false
+	main_node.InLava.has_a_turn(player)
 
 	if player and player.has_method("on_turn_end"):
 		player.on_turn_end()
@@ -176,6 +177,7 @@ func process_enemy_turns():
 		# Recovery advances every world turn, even without a visible target.
 		if child.skill_cooldown > 0 and not again:
 			child.skill_cooldown -= 1
+		main_node.InLava.has_a_turn(child)
 		
 		# Process status effects (DOT)
 		if child.has_method("process_turn_effects") and not again:
@@ -192,6 +194,11 @@ func process_enemy_turns():
 			
 		var enemy = child
 		if enemy.enemy_id == Mimic.ID and not enemy.is_npc and Mimic.act(enemy, main_node): continue
+		# Out of the lava before anything else, except for a statue that is being watched.
+		if not (enemy.enemy_id == TurnbackStatue.ID and TurnbackStatue.is_watched(enemy, main_node)):
+			var waded = await main_node.InLava.wade(main_node, enemy)
+			if floor_epoch != main_node._floor_epoch: return
+			if waded: continue
 		# Seeing you (or losing you for long enough) decides who can be ambushed.
 		TerrainTactics.update_awareness(enemy, can_actor_see(enemy, player))
 		# Drawn here by the furnace's heat: it comes to where you are until it has seen you.
@@ -304,6 +311,8 @@ func process_enemy_turns():
 				move_target = enemy.last_known_player_pos
 			else:
 				move_target = null
+		# Someone in lava is waited for on the shore.
+		if move_target != null: move_target = main_node.InLava.shore_of(main_node, enemy, Vector2i(move_target))
 				
 		var flee_target = ai_decision.flee_target
 		
@@ -385,6 +394,7 @@ func process_enemy_turns():
 		
 		await player.wait_for_growth_choices()
 		if floor_epoch != main_node._floor_epoch: return
+		main_node.InLava.has_a_turn(ally)
 		# Process status effects
 		if ally.has_method("process_turn_effects"):
 			ally.process_turn_effects()
@@ -395,6 +405,10 @@ func process_enemy_turns():
 		# Skip if paralyzed
 		if ally.has_method("is_paralyzed") and ally.is_paralyzed():
 			continue
+		
+		var ally_waded = await main_node.InLava.wade(main_node, ally)
+		if floor_epoch != main_node._floor_epoch: return
+		if ally_waded: continue
 		
 		# Get ally and player positions
 		if _try_eat_grass(ally):
@@ -483,6 +497,8 @@ func process_enemy_turns():
 	if main_node.campaign:
 		await main_node.campaign.arts.tick()
 		if floor_epoch != main_node._floor_epoch: return
+	main_node.InLava.tick(main_node)
+	if floor_epoch != main_node._floor_epoch: return
 	Epithets.announce(main_node)
 	HeldCreature.tick(main_node)
 

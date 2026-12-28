@@ -314,7 +314,7 @@ func _read_signpost():
 	var lines = []
 	var village = _nearest_world_cell(MapDefinitions.WorldCell.VILLAGE, here)
 	if village.x >= 0:
-		var label = "始まりの里" if village == main._starting_village_pos else "村"
+		var label = "見上げの里" if village == main._starting_village_pos else "村"
 		lines.append("%s %s" % [_direction_text(here, village), label])
 	var dungeon = _nearest_world_cell(MapDefinitions.WorldCell.DUNGEON, here)
 	if dungeon.x >= 0:

@@ -184,14 +184,14 @@ func check_shove():
 	e.free()
 	main._map_data[p.x + 2][p.y] = C.FLOOR
 
-	# Into lava: burnt and thrown back where it stood.
+	# Into lava: burnt, and in there until it walks out (see in_lava_test).
 	main._map_data[p.x + 2][p.y] = C.LAVA
 	e = spawn("goblin", p + R)
 	e.weaknesses = [] # fire-weak creatures simply die in lava
 	hp = e.hp
 	await TerrainTactics.shove(main, R)
 	await process_frame
-	check("shove into lava burns and bounces back", is_instance_valid(e) and e.hp <= hp - 10 and grid_of(e) == p + R and e.status_effects.has("burn"), "hp %d -> %d" % [hp, e.hp if is_instance_valid(e) else -1])
+	check("shove into lava burns and leaves it in there", is_instance_valid(e) and e.hp <= hp - 10 and grid_of(e) == p + R * 2 and e.status_effects.has("burn"), "hp %d -> %d" % [hp, e.hp if is_instance_valid(e) else -1])
 	e.free()
 	main._map_data[p.x + 2][p.y] = C.FLOOR
 

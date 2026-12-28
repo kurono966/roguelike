@@ -201,7 +201,7 @@ func _on_skill_selected(index: int):
 			txt += "射程: %d\n" % skill.range
 	
 	# ドラッグ操作の説明を追記
-	txt += "\n[color=gray][右下スキルバーにドラッグして並べ替え可能][/color]"
+	txt += "\n[color=gray][右下のショートカットへドラッグして、好きなキーに置ける][/color]"
 		
 	description_label.text = UiPalette.mute_bbcode(txt)
 	

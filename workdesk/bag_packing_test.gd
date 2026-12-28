@@ -114,6 +114,21 @@ func run():
 	main.set_process(false)
 	var gear = main.player.equipment_component
 	gear.bag_data.clear()
+	# Gear in the bag does nothing until it is worn.
+	var keen = ItemDatabase.get_item_by_id("ring").duplicate(true)
+	keen.effects = {"crit_bonus": 0.2}
+	gear.bag_data.place_item(thing([Vector2i.ZERO], "crumb"), 5, 3)
+	var plain_rate = main.player.crit_rate
+	gear.bag_data.place_item(keen, 0, 0)
+	check("a keen thing in the bag sharpens nothing", is_equal_approx(main.player.crit_rate, plain_rate - 0.05), "%s, not %s" % [main.player.crit_rate, plain_rate])
+	gear.bag_data.remove_item(keen)
+	gear.equipment_data.clear()
+	check("it can be worn", gear.equipment_data.place_item(keen, 0, 0))
+	var keen_rate = main.player.crit_rate
+	keen.effects = {}
+	check("worn it does", is_equal_approx(keen_rate, main.player.crit_rate + 0.2), "%s, %s" % [keen_rate, main.player.crit_rate])
+	gear.equipment_data.remove_item(keen)
+	gear.bag_data.clear()
 	for x in [1, 3, 5, 7, 9]:
 		for y in [0, 2]: gear.bag_data.place_item(thing([Vector2i.ZERO], "crumb"), x, y)
 		gear.bag_data.place_item(thing([Vector2i.ZERO], "crumb"), x - 1, 1)

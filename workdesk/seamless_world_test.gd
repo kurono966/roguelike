@@ -50,6 +50,8 @@ func run_test():
 	check(main.player.position == Vector2(width - 1, 20) * main.TILE_SIZE, "Return changed entry position")
 	await create_timer(0.16).timeout
 	main.player.position = Vector2(width - 1, main.MAP_HEIGHT - 1) * main.TILE_SIZE
+	# That land is laid out anew each time, and now and then has a pond in this very corner.
+	main._get_overworld_preview_map(origin + Vector2i(1, 1))["map_data"][0][0] = main.CellType.GRASS
 	check(main._try_move_character(main.player, Vector2(1, 1)), "Diagonal chunk crossing rejected")
 	check(main._world_player_pos == origin + Vector2i(1, 1), "Wrong diagonal chunk")
 	check(main.player.position == Vector2.ZERO, "Diagonal crossing did not preserve tile")

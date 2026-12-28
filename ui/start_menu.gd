@@ -110,7 +110,8 @@ func _style_text():
 	eyebrow.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 
 	var title: Label = $Content/TitleLabel
-	title.text = str(ProjectSettings.get_setting("application/config/name", title.text))
+	# Not the project's name, which also says where the saves are kept.
+	get_window().title = title.text
 	title.add_theme_font_size_override("font_size", 64)
 	title.add_theme_color_override("font_color", UiPalette.TEXT)
 	var title_font := FontVariation.new()

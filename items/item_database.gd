@@ -210,7 +210,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "scroll_teleport", "name": "転移の巻物", "type": -1, "w": 1, "h": 1, "desc": "空間を歪める魔力が込められた巻物。\nランダムな場所へ転移する。"}))
 	
 	# Scroll of the way home
-	items.append(create_item({"id": "scroll_return", "name": "帰郷の巻物", "type": -1, "w": 1, "h": 1, "desc": "家の灯が描かれた巻物。\n読むと、どこからでも始まりの里へ帰れる。一度きり。"}))
+	items.append(create_item({"id": "scroll_return", "name": "帰郷の巻物", "type": -1, "w": 1, "h": 1, "desc": "家の灯が描かれた巻物。\n読むと、どこからでも見上げの里へ帰れる。一度きり。"}))
 	
 	# Scroll of Magic Mapping
 	items.append(create_item({"id": "scroll_mapping", "name": "千里眼の巻物", "type": -1, "w": 1, "h": 1, "desc": "フロアの構造を見通す巻物。\nマップ全体を明らかにする。"}))

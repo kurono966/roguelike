@@ -340,7 +340,7 @@ static func announce_new(player):
 		player.discovered_reactions.append(id)
 		var entry = LinkReactions.info(id)
 		var effect = LinkReactions.effect_text(id, player.connector_affinity)
-		_log(player, "接続反応「%s」を発見した！ %s" % [entry.name, effect], Color.CYAN)
+		_log(player, "星が結ばれ、「%s」の星座になった。%s" % [entry.name, effect], Color.CYAN)
 		player.announce_link_reaction(entry.name, effect, LinkReactions.recipe_text(id))
 
 # What the reactions are doing right now, for Conditions: [id, name, short, detail, turns, good].
@@ -358,7 +358,7 @@ static func conditions(player) -> Array:
 	if ids.has("spellblade") and is_spellblade_lit(player):
 		out.append(["spellblade", "魔法剣", "次の近接+%d" % player.get_total_intelligence(), "魔法の余韻が刃に残っている。すぐ次の行動で近接攻撃を当てると、知力ぶんの威力が乗る。", 1, true])
 	if (ids.has("bulwark") and is_braced(player)) or (ids.has("last_stand") and is_low(player)):
-		out.append(["halved", "堅守", "被害-50%", "接続反応の力で、受けるダメージが半分になっている。", -1, true])
+		out.append(["halved", "堅守", "被害-50%", "星座の力で、受けるダメージが半分になっている。", -1, true])
 	if ids.has("molt") and not _ready_at(player, "molt_ready"):
 		out.append(["molt", "殻の再生中", "脱皮できない", "脱皮したばかり。殻が戻るまで、力尽きる一撃を防げない。", int(state.molt_ready) - player.turn_counter, false])
 	return out

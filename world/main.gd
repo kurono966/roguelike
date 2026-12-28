@@ -16,8 +16,10 @@ const BlowEffect = preload("res://world/blow_effect.gd")
 const CrystalWard = preload("res://world/crystal_ward.gd")
 const TerrainScoop = preload("res://world/terrain_scoop.gd")
 const PlaceSwap = preload("res://world/place_swap.gd")
+const InLava = preload("res://world/in_lava.gd")
 const Placement = preload("res://world/placement.gd")
 const Countryside = preload("res://world/countryside.gd")
+const OldNames = preload("res://world/old_names.gd")
 
 const WHITE_TILE_SOURCE_ID = 2
 const LAYER_VISIBLE = 0
@@ -180,11 +182,16 @@ var npc_manager: NPCManager
 var world_map_manager: WorldMapManager
 var save_manager_extended: SaveManagerExtended
 var campaign
+var named_stars: RefCounted # those given a name, in this journey and before (named_stars.gd)
 
 func _ready():
 	RenderingServer.set_default_clear_color(Color(0.02, 0.02, 0.03, 1.0))
 	randomize()
 	run_id = randi() + 1
+	# Before the first word about the place one starts in.
+	named_stars = preload("res://world/named_stars.gd").new(self)
+	var beginning = get_node_or_null("/root/GameState")
+	if not beginning or beginning.resume_path == "": named_stars.look_up()
 	add_to_group("main")
 	player = get_node_or_null("Player")
 	if not is_instance_valid(player):
@@ -715,6 +722,9 @@ func _is_click_path_tile_walkable(pos: Vector2i, can_swim: bool) -> bool:
 	return cell != CellType.DOOR_CLOSED and MapController._can_path_through(cell, frozen, can_swim, false) and not trap.get("is_revealed", false)
 
 func _get_click_move_path(from: Vector2i, target: Vector2i) -> Array:
+	return InLava.route(self, target) if InLava.holds(self, player) else _land_route(from, target)
+
+func _land_route(from: Vector2i, target: Vector2i) -> Array:
 	if Rect2i(0, 0, MAP_WIDTH, MAP_HEIGHT).has_point(target):
 		var grid = _astar_grid_swim if not _is_on_world_map and player.can_swim else _astar_grid
 		# Numpad steps may cut past wall corners, so click routes may too;
@@ -834,7 +844,7 @@ func area_display_name() -> Array:
 		return [MapDefinitions.dungeon_name(_current_branch), MapDefinitions.floor_text(current_floor, _current_branch)]
 	if _world_map_data.is_empty() or not _is_grid_in_bounds(_world_player_pos): return ["地上", ""]
 	var cell = _world_map_data[_world_player_pos.x][_world_player_pos.y]
-	if _world_player_pos == _starting_village_pos: return ["始まりの里", "地上"]
+	if _world_player_pos == _starting_village_pos: return ["見上げの里", "地上"]
 	if cell == WorldCell.VILLAGE:
 		return [_area_names.get(_world_player_pos, "里"), "地上"]
 	if cell == WorldCell.DUNGEON:
@@ -851,10 +861,10 @@ const ARRIVAL_LINES = {
 	"forest_cave": ["根と土の匂いが立ちこめている。", "天井を這う根の間で、何かが葉を揺らした。", "胞子が灯りの中をゆっくり漂っている。", "湿った苔が足音を吸い込んでいく。"],
 	"fire": ["熱気が肌を刺す。", "灰の匂いが喉に絡みつく。", "遠くで岩の弾ける音がした。", "足元の石がほのかに温かい。"],
 	"crystal": ["結晶が灯りを受けて、淡く光を返している。", "澄んだ冷気が漂っている。", "どこかで、硝子の触れ合うような音がした。", "足音が結晶の壁に幾重にも反響する。"],
-	"furnace": ["炉の唸りが床を伝わってくる。", "熱を帯びた風が、奥から吹きつけてくる。"],
+	"furnace": ["いちばん底なのに、夜空の下に立っているようだ。", "奥で、小さな光が瞬いている。"],
 	"tower": ["見たことのない足跡が、上へ続いている。", "壁の向こうで、何かが数を数えている。", "窓のない塔に、風の音だけが降りてくる。"],
 	"village": ["家々の窓から灯りが漏れている。", "炊事の煙が細く立ちのぼっている。", "どこかで犬が吠えた。"],
-	"wild": ["夜風が草を渡っていく。", "虫の声が草むらに満ちている。", "雲間から月明かりが落ちている。", "土と草の匂いがする。"],
+	"wild": ["夜風が草を渡っていく。", "虫の声が草むらに満ちている。", "雲がゆっくりと流れていく。", "土と草の匂いがする。"],
 }
 var _arrived_areas := {}
 var _arrival_turn := {}
@@ -891,9 +901,12 @@ func announce_area() -> void:
 # What goes with a place without a word being said: its name over the map, its
 # sounds and what is in its air.
 func _settle_into_area() -> void:
+	_dress_those_in_lava.call_deferred() # once everybody is in their place
 	_refresh_map_header()
 	if is_instance_valid(ambience): ambience.set_kind(Ambience.kind_for(self))
 	if is_instance_valid(motes): motes.set_kind(Ambience.kind_for(self))
+
+func _dress_those_in_lava() -> void: InLava.dress_all(self)
 
 func _standing_on_crumbling_floor() -> bool:
 	return terrain_features != null and is_instance_valid(player) and terrain_features.is_crumbling(tile_map.local_to_map(player.position))
@@ -1241,7 +1254,9 @@ func _try_move_character(character, direction: Vector2):
 
 	if cell_type in [CellType.WALL, CellType.WOOD_WALL]:
 		return false
-	if cell_type == CellType.LAVA:
+	# Into lava only from inside it: whoever fell in may wade through.
+	var in_lava = InLava.holds(self, character)
+	if cell_type == CellType.LAVA and not in_lava:
 		var is_fly = character.is_flying if "is_flying" in character else false
 		if not is_fly:
 			return false
@@ -1388,6 +1403,13 @@ func _try_move_character(character, direction: Vector2):
 				# 根付き状態では入れ替え（移動）できない
 				if _is_rooted(character):
 					return false
+				# Out of lava nobody pulls a friend in: they make room instead.
+				if in_lava and cell_type != CellType.LAVA and not child.is_flying:
+					if TerrainScoop._step_aside(self, target_grid_pos, child):
+						continue
+					if has_node("/root/LogUI"):
+						get_node("/root/LogUI").add_log("%s が塞いでいて、ここからは上がれない。" % child.enemy_name, Color(1.0, 0.6, 0.3))
+					return false
 				# Swap positions with friendly actors.
 				var npc = child
 				var npc_name = "NPC"
@@ -1449,6 +1471,7 @@ func _try_move_character(character, direction: Vector2):
 	if character == player and is_instance_valid(ambience) and not _is_on_world_map:
 		ambience.footstep(Ambience.surface_for(self, target_grid_pos))
 	
+	if in_lava: InLava.after_step(self, character)
 	# Cure burn if moving into water
 	if new_cell_type == CellType.WATER and character.has_method("remove_effect"):
 		character.remove_effect("burn")
@@ -1774,7 +1797,7 @@ func _continue_auto_move():
 	var current_grid = tile_map.local_to_map(player.position)
 	var next_grid = current_grid + Vector2i(_auto_move_direction)
 	
-	if _is_walkable(next_grid):
+	if _is_walkable(next_grid) and not InLava.holds(self, player):
 		# 1. Terrain Type Change Check (Water edge, etc.)
 		var current_cell_type = _map_data[current_grid.x][current_grid.y]
 		var next_cell_type = _map_data[next_grid.x][next_grid.y]
@@ -1806,6 +1829,8 @@ func _continue_auto_move():
 	# 3. Stop if we stepped on something interesting
 	var new_grid = tile_map.local_to_map(player.position)
 	var cell = _map_data[new_grid.x][new_grid.y]
+	if cell == CellType.LAVA:
+		_is_auto_moving = false # no running on through it
 	if _is_stairs_cell(cell):
 		_is_auto_moving = false
 		_is_processing_action = false
@@ -2016,6 +2041,7 @@ func _start_auto_explore():
 		if log_ui0 and log_ui0.has_method("add_log"):
 			log_ui0.add_log("敵が見えている。自動探索はできない。", Color(1.0, 0.6, 0.3))
 		return
+	if _held_up_by_lava("探索できない"): return
 
 	var start_grid = tile_map.local_to_map(player.position)
 	_auto_explore_path = _find_auto_explore_target_path(start_grid)
@@ -2205,7 +2231,7 @@ func _get_stairs_tooltip(cell_type: int) -> String:
 	return ("上り階段\n%s へ登ります。" if in_tower() else "下り階段\n%s へ降ります。") % MapDefinitions.floor_label(current_floor + 1, _current_branch)
 
 func _world_cell_tooltip(cell: Vector2i) -> String:
-	if cell == _starting_village_pos: return "始まりの里\n%sの入口があります。" % MapDefinitions.dungeon_name(10)
+	if cell == _starting_village_pos: return "見上げの里\n%sの入口があります。" % MapDefinitions.dungeon_name(10)
 	if _world_map_data[cell.x][cell.y] == WorldCell.DUNGEON:
 		var branch = dungeon_at(cell)
 		return "%sの入口\n%s" % [MapDefinitions.dungeon_name(branch), DungeonSites.ABOUT.get(branch, "")]
@@ -2232,7 +2258,7 @@ func _get_terrain_tooltip(cell_type: int) -> String:
 		CellType.ICE:
 			return "氷\n凍った地面です。\n乗ると同じ方向へもう1マス滑ります。"
 		CellType.LAVA:
-			return "溶岩\n歩いては入れません。\n突き飛ばされて落ちると、大きなダメージを受けて燃え上がります。\n敵を突き落とすこともできます。"
+			return "溶岩\n歩いては入れません。\n突き飛ばされて落ちると、大きなダメージを受けて燃え上がります。\n動いて陸に上がるまで、中にいるターンごとに炎のダメージを受けます。\n敵を突き落とすこともできます。"
 		CellType.ASH:
 			return "街道\n舗装された道路です。\n通常の移動が可能です。"
 		CellType.VOLCANIC_ASH:
@@ -2348,6 +2374,7 @@ func _start_auto_move_to_stairs(up := false):
 		if log_ui0 and log_ui0.has_method("add_log"):
 			log_ui0.add_log("敵が見えているので、階段への自動移動をやめた。", Color(1.0, 0.6, 0.3))
 		return
+	if _held_up_by_lava("先を急げない"): return
 
 	var start_grid = tile_map.local_to_map(player.position)
 	var kind = "上り階段" if up != in_tower() else "下り階段"
@@ -2441,6 +2468,11 @@ func _reconstruct_grid_path(came_from: Dictionary, start: Vector2i, goal: Vector
 		path.push_front(cur)
 	return path
 
+func _held_up_by_lava(what: String) -> bool:
+	var why = InLava.refusal(self, what)
+	if why != "" and has_node("/root/LogUI"): get_node("/root/LogUI").add_log(why, Color(1.0, 0.6, 0.3))
+	return why != ""
+
 func _start_rest():
 	# Start resting only if currently player's turn
 	if _current_game_state != TurnPhase.PLAYER_TURN:
@@ -2458,6 +2490,7 @@ func _start_rest():
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("足元が崩れかけていて休めない！", Color(0.95, 0.6, 0.35))
 		return
+	if _held_up_by_lava("休めない"): return
 	# Remember which resources we want to recover
 	_rest_target_hp = player and player.hp < DeepWound.ceiling(player)
 	_rest_target_mp = player and player.mp < player.max_mp
@@ -2570,6 +2603,14 @@ func _spawn_enemies():
 
 var _is_butchering = false
 
+# Hunger does not stop work on the dead by itself: the player says whether to go
+# on, once, as soon as it is certain to cost HP before the work is done.
+func _works_on_starving(work: String, turns: int) -> bool:
+	var harm = player.starvation_within(turns)
+	var deadly = harm >= player.hp
+	return await ask_which("[空腹のままの%s]\n終わるまで、あと%dターン。\n空腹でHPが最大%d減る（今のHP %d）。%s" % [work, turns, harm, player.hp,
+		"\n終わる前に倒れるおそれがある。" if deadly else ""], ["続ける"], deadly) == 0
+
 func _handle_butcher():
 	if _is_processing_action or _current_game_state != TurnPhase.PLAYER_TURN: return
 	var action_floor_epoch = _floor_epoch
@@ -2593,15 +2634,22 @@ func _handle_butcher():
 	_is_butchering = true
 	_is_processing_action = true
 	var completed = 0
+	var starving_on = false
 	for step in range(stats.turns):
 		if not _is_butchering or action_floor_epoch != _floor_epoch: break
 		if not is_instance_valid(player) or player.hp <= 0 or player.position != origin: break
 		if not is_instance_valid(corpse) or not corpse_manager.corpses.has(corpse): break
+		if not starving_on and player.starvation_within(stats.turns - step) > 0:
+			starving_on = await _works_on_starving(corpse_manager.action_name(corpse), stats.turns - step)
+			if action_floor_epoch != _floor_epoch: return
+			if not starving_on: break
 		var hp_before = player.hp
+		var starved_before = player.starved_away
 		_current_game_state = TurnPhase.ENEMY_TURN
 		await _end_player_turn(action_floor_epoch, "butcher")
 		if action_floor_epoch != _floor_epoch: return
-		if not is_instance_valid(player) or player.hp <= 0 or player.hp < hp_before or player.position != origin: break
+		if not is_instance_valid(player) or player.hp <= 0 or player.position != origin: break
+		if player.hp + player.starved_away - starved_before < hp_before: break # harm other than hunger's
 		completed = step + 1
 		if completed < stats.turns:
 			var hp_before_pause = player.hp
@@ -3715,7 +3763,19 @@ func _save_current_floor_to_cache():
 		"player_exit_grid": Vector2i(player.position / TILE_SIZE) if is_instance_valid(player) else Vector2i.ZERO
 	}
 
-func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: bool = false, prefer_center_spawn: bool = false) -> bool:
+# Whoever falls comes out under the hole, not at the stairs. Once everything on
+# the floor is in its place, so that they land on none of it.
+func _land_under(hole: Vector2i):
+	var cell = Placement.under(self, hole)
+	var ground = _map_data[cell.x][cell.y]
+	player.position = Vector2(cell) * TILE_SIZE
+	_last_player_grid_pos = cell
+	player.update_terrain_info(ground == CellType.GRASS, ground == CellType.WATER, ground == CellType.CRYSTAL_FLOOR)
+	camera.position = player.position
+	camera.reset_smoothing()
+
+# `hole`: the tile the player fell through above, if that is how they come.
+func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: bool = false, prefer_center_spawn: bool = false, hole = null) -> bool:
 	if not _floor_caches.has(floor_key):
 		return false
 		
@@ -3847,7 +3907,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 	for edata in cache["enemies"]:
 		var enemy_node = enemy_scene.instantiate()
 		enemy_node.enemy_id = edata["enemy_id"]
-		enemy_node.enemy_name = edata["enemy_name"]
+		enemy_node.enemy_name = OldNames.renewed(str(edata["enemy_name"]))
 		if "sprite_path" in edata and edata["sprite_path"] != "":
 			enemy_node.sprite_path = edata["sprite_path"]
 		enemy_node.hp = edata["hp"]
@@ -3908,6 +3968,7 @@ func _load_floor_from_cache(floor_key: String, is_upward: bool, is_seamless: boo
 		npc_node.add_to_group("entities")
 		add_child(npc_node)
 		
+	if hole != null: _land_under(hole)
 	if not is_seamless:
 		for adata in ally_data:
 			_spawn_ally_near_player(adata)
@@ -3970,6 +4031,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 	if target_floor == 0:
 		target_branch = 0
 	
+	var hole = tile_map.local_to_map(player.position) if is_pit else null
 	var left_tower = in_tower()
 	current_floor = target_floor
 	_current_branch = target_branch
@@ -4000,7 +4062,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 		
 	var floor_key = _floor_key(current_floor, _current_branch)
 		
-	if _load_floor_from_cache(floor_key, is_upward):
+	if _load_floor_from_cache(floor_key, is_upward, false, false, hole):
 		FallenItems.deliver(self)
 		if campaign: campaign.on_area_changed(false)
 		_record_journey.call_deferred()
@@ -4101,6 +4163,7 @@ func _change_floor(target_floor: int, target_branch: int = 0, is_upward: bool = 
 		_spawn_enemies()
 		_spawn_items()
 		_spawn_traps()
+		if hole != null: _land_under(hole)
 		FallenItems.deliver(self)
 		
 	for data in ally_data:
@@ -6116,8 +6179,11 @@ func _deserialize_player(p, data: Dictionary):
 	var saved_skills = data.get("base_known_skills", [])
 	for skill_id in saved_skills:
 		p.base_known_skills.append(skill_id)
+	p.shortcuts.clear() # older saves have none: the keys then follow the order of learning, as they did
+	for id in data.get("shortcuts", []): if p.shortcuts.size() < p.SHORTCUT_KEYS: p.shortcuts.append(str(id))
 	p.skill_goal = str(data.get("skill_goal", ""))
 	p.scooped = data.get("scooped", {})
+	if p.scooped.has("name"): p.scooped.name = OldNames.renewed(str(p.scooped.name))
 	
 	# 3. Equipment (Load this BEFORE setting HP/MP to ensure max caps are up to date)
 	if p.equipment_component:
@@ -6193,7 +6259,7 @@ func _deserialize_item(item_dict: Dictionary) -> BaseItem:
 		item_dict.get("equipment_type", item_dict.get("type", -1)),  # Support both old and new format
 		width,
 		height,
-		item_dict.get("description", ""),
+		OldNames.renewed(str(item_dict.get("description", ""))),
 		shape
 	)
 	
@@ -7310,12 +7376,13 @@ func place_art(skill: Dictionary):
 	return {TerrainScoop.ID: TerrainScoop, PlaceSwap.ID: PlaceSwap}.get(skill.get("id", ""))
 
 # Puts up a choice beside the player and waits for it: the number of the one
-# picked, -1 for none. The labels have to differ.
-func ask_which(title: String, labels: Array) -> int:
+# picked, -1 for none. The labels have to differ. `wary`: Enter alone picks none.
+func ask_which(title: String, labels: Array, wary := false) -> int:
 	var game_ui = get_node_or_null("/root/GameUI")
 	if game_ui == null: return 0
 	target_manager.range_label.hide() # the choice comes up over it
 	game_ui.dialog_menu.show_dialog(title, labels + ["やめる"], true)
+	if wary: game_ui.dialog_menu.option_buttons.back().grab_focus()
 	return labels.find(await game_ui.dialog_menu.option_selected)
 
 func _execute_place_art(target_grid: Vector2i, skill: Dictionary):
@@ -8634,7 +8701,7 @@ const AREA_TINTS = {
 	3: [Color(0.20, 0.24, 0.23), Color(1.0, 0.83, 0.58)], # 森
 	4: [Color(0.27, 0.20, 0.19), Color(1.0, 0.76, 0.52)], # 火山
 	5: [Color(0.19, 0.22, 0.31), Color(0.92, 0.86, 0.80)], # 結晶
-	90: [Color(0.29, 0.19, 0.17), Color(1.0, 0.74, 0.50)], # 深層の炉
+	90: [Color(0.29, 0.19, 0.17), Color(1.0, 0.74, 0.50)], # 天底
 }
 
 func _area_lighting() -> Array:

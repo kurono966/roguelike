@@ -57,21 +57,70 @@ func run():
 	# --- the shield
 	var foe = meet([3])
 	put(foe, Vector2i(25, 26))
-	check("both amplifiers let little through", guardian.soften(foe, 100, player) == 30)
+	check("both amplifiers let little through", guardian.soften(foe, 40, player) == 12)
 	campaign.pylons[0] = false
-	check("one of them half", guardian.soften(foe, 100, player) == 50)
+	check("one of them half", guardian.soften(foe, 40, player) == 20)
 	campaign.pylons[1] = false
-	check("none all of it", guardian.soften(foe, 100, player) == 100 and guardian.mark() == "")
+	check("none all of it", guardian.soften(foe, 40, player) == 40 and guardian.mark() == "")
 	guardian.bare = 2
-	check("and twice as much with its core bare", guardian.soften(foe, 100, player) == 200)
+	check("and twice as much with its core bare", guardian.soften(foe, 40, player) == 80)
 	campaign.pylons.assign([true, true])
-	check("the shield holds even then", guardian.soften(foe, 100, player) == 60)
+	check("the shield holds even then", guardian.soften(foe, 40, player) == 24)
 	guardian.bare = 0
 	put(player, Vector2i(25, 31))
-	check("from afar less still", guardian.soften(foe, 100, player) == 15)
+	check("from afar less still", guardian.soften(foe, 40, player) == 6)
 	var before = foe.hp
-	foe.take_damage(100, player)
-	check("that is what a hit really does", before - foe.hp == 15, str(before - foe.hp))
+	foe.take_damage(40, player)
+	check("that is what a hit really does", before - foe.hp == 6, str(before - foe.hp))
+
+	# --- its skin: of one great blow only a part gets in
+	foe = meet([3])
+	put(foe, Vector2i(25, 26))
+	campaign.pylons.assign([false, false])
+	check("fifty get in whole", guardian.soften(foe, 50, player) == 50)
+	check("a quarter of what is more", guardian.soften(foe, 130, player) == 70)
+	check("a greater blow still does more", guardian.soften(foe, 230, player) > guardian.soften(foe, 130, player))
+
+	# --- it holds its ground at each turn of the fight, whatever hits it
+	var two_thirds = int(foe.max_hp * 0.66)
+	var one_third = int(foe.max_hp * 0.33)
+	guardian.met = true
+	foe.hp = two_thirds + 10
+	guardian.bare = 3
+	foe.take_damage(400, player)
+	check("no blow carries it past two thirds", foe.hp == two_thirds, "%d, not %d" % [foe.hp, two_thirds])
+	check("there its core closes and a satellite wakes", guardian.bare == 0 and campaign.pylons.has(true))
+	check("and it opens anew at once", campaign.act_guardian(foe) and guardian.countdown >= 3 and guardian.stage == 1)
+	# Driven on to the next turn while it counts: it is not laid bare, it goes on.
+	campaign.pylons.assign([false, false])
+	foe.hp = one_third + 5
+	foe.take_damage(400, player)
+	check("nor past one third", foe.hp == one_third and guardian.stage == 1 and guardian.countdown > 0)
+	guardian.countdown = 1
+	campaign.act_guardian(foe)
+	check("then it is not laid bare", guardian.bare == 0 and guardian.countdown == 0)
+	check("but goes on to the last opening", campaign.act_guardian(foe) and guardian.countdown >= 3 and guardian.stage == 2)
+	guardian.countdown = 1
+	campaign.act_guardian(foe)
+	check("after which it lies bare", guardian.bare == Guardian.BARE_TURNS)
+	# It never becomes proof against everything, even when it cannot open.
+	foe = meet([3])
+	put(foe, Vector2i(25, 26))
+	campaign.pylons.assign([false, false])
+	var blows = 0
+	while foe.hp > 0 and blows < 60:
+		foe.take_damage(100, player)
+		blows += 1
+	check("whoever keeps hitting wins", foe.hp <= 0 and blows < 12, str(blows))
+
+	# --- the depth of the night drives its fire
+	foe = meet([3])
+	campaign.pylons.assign([true, true])
+	var calm_night = guardian.damage()
+	var turns_before = campaign.heat.turns
+	campaign.heat.turns = 6000
+	check("its fire is hotter deep in the night", calm_night == 15 and guardian.damage() == roundi(15 * (1.0 + 0.05 * campaign.heat.felt())) and campaign.heat.felt() == 6, "%d at %d" % [guardian.damage(), campaign.heat.felt()])
+	campaign.heat.turns = turns_before
 
 	# --- its fists
 	put(player, Vector2i(25, 27))

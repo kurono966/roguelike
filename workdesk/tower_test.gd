@@ -74,11 +74,11 @@ func run():
 	var site = main._dungeon_sites[TOWER]
 	main._change_floor(0, 0, false, false, site)
 	await process_frame
-	check("its entrance has a name of its own", main.area_display_name()[0] == "試しの塔の入口" and count(C.STAIRS) == 1)
+	check("its entrance has a name of its own", main.area_display_name()[0] == "星図にない塔の入口" and count(C.STAIRS) == 1)
 	check("and shows a way up", main._get_map_cell_atlas_coords([[C.STAIRS]], 0, 0).x == 77)
 	main.take_stairs(C.STAIRS)
 	await process_frame
-	check("one enters on the first floor", where() == [1, TOWER] and main.area_display_name() == ["試しの塔", "1階"], str(main.area_display_name()))
+	check("one enters on the first floor", where() == [1, TOWER] and main.area_display_name() == ["星図にない塔", "1階"], str(main.area_display_name()))
 	check("inside, onward is up", "上り階段" in main._get_stairs_tooltip(C.STAIRS) and "2階" in main._get_stairs_tooltip(C.STAIRS) and main._get_map_cell_atlas_coords([[C.STAIRS_UP]], 0, 0).x == 17)
 	var pits = 0
 	var strangers = []

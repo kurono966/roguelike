@@ -5,6 +5,9 @@ extends RefCounted
 #   shield   every running amplifier takes a part off whatever hits it, most of
 #            all from afar, and puts fire into its fists. They can be stopped, and it starts them again as
 #            the fight goes on.
+#   skin     of one great blow only a part gets in, so that no gear, however
+#            fine, fells it before it has fought; and at each turn of the fight
+#            it holds its ground, closes its core and begins to open it anew.
 #   weight   it walks at half pace, so there is time to go and stop them; but it
 #            throws embers between its steps and leaps after whoever keeps away.
 #   blows    one, two or three marked patterns, one a turn, all shown from the
@@ -24,6 +27,8 @@ const ID := "furnace_guardian"
 const SHIELD := [1.0, 0.5, 0.3]     # what is left of a hit, by amplifiers running
 const SHIELD_AFAR := [1.0, 0.35, 0.15]
 const AFAR := 3                     # steps away
+const SOLID := 50                   # of one blow this much gets in whole,
+const BEYOND := 0.25                # and of all that is more this share
 const BARE := 2.0                   # times that, with its core laid bare
 const BARE_TURNS := 4
 const FISTS := 3                    # fire in every punch, by amplifier running
@@ -83,7 +88,7 @@ func recover(enemy):
 	if enemy.hp < enemy.max_hp:
 		enemy.hp = enemy.max_hp
 		enemy.queue_redraw()
-		_say("離れているあいだに、炉が守護者の傷を塞いでいた。")
+		_say("離れているあいだに、名なし星の傷が塞がっていた。")
 	campaign.pylons.assign([not campaign.cores.has(4), true])
 
 func pack() -> Dictionary:
@@ -120,23 +125,45 @@ func _start_afresh():
 
 func amplifiers() -> int: return campaign.pylons.count(true)
 
+# What a mark does to whoever stays on it. The depth of the night drives it like everyone's attack.
 func damage() -> int:
-	return maxi(1, BLOW + BLOW_PER_AMPLIFIER * amplifiers() - (TIDE_CORE if campaign.cores.has(2) else 0))
+	var plain = maxi(1, BLOW + BLOW_PER_AMPLIFIER * amplifiers() - (TIDE_CORE if campaign.cores.has(2) else 0))
+	return roundi(plain * (1.0 + FurnaceHeat.ATTACK * campaign.heat.felt()) * (1.0 + FurnaceHeat.LOOP_ATTACK * campaign.heat.loop))
 
 # What is left of a hit on it.
 func soften(enemy, amount: int, attacker) -> int:
 	var is_afar = attacker != null and is_instance_valid(attacker) and _gap(_cell(enemy), _cell(attacker)) >= AFAR
-	var left = maxi(1, roundi(amount * share_let_through(is_afar)))
-	if is_afar and amplifiers() > 0: _say("炎の帳が、遠くからの攻撃を焼き落とした。（%dに軽減）増幅装置を止めれば届く。" % left)
-	return left
+	var left = maxi(1, roundi(scattered(amount) * share_let_through(is_afar)))
+	if is_afar and amplifiers() > 0: _say("炎の帳が、遠くからの攻撃を焼き落とした。（%dに軽減）衛星を鎮めれば届く。" % left)
+	elif amount > SOLID and left < amount: _say("大きな一撃を、光が散らした。（%dに軽減）" % left)
+	return _held(enemy, left)
+
+static func scattered(amount: int) -> float: return minf(amount, SOLID + maxf(0.0, amount - SOLID) * BEYOND)
+
+# No blow carries it past a turn of the fight: there it closes its core, and in
+# its own turn begins to open it anew. Below, it can be hit like before.
+func _held(enemy, amount: int) -> int:
+	for share in STAGES:
+		var turn = int(enemy.max_hp * share)
+		if enemy.hp <= turn or enemy.hp - amount > turn: continue
+		_say("名なし星が踏みとどまり、散った光を集め直している。")
+		if bare > 0: _close_core()
+		return enemy.hp - turn
+	return amount
+
+func _close_core():
+	bare = 0
+	_say("星の芯が、また隠れた。")
+	_start_one_amplifier()
+	rest = 1
 
 func share_let_through(is_afar: bool = false) -> float:
 	return (SHIELD_AFAR if is_afar else SHIELD)[amplifiers()] * (BARE if bare > 0 else 1.0)
 
 # Over its head: what it is doing just now.
 func mark() -> String:
-	if bare > 0: return "炉心露出 %d · 傷%s倍" % [bare, String.num(share_let_through(), 1)]
-	if countdown > 0: return "炉心解放まで %d" % countdown
+	if bare > 0: return "星の芯が露出 %d · 傷%s倍" % [bare, String.num(share_let_through(), 1)]
+	if countdown > 0: return "強い瞬きまで %d" % countdown
 	return "護り −%d%%" % roundi((1.0 - SHIELD[amplifiers()]) * 100) if amplifiers() > 0 else ""
 
 # ---------------------------------------------------------------- its turn
@@ -145,13 +172,10 @@ func mark() -> String:
 func act(enemy) -> bool:
 	if not met:
 		met = true
-		_say("炉の守護者――増幅装置（◇）が動いているあいだは、傷を負いにくい。隣でEnterを押して止めよう。")
+		_say("名なし星――衛星（◇）が回っているあいだは、傷を負いにくい。隣でEnterを押して鎮めよう。")
 	if bare > 0:
 		bare -= 1
-		if bare == 0:
-			_say("炉心が閉じた。")
-			_start_one_amplifier()
-			rest = 1
+		if bare == 0: _close_core()
 		return true
 	if countdown > 0:
 		countdown -= 1
@@ -206,7 +230,7 @@ func _throw_ember(enemy):
 	var flight = spark.create_tween()
 	flight.tween_property(spark, "position", victim.position + middle, 0.2)
 	flight.tween_callback(spark.queue_free)
-	_say("炉の守護者が熾火を投げつけた！")
+	_say("名なし星が熾火を投げつけた！")
 	var ember = EMBER + EMBER_PER_AMPLIFIER * amplifiers()
 	var landing = _cell(victim)
 	if main.CrystalWard.new(main, enemy, ember, ["fire"]).turns(victim): return
@@ -239,7 +263,7 @@ func _land(enemy, landing: Vector2i):
 # Its fists, on top of the punch itself.
 func burn_with_fists(enemy, victim):
 	if amplifiers() == 0 or not is_instance_valid(victim) or victim.hp <= 0: return
-	_say("灼けた拳が焼きつく！ 増幅装置が力を送っている。")
+	_say("灼けた拳が焼きつく！ 衛星が力を送っている。")
 	victim.take_damage(FISTS * amplifiers(), enemy, ["fire"])
 
 func _burn(enemy, cells: Array, amount: int, looks: String):
@@ -276,7 +300,7 @@ func _mark(enemy) -> bool:
 		if not has_way_through(blows): continue
 		queue = blows
 		far_blows = far_blows + 1 if gap >= LEAPS_FROM else 0
-		_say("炉の守護者が構えた！ %s" % " → ".join(blows.map(func(blow): return NAMES[blow.kind])))
+		_say("名なし星が構えた！ %s" % " → ".join(blows.map(func(blow): return NAMES[blow.kind])))
 		_show_marks()
 		return true
 	return false
@@ -359,7 +383,7 @@ func _begin_opening(enemy) -> bool:
 	campaign.warning_cells.assign(cells.keys())
 	main._is_butchering = false
 	main._cancel_active_auto_movement()
-	_say("炉の守護者が炉心を開き始めた！ %dターン後、見える所すべてが焼ける（%dダメージ）。柱の陰（青い枠）へ！" % [countdown, roundi(damage() * OPENING)])
+	_say("名なし星が強く瞬き始めた！ %dターン後、見える所すべてが焼ける（%dダメージ）。柱の陰（青い枠）へ！" % [countdown, roundi(damage() * OPENING)])
 	campaign.refresh_objective()
 	return true
 
@@ -367,9 +391,12 @@ func _open_core(enemy):
 	var cells = campaign.warning_cells.duplicate()
 	campaign.warning_cells.clear()
 	_burn(enemy, cells, roundi(damage() * OPENING), "burst")
-	bare = BARE_TURNS
 	until_opening = OPENS_EVERY[stage]
-	_say("炉心が解き放たれ、辺りを焼き尽くした！ 炉心がむき出しだ。今なら深く傷つく！")
+	# Driven past the next turn of the fight while it was counting: it goes on to that one at once.
+	if _stage_of(enemy) > stage: _say("名なし星の光が、辺りを焼き尽くした！ 星の芯は閉じたまま、もう次の光を集めている。")
+	else:
+		bare = BARE_TURNS
+		_say("名なし星の光が、辺りを焼き尽くした！ 星の芯がむき出しだ。今なら深く傷つく！")
 	campaign.refresh_objective()
 
 # The places the opening spares, for the eye.
@@ -390,7 +417,7 @@ func _start_one_amplifier():
 	var at = _cell(main.player)
 	idle.sort_custom(func(a, b): return at.distance_squared_to(campaign.PYLON_CELLS[a]) > at.distance_squared_to(campaign.PYLON_CELLS[b]))
 	campaign.pylons[idle[0]] = true
-	_say("増幅装置が1基、再び動き出した！ 守護者の護りが戻る。")
+	_say("衛星が1つ、また回り始めた！ 名なし星の護りが戻る。")
 	campaign.refresh_objective()
 
 func _cell(node) -> Vector2i: return main.tile_map.local_to_map(node.position)

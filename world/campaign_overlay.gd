@@ -37,9 +37,11 @@ func _draw():
 	_draw_trials()
 	_draw_arts()
 	if campaign.main._current_branch != campaign.FINAL_BRANCH: return
-	_marker(campaign.FURNACE, "◎", "鎮まった炉" if campaign.furnace_quiet else "深層の炉", Color("fff0b3"))
+	if not campaign.guardian_defeated: _marker(campaign.FURNACE, "◎", "星の光", Color("fff0b3"))
+	else: _draw_star()
 	for index in range(campaign.PYLON_CELLS.size()):
-		_marker(campaign.PYLON_CELLS[index], "◇", "増幅装置 · Enter" if campaign.pylons[index] else "停止済み", Color("ffa88b") if campaign.pylons[index] else Color("b3d2e5"))
+		var turning = campaign.pylons[index] and not campaign.guardian_defeated
+		_marker(campaign.PYLON_CELLS[index], "◇", "衛星 · Enter" if turning else "鎮めた衛星", Color("ffa88b") if turning else Color("b3d2e5"))
 	if not campaign.guardian_defeated: _draw_guardian()
 
 # "1", "2", "13": the turns in which fire comes to a tile, the next one brightest.
@@ -50,6 +52,29 @@ func _number(cell: Vector2i, turns: String):
 	var pos = Vector2(cell) * 32 + Vector2(16 - width / 2.0, 23)
 	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color.BLACK)
 	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE if turns.begins_with("1") else Color("ffcf7a"))
+
+# The star once it has calmed down: its light out, then lit again by its name.
+var star_at := Vector2(-1, -1) # on its way to where it waits
+var _star_looks := {}
+
+func let_star_rest(from: Vector2):
+	star_at = from
+	create_tween().tween_property(self, "star_at", Vector2(campaign.FURNACE) * 32, 1.6).set_trans(Tween.TRANS_SINE)
+
+func _draw_star():
+	var there = Vector2(campaign.FURNACE) * 32
+	var at = star_at if star_at.x >= 0.0 else there
+	var cell = Vector2i((at + Vector2(16, 16)) / 32)
+	if not _visible(cell): return
+	var lit = campaign.furnace_quiet
+	if not _star_looks.has(lit): _star_looks[lit] = AsciiArtGenerator.create_ascii_sprite("U", Color("ffb77a").lightened(0.25) if lit else Color("8d90a0"), lit)
+	if campaign.main.tile_map.local_to_map(campaign.main.player.position) != cell: draw_texture(_star_looks[lit], at)
+	if at != there: return
+	var caption = campaign.star() + ("" if lit else " · Enter")
+	var font = ThemeDB.fallback_font
+	var pos = at + Vector2(16 - font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2.0, -8)
+	draw_string_outline(font, pos, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color.BLACK)
+	draw_string(font, pos, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("fff0b3") if lit else Color("c9cbd6"))
 
 # What the furnace's guardian is about, over its head, and the amplifiers that
 # shield it, each tied to it by a line.
@@ -138,9 +163,9 @@ func _draw_arts():
 
 # On the world map every dungeon entrance carries its name.
 func _draw_world_names():
-	_world_name(campaign.main._starting_village_pos, "始まりの里", DungeonSites.COLORS[10])
+	_world_name(campaign.main._starting_village_pos, "見上げの里", DungeonSites.COLORS[10])
 	for branch in campaign.main._dungeon_sites:
-		var text = MapDefinitions.dungeon_name(branch) + (" ✓" if campaign.cores.has(branch) else "")
+		var text = MapDefinitions.dungeon_name(branch) + (" ★" if campaign.cores.has(branch) else "")
 		_world_name(campaign.main._dungeon_sites[branch], text, DungeonSites.COLORS[branch])
 
 func _world_name(cell: Vector2i, text: String, color: Color):

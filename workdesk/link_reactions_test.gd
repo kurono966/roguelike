@@ -559,7 +559,7 @@ func check_screens():
 	player.discovered_reactions.assign(["searing_shield"])
 	view.preview_drop({"item": shield, "origin_grid": inv.bag_view}, Vector2i(1, 0))
 	var label = view._preview_label.text
-	check("the drop preview hints at what is new", label.contains("◆焼け盾") and label.contains("◆未知の反応") and not label.contains("返し火花"), label.replace("\n", " / "))
+	check("the drop preview hints at what is new", label.contains("◆焼け盾") and label.contains("◆未知の星座") and not label.contains("返し火花"), label.replace("\n", " / "))
 	player.equipment_component.equipment_data.place_item(shield, 1, 0)
 	gui.toggle_ui()
 	player.link_state = {"charge": 3, "molt_ready": player.turn_counter + 5}

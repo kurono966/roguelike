@@ -783,7 +783,7 @@ func _stats_text(counts: Dictionary, affinity: Dictionary) -> String:
 	var reactions = player.equipment_component.get_link_reactions() if player.equipment_component else []
 	if not reactions.is_empty():
 		lines.append("")
-		lines.append("[color=#%s]反応[/color]" % head)
+		lines.append("[color=#%s]星座[/color]" % head)
 		for reaction in reactions:
 			var entry = LinkReactions.info(reaction.id)
 			lines.append("◆%s　[color=#%s]%s[/color]" % [entry.name, dim, LinkReactions.effect_text(reaction.id, affinity)])

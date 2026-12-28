@@ -61,7 +61,7 @@ func _ready():
 	_apply_display_mode()
 	
 	# 初期メッセージ
-	add_log("――旅が始まる。", UiPalette.ACCENT)
+	add_log("見上げても、何もない夜だった。", UiPalette.ACCENT)
 	add_log("H：操作の手引き　L：記録の表示を切り替え", UiPalette.TEXT_DIM)
 	
 	print("Enhanced LogUI initialized!")
@@ -167,7 +167,7 @@ func _show_whole_lines():
 	if line > 0.0 and inside > line: log_rich_label.offset_top = TEXT_TOP + fmod(inside, line)
 
 func _input(event):
-	if event.is_action_pressed("toggle_log") and not event.is_echo():
+	if event.is_action_pressed("toggle_log") and not event.is_echo() and not get_node("/root/InputManager").is_typing():
 		toggle_visibility()
 		get_viewport().set_input_as_handled()
 

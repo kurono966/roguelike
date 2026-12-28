@@ -1,6 +1,6 @@
 extends SceneTree
 
-# 炉の熱: a degree every 1000 turns, whatever cores are taken, and one new
+# 夜の深さ: a degree every 1000 turns, whatever cores are taken, and one new
 # rule per degree; felt only by foes met from then on, never in the villages
 # or the beginner dungeon.
 
@@ -164,7 +164,7 @@ func run():
 			ill = probe
 		else: probe.free()
 	check("a few have a fever from degree 4", fevered > 35 and fevered < 90, str(fevered))
-	check("they are stronger and say so", ill.enemy_name == "熱を帯びた小鬼" and ill.max_hp == roundi(25 * 1.32 * 1.5) and ill.attack_power == roundi(4 * 1.2 * 1.2), "%s %d %d" % [ill.enemy_name, ill.max_hp, ill.attack_power])
+	check("they are stronger and say so", ill.enemy_name == "星を呑んだ小鬼" and ill.max_hp == roundi(25 * 1.32 * 1.5) and ill.attack_power == roundi(4 * 1.2 * 1.2), "%s %d %d" % [ill.enemy_name, ill.max_hp, ill.attack_power])
 	var worth = 0
 	for i in 40: worth += Heat.prize(main).rarity
 	check("and leave gear better than what lies about", worth / 40.0 > 1.0, str(worth / 40.0))
@@ -266,11 +266,11 @@ func run():
 	heat.turns = 899
 	heat._announced = 0
 	await wait_turn()
-	check("100 turns ahead there is a warning", log_has("あと100ターンで熱が 1 に上がる"))
+	check("100 turns ahead there is a warning", log_has("あと100ターンで夜が深まる。（夜の深さ 1）"))
 	heat.turns = 999
 	await wait_turn()
-	check("and a line when it rises", log_has("炉の熱が 1 に上がった"))
-	check("the screen shows it", campaign.heat_line.visible and campaign.heat_line.get_child(1).text == "炉の熱 1" and campaign.heat_line.get_child(2).text == "次まで 1000", campaign.heat_line.get_child(2).text)
+	check("and a line when it rises", log_has("夜がまた一段、深くなった。（夜の深さ 1）"))
+	check("the screen shows it", campaign.heat_line.visible and campaign.heat_line.get_child(1).text == "夜の深さ 1" and campaign.heat_line.get_child(2).text == "次まで 1000", campaign.heat_line.get_child(2).text)
 
 	# --- keepers and their cores
 	campaign.cores.clear()
@@ -282,7 +282,7 @@ func run():
 	var so_far = heat.turns
 	keeper.take_damage(9999, main.player)
 	check("its core does not cool the furnace", campaign.cores == [0] and heat.degree() == 2 and heat.turns == so_far and not log_has("下がった"), "%s %d %d" % [campaign.cores, heat.degree(), heat.turns])
-	check("and nothing says that it would", not log_has("封印核を取れば"))
+	check("and nothing says that it would", not log_has("道しるべの星を取れば"))
 
 	# --- the world map
 	main._is_on_world_map = true

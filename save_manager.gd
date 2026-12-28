@@ -9,6 +9,7 @@ var auto_path := "user://autosave.cfg"
 var old_auto_path := "user://autosave_before.cfg"
 const JourneyRecord = preload("res://world/journey_record.gd")
 const Mimic = preload("res://actors/enemy/mimic.gd")
+const OldNames = preload("res://world/old_names.gd")
 
 # Only a game begun from the title keeps itself; tests and tools do not.
 var autosave_enabled := false
@@ -188,6 +189,7 @@ func _write_player(config: ConfigFile, player, gs):
 	config.set_value("player", "bonus_action_available", player.bonus_action_available if "bonus_action_available" in player else false)
 	config.set_value("player", "ranged_weapon_shots_fired", player.ranged_weapon_shots_fired if "ranged_weapon_shots_fired" in player else 0)
 	config.set_value("player", "base_known_skills", player.base_known_skills.duplicate() if "base_known_skills" in player else [])
+	config.set_value("player", "shortcuts", Array(player.shortcuts) if "shortcuts" in player else [])
 	config.set_value("player", "scooped", _make_safe(player.scooped) if "scooped" in player else {})
 	config.set_value("player", "skill_goal", player.skill_goal if "skill_goal" in player else "")
 	config.set_value("player", "max_hp", player.max_hp if "max_hp" in player else 10)
@@ -226,6 +228,7 @@ func _summarize(player, main, gs) -> Dictionary:
 		"won": main.campaign.won if main.campaign else false,
 		"going_on": main.campaign.going_on if main.campaign else false,
 		"loop": main.campaign.heat.loop if main.campaign else 0,
+		"star": main.campaign.star_name if main.campaign else "",
 		"run_id": main.run_id,
 		"time": int(Time.get_unix_time_from_system()),
 	}
@@ -255,6 +258,7 @@ func read_summary(path: String) -> Dictionary:
 	if config.parse(head) != OK: return {}
 	var out := {}
 	for key in config.get_section_keys("summary"): out[key] = config.get_value("summary", key)
+	if out.has("place"): out.place = OldNames.renewed(str(out.place))
 	return out
 
 # Every record that can be gone on from, the latest first.
@@ -276,13 +280,14 @@ static func when(s: Dictionary) -> String:
 	return "%d/%d %02d:%02d" % [at.month, at.day, at.hour, at.minute]
 
 static func progress(s: Dictionary) -> String:
-	var state = ("冒険達成・旅の続き" if s.get("going_on", false) else "冒険達成") if s.won else "封印核 %d/3" % int(s.cores)
+	var state = ("冒険達成・旅の続き" if s.get("going_on", false) else "冒険達成") if s.won else "道しるべの星 %d/3" % int(s.cores)
 	if int(s.get("loop", 0)) > 0: state = "%d周目　%s" % [int(s.loop) + 1, state]
 	return "%dターン　%s" % [int(s.turns), state]
 
 static func describe(record: Dictionary) -> Array:
 	var s: Dictionary = record.summary
-	return ["%s　%s" % [who(s), s.place], "%s　%s　%s" % [record.kind, when(s), progress(s)]]
+	var star = "　星：%s" % s.star if str(s.get("star", "")) != "" else ""
+	return ["%s　%s%s" % [who(s), s.place, star], "%s　%s　%s" % [record.kind, when(s), progress(s)]]
 
 # Keeps the journey as it is now. Not after a death, nor over a finished record.
 func autosave(main) -> bool:

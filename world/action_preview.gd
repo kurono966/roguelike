@@ -79,6 +79,7 @@ func refresh(target_override = null):
 	grid.allow_corner_cutting = true # same corner rule as numpad steps
 	var cells = grid.get_id_path(start, target)
 	grid.allow_corner_cutting = false
+	if main.InLava.holds(main, main.player): cells = main.InLava.route(main, target) if main._is_walkable(target, main.player.can_swim) else []
 	for cell in cells:
 		if not known(cell):
 			cells = []

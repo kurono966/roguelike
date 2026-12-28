@@ -245,7 +245,7 @@ func _apply_style():
 	$Panel.add_theme_stylebox_override("panel", bg)
 
 	var title: Label = $Panel/VBoxContainer/Title
-	title.text = "新しい冒険者"
+	title.text = "見習いの測量士"
 	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", UiPalette.TEXT)
 	var eyebrow := Label.new()

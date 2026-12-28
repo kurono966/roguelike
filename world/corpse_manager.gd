@@ -3,6 +3,7 @@ extends Node2D
 const Trace = preload("res://world/corpse_trace.gd")
 const EnemyScene = preload("res://actors/enemy/enemy.tscn")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
+const OldNames = preload("res://world/old_names.gd")
 const ATTACK_GAIN = 2
 # Remembered (out of sight) corpses: like the remembered map they are drawn
 # unshaded with a dim tint, else the scene darkness on top of the tint hides them.
@@ -193,9 +194,12 @@ func _apply_history(corpse, entry: Dictionary):
 func restore(entries: Array, fallen_entries: Dictionary = {}):
 	clear_all()
 	fallen = fallen_entries.duplicate(true)
+	for floor_key in fallen:
+		for entry in fallen[floor_key]: entry["enemy_name"] = OldNames.renewed(str(entry.get("enemy_name", "残骸")))
 	for entry in entries:
+		if str(entry.get("enemy_id", "")) == "furnace_guardian": continue # older saves: it is not dead
 		var pos = Vector2(float(entry.get("death_x", int(entry.get("x", 0)) * 32)), float(entry.get("death_y", int(entry.get("y", 0)) * 32)))
-		var corpse = add_corpse(str(entry.get("enemy_id", "")), str(entry.get("enemy_name", "残骸")), pos)
+		var corpse = add_corpse(str(entry.get("enemy_id", "")), OldNames.renewed(str(entry.get("enemy_name", "残骸"))), pos)
 		if corpse:
 			corpse.discovered = corpse.discovered or bool(entry.get("discovered", false))
 			_apply_history(corpse, entry)

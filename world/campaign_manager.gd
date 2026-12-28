@@ -4,17 +4,18 @@ const InputManager = preload("res://autoloads/input_manager.gd")
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 const SealWardens = preload("res://world/seal_wardens.gd")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
+const NamedStars = preload("res://world/named_stars.gd")
 
 const FINAL_BRANCH = 90
 const CORE_FLOOR = 4
 const VILLAGE_FLOOR = 6 # the village deep in each dungeon
 const REQUIRED_CORES = 3
 const DOMAINS = {
-	0: {"name": "石の迷宮", "core": "礎の核", "effect": "守護者の最大HP −90"},
-	2: {"name": "水の迷宮", "core": "潮の核", "effect": "炉の予告攻撃ダメージ −3"},
-	3: {"name": "森の迷宮", "core": "芽の核", "effect": "最終迷宮への初回入場でHP・MP全回復"},
-	4: {"name": "火山の迷宮", "core": "熾の核", "effect": "炉の増幅装置が1基しか動かない"},
-	5: {"name": "結晶の迷宮", "core": "晶の核", "effect": "守護者の防御 −3"}
+	0: {"name": "石の迷宮", "core": "礎星", "effect": "名なし星の最大HP −90"},
+	2: {"name": "水の迷宮", "core": "潮星", "effect": "名なし星の予告攻撃ダメージ −3"},
+	3: {"name": "森の迷宮", "core": "芽星", "effect": "天底への初回入場でHP・MP全回復"},
+	4: {"name": "火山の迷宮", "core": "熾星", "effect": "天底の衛星が1つしか回らない"},
+	5: {"name": "結晶の迷宮", "core": "晶星", "effect": "名なし星の防御 −3"}
 }
 
 var main
@@ -23,6 +24,7 @@ var visited_destinations: Dictionary = {} # dungeons entered at least once: str(
 var tutorial_complete := false
 var guardian_defeated := false
 var furnace_quiet := false
+var star_name := "" # what the player called the star; "" in saves from before it could be named
 var won := false
 var going_on := false # the victory is on record, and this world is still being walked
 var final_entered := false
@@ -40,6 +42,9 @@ var record: Dictionary = {}
 var ui: CanvasLayer
 var objective: Label
 var modal: Control
+var naming: Control # the page on which the star is given its name
+var goal_lines: Control
+var sky: CanvasLayer
 var _paused_before := false
 var world_overlay: Node2D
 var victory_saver: Callable
@@ -63,7 +68,7 @@ func setup(owner_main):
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(ui)
 	# Out of the way of every full screen: it would lie across their headings.
-	var goal_lines = Control.new()
+	goal_lines = Control.new()
 	goal_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(goal_lines)
 	var game_ui = main.get_node_or_null("/root/GameUI")
@@ -87,7 +92,7 @@ func setup(owner_main):
 	objective.add_theme_color_override("font_color", UiPalette.TEXT.lerp(UiPalette.TEXT_DIM, 0.35))
 	bar.add_child(objective)
 	var hint = Label.new()
-	hint.text = "J　冒険手帳　　%s　メニュー" % InputManager.cancel_key()
+	hint.text = "J　星図帳　　%s　メニュー" % InputManager.cancel_key()
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	bar.add_child(hint)
@@ -103,7 +108,7 @@ func setup(owner_main):
 	heat_line.add_theme_constant_override("separation", 14)
 	goal_lines.add_child(heat_line)
 	var heat_heading = Label.new()
-	UiPalette.style_heading(heat_heading, "HEAT", 12)
+	UiPalette.style_heading(heat_heading, "NIGHT", 12)
 	heat_heading.custom_minimum_size.x = 84
 	heat_line.add_child(heat_heading)
 	for size in [15, 13]:
@@ -126,17 +131,21 @@ func setup(owner_main):
 	world_overlay = preload("res://world/campaign_overlay.gd").new()
 	world_overlay.campaign = self
 	main.add_child(world_overlay)
+	sky = preload("res://world/star_sky.gd").new()
+	sky.campaign = self
+	add_child(sky)
 	set_process_input(true)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	refresh_objective()
-	_log("冒険の目的：5つの迷宮から封印核を3個集め、深層の炉を鎮めて里へ帰還する。Jで冒険手帳。")
+	_log("旅の目的：5つの迷宮で道しるべの星を3つ見つけ、天底（てんてい）の星に名前をつけて里へ帰る。Jで星図帳。")
 
-func _show_goal_lines(goal_lines: Control, screens: Array):
-	goal_lines.visible = not screens.any(func(screen): return is_instance_valid(screen) and screen.visible)
+func _show_goal_lines(lines: Control, screens: Array):
+	lines.visible = not screens.any(func(screen): return is_instance_valid(screen) and screen.visible)
+	if sky: sky.refresh()
 
 func serialize() -> Dictionary:
 	var saved = {"cores": cores.duplicate(), "visited_destinations": visited_destinations.duplicate(true), "tutorial_complete": tutorial_complete, "guardian_defeated": guardian_defeated,
-		"furnace_quiet": furnace_quiet, "won": won, "going_on": going_on, "final_entered": final_entered, "pylons": pylons.duplicate(),
+		"furnace_quiet": furnace_quiet, "star_name": star_name, "won": won, "going_on": going_on, "final_entered": final_entered, "pylons": pylons.duplicate(),
 		"warning_cells": warning_cells.duplicate(), "guardian": guardian.pack(),
 		"kills": kills, "elapsed_turns": elapsed_turns, "record": record.duplicate(true),
 		"requests": requests.serialize(), "arts": arts.pack(), "heroes": heroes.pack()}
@@ -154,6 +163,7 @@ func restore(data: Dictionary):
 	tutorial_complete = bool(data.get("tutorial_complete", false))
 	guardian_defeated = bool(data.get("guardian_defeated", false))
 	furnace_quiet = guardian_defeated and bool(data.get("furnace_quiet", false))
+	star_name = NamedStars.clean(str(data.get("star_name", ""))) if furnace_quiet else ""
 	won = furnace_quiet and bool(data.get("won", false))
 	going_on = won and bool(data.get("going_on", false))
 	final_entered = bool(data.get("final_entered", false))
@@ -182,14 +192,20 @@ func final_unlocked() -> bool: return cores.size() >= REQUIRED_CORES
 func in_home() -> bool:
 	return main.current_floor == 0 and not main._is_on_world_map and main._world_player_pos == main._starting_village_pos
 
+# What the star is called in this journey, and any words about it said that way.
+func star() -> String: return star_name if star_name != "" else NamedStars.NAMELESS
+
+func told(words: String) -> String: return words.replace(NamedStars.NAMELESS, star())
+
 func refresh_objective():
+	if is_instance_valid(sky): sky.refresh()
 	if not is_instance_valid(objective): return
-	var goal = "封印核 %d/3 · 各迷宮4階の守護者を探す" % cores.size()
-	if final_unlocked(): goal = "封印核 %d個 · 里から深層の炉へ" % cores.size()
-	if main._current_branch == FINAL_BRANCH: goal = "装置を止め、炉の守護者を倒す · 装置の隣でEnter"
-	if guardian_defeated: goal = "守護者撃破 · 炉の隣でEnterを押して鎮める"
-	if furnace_quiet: goal = "炉は鎮まった · Jから里へ帰還"
-	if won: goal = "里の灯は戻った · 旅の続き（%d周目へは里の冒険手帳から）" % (heat.loop + 2) if going_on else "勝利：里の灯が戻った · Jで冒険の記録"
+	var goal = "道しるべの星 %d/3 · 各迷宮4階の星守を探す" % cores.size()
+	if final_unlocked(): goal = "道しるべの星 %dつ · 里から天底へ" % cores.size()
+	if main._current_branch == FINAL_BRANCH: goal = "衛星を鎮め、戦って名なし星を落ち着かせる · 衛星の隣でEnter"
+	if guardian_defeated: goal = "名なし星が北で待っている · 隣でEnterを押して名前をつける"
+	if furnace_quiet: goal = ("%sと名づけた" % star_name if star_name != "" else "星に名前がついた") + " · Jから里へ帰還"
+	if won: goal = "空に星が戻った · 旅の続き（%d周目へは里の星図帳から）" % (heat.loop + 2) if going_on else "勝利：空に星が戻った · Jで旅の記録"
 	objective.text = goal
 	refresh_heat()
 	if is_instance_valid(world_overlay): world_overlay.queue_redraw()
@@ -200,12 +216,13 @@ func refresh_heat():
 	var degree: int = heat.degree()
 	var now: Label = heat_line.get_child(1)
 	var next: Label = heat_line.get_child(2)
-	now.text = "炉の熱 %d" % degree
+	now.text = "夜の深さ %d" % degree
 	now.add_theme_color_override("font_color", UiPalette.TEXT_DIM.lerp(heat.FEVER_COLOR, minf(1.0, degree / 5.0)))
-	next.text = "これ以上は上がらない" if degree >= heat.HIGHEST else "次まで %d" % heat.turns_to_next()
+	next.text = "これ以上は深まらない" if degree >= heat.HIGHEST else "次まで %d" % heat.turns_to_next()
 
 # Called a few times a second; rebuilds the line only when it reads differently.
 func refresh_requests():
+	if sky.visible != sky.is_due(): sky.refresh()
 	requests.tick()
 	var parts = []
 	if not is_finished():
@@ -240,6 +257,7 @@ func refresh_requests():
 		label.add_theme_constant_override("outline_size", 3)
 
 func _input(event):
+	if is_instance_valid(naming): return # it has the keys to itself
 	if not event is InputEventKey or not event.pressed or event.is_echo(): return
 	if is_instance_valid(modal):
 		if event.keycode in [KEY_ESCAPE, KEY_J] and not is_finished(): close_journal()
@@ -268,7 +286,7 @@ func on_area_changed(fresh: bool = false, moved: bool = true):
 		var key = str(main._current_branch)
 		if not visited_destinations.has(key):
 			visited_destinations[key] = true
-			_log("%sへの道を記録した。これからは里の冒険手帳（J）から直接来られる。" % MapDefinitions.dungeon_name(main._current_branch))
+			_log("%sへの道を記録した。これからは里の星図帳（J）から直接来られる。" % MapDefinitions.dungeon_name(main._current_branch))
 	if main._current_branch == 10 and main.current_floor >= 3: tutorial_complete = true
 	if main._current_branch != FINAL_BRANCH:
 		if moved: warning_cells.clear()
@@ -282,8 +300,8 @@ func on_area_changed(fresh: bool = false, moved: bool = true):
 		if not _find_enemy(id):
 			var cell = _farthest_reachable_cell()
 			_spawn(id, cell)
-			_log("この階には%sを守る守護者がいる。倒すと、この階に里への帰還路が開く。" % DOMAINS[main._current_branch].core)
-	if moved and main.current_floor == VILLAGE_FLOOR and has_way_home(): _log("この村には始まりの里への帰還路がある。冒険手帳（J）から帰れる。")
+			_log("この階には%sを守る星守がいる。倒すと、この階に里への帰還路が開く。" % DOMAINS[main._current_branch].core)
+	if moved and main.current_floor == VILLAGE_FLOOR and has_way_home(): _log("この村には見上げの里への帰還路がある。星図帳（J）から帰れる。")
 	heroes.arrive(fresh, moved)
 	refresh_objective()
 	if furnace_quiet and in_home() and not won: finish_victory()
@@ -308,7 +326,8 @@ func _farthest_reachable_cell() -> Vector2i:
 			if depths.has(cell) or not main._astar_grid.region.has_point(cell) or not main._astar_grid.can_step(current, cell): continue
 			depths[cell] = depths[current] + 1
 			frontier.append(cell)
-			if depths[cell] > distance and not main._has_hostile_on_tile(cell):
+			# Not on the stairs down here either, which can be the farthest from where someone fell in.
+			if depths[cell] > distance and not main._has_hostile_on_tile(cell) and main._map_data[cell.x][cell.y] != MapDefinitions.CellType.STAIRS_UP:
 				distance = depths[cell]
 				best = cell
 	return best
@@ -340,12 +359,14 @@ func on_enemy_defeated(enemy):
 		var branch = int(enemy.enemy_id.trim_prefix("seal_warden_"))
 		if main.current_floor == CORE_FLOOR and main._current_branch == branch and DOMAINS.has(branch) and not cores.has(branch):
 			cores.append(branch)
-			_log("%sを獲得！ 封印核 %d/3。この階に里への帰還路が開いた（J）。" % [DOMAINS[branch].core, cores.size()])
-			if final_unlocked(): _log("深層の炉への道が開いた。里の冒険手帳から出発できる！")
+			_log("%sを見つけた。道しるべの星 %d/3。この階に里への帰還路が開いた（J）。" % [DOMAINS[branch].core, cores.size()])
+			if final_unlocked(): _log("天底への道が分かった。里の星図帳から出発できる。")
 	elif enemy.enemy_id == "furnace_guardian" and main._current_branch == FINAL_BRANCH:
 		guardian_defeated = true
 		guardian.calm()
-		_log("炉の守護者を倒した。北の炉（◎）の隣でEnterを押して鎮めよう。")
+		world_overlay.let_star_rest(enemy.position)
+		_log("名なし星は、光るのをやめて、こちらを見ている。")
+		_log("北で待つ名なし星の隣でEnterを押して、名前をつけよう。")
 	refresh_objective()
 
 func _prepare_arena():
@@ -397,7 +418,7 @@ func _prepare_arena():
 		if cores.has(5): boss.defense = maxi(0, boss.defense - 3)
 	main._calculate_fov()
 	main._draw_map()
-	_log("深層の炉：床の数字は、炎が何ターン後に来るか。先まで見て足場を選ぼう。南の階段から撤退できるが、離れると守護者の傷は塞がる。")
+	_log("天底：床の数字は、炎が何ターン後に来るか。先まで見て足場を選ぼう。南の階段から撤退できるが、離れると名なし星の傷は塞がる。")
 
 func act_guardian(enemy) -> bool:
 	return main._current_branch == FINAL_BRANCH and not guardian_defeated and guardian.act(enemy)
@@ -406,26 +427,52 @@ func interact() -> bool:
 	if main._current_branch != FINAL_BRANCH or main.current_floor != 1: return false
 	var player_cell: Vector2i = main.tile_map.local_to_map(main.player.position)
 	for index in range(PYLON_CELLS.size()):
-		if player_cell.distance_to(PYLON_CELLS[index]) <= 1.5 and pylons[index] and not furnace_quiet:
+		if player_cell.distance_to(PYLON_CELLS[index]) <= 1.5 and pylons[index] and not guardian_defeated:
 			pylons[index] = false
-			_log("増幅装置を停止した。守護者の護りが薄れ、炎も弱まった！")
+			_log("衛星を鎮めた。名なし星の護りが薄れ、炎も弱まった！")
 			refresh_objective()
 			main._end_player_turn(-1, "disable_pylon")
 			return true
 	if player_cell.distance_to(FURNACE) <= 1.5:
 		if not guardian_defeated:
-			_log("守護者が炉を守っている。先に倒す必要がある。")
-		else:
-			furnace_quiet = true
-			warning_cells.clear()
-			main._cancel_active_auto_movement()
-			main._burning_grass.clear()
-			main._hazards.clear()
-			main._draw_map()
-			_log("深層の炉は静まり、里への帰還路が開いた。Jから帰還しよう。")
-			refresh_objective()
+			_log("まだ名前は届かない。先に戦って、名なし星を落ち着かせる必要がある。")
+		elif furnace_quiet: _log("%sは、静かに光っている。里への帰還路は開いている。Jから帰還しよう。" % NamedStars.plain(star()))
+		else: open_naming()
 		return true
 	return false
+
+# The star is asked what it would like to be called. Leaving the page changes
+# nothing, in this world or in its saves.
+func open_naming():
+	if is_instance_valid(naming) or furnace_quiet or not guardian_defeated: return
+	main._cancel_active_auto_movement()
+	get_tree().paused = true
+	naming = preload("res://ui/star_naming.gd").new()
+	naming.left.connect(_close_naming)
+	naming.named.connect(name_star)
+	ui.add_child(naming)
+
+func _close_naming():
+	if is_instance_valid(naming):
+		ui.remove_child(naming)
+		naming.queue_free()
+	naming = null
+	get_tree().paused = false
+
+func name_star(chosen: String):
+	_close_naming()
+	chosen = NamedStars.clean(chosen)
+	if chosen == "" or furnace_quiet or not guardian_defeated: return
+	star_name = chosen
+	furnace_quiet = true
+	warning_cells.clear()
+	main._burning_grass.clear()
+	main._hazards.clear()
+	main._draw_map()
+	_log("星に「%s」と名前をつけた。里への帰還路が開いた。Jから帰還しよう。" % NamedStars.plain(star_name))
+	if main.named_stars.is_open() and not main.named_stars.write_down(star_name): _log("星の名前を、次の旅に残す記録に書き込めませんでした。")
+	refresh_objective()
+	main._record_journey()
 
 func travel(branch: int):
 	if not in_home() or is_finished() or not visited_destinations.has(str(branch)): return
@@ -446,16 +493,16 @@ func has_way_home() -> bool:
 	return main.current_floor == VILLAGE_FLOOR or (main.current_floor == CORE_FLOOR and cores.has(main._current_branch))
 
 func return_home():
-	if has_way_home() and main.player.hp > 0 and not main._is_processing_action: go_home("帰還路を抜け、始まりの里へ帰り着いた。")
+	if has_way_home() and main.player.hp > 0 and not main._is_processing_action: go_home("帰還路を抜け、見上げの里へ帰り着いた。")
 
 # Whether the scroll would take the player home now; says why if not.
 func may_read_home() -> bool:
 	if is_finished() or main._is_on_world_map or main.player.hp <= 0: return false
 	if in_home():
-		_log("ここが始まりの里だ。巻物は旅先のために取っておこう。")
+		_log("ここが見上げの里だ。巻物は旅先のために取っておこう。")
 		return false
 	if main._current_branch == FINAL_BRANCH and not furnace_quiet:
-		_log("炉の熱で文字が揺らぎ、読めない。炉を鎮めるまで、ここからは帰れない。")
+		_log("名なし星の光で文字が揺らぎ、読めない。星に名前をつけるまで、ここからは帰れない。")
 		return false
 	return true
 
@@ -474,8 +521,8 @@ func finish_victory():
 	var equipment: Array = []
 	for item in main.player.equipment_component.equipment_data.items: equipment.append(item.name)
 	var game_state = get_node_or_null("/root/GameState")
-	record = {"name": game_state.player_name if game_state else "旅人", "level": main.player.level, "turns": elapsed_turns, "kills": kills, "cores": cores.duplicate(), "equipment": equipment, "skills": main.player.known_skills.duplicate()}
-	_log("里の灯が戻った。人々はあなたの帰還を迎えた。冒険達成！")
+	record = {"name": game_state.player_name if game_state else "旅人", "level": main.player.level, "turns": elapsed_turns, "kills": kills, "cores": cores.duplicate(), "equipment": equipment, "skills": main.player.known_skills.duplicate(), "star": star_name}
+	_log("夜が明けて、また夜が来た。今度は、星があった。")
 	heroes.forget_own()
 	refresh_objective()
 	if victory_saver.is_valid(): victory_saver.call()
@@ -488,7 +535,7 @@ func go_on():
 	going_on = true
 	close_journal()
 	refresh_objective()
-	_log("里の灯はもう消えない。旅はまだ続けられる。次の世界へ旅立つ時は、里の冒険手帳（J）を開こう。")
+	_log("この空の星は、もう落ちない。旅はまだ続けられる。次の世界へ旅立つ時は、里の星図帳（J）を開こう。")
 	main._record_journey()
 
 # Or leave for a new world with all one has learned and gathered.
@@ -520,7 +567,7 @@ func begin_again(carried: Dictionary):
 		PlayerUi.update_level(player.level)
 	player.call_deferred("_show_growth_selection")
 	refresh_objective()
-	_log("%d周目の旅が始まる。封印核は集め直し。炉はすでに熱 %d、敵は手ごわく、迷宮はどの階も%d階ぶん深い。" % [heat.loop + 1, heat.degree(), heat.DEEPER_BY * heat.loop])
+	_log("%d周目の旅が始まる。道しるべの星は集め直し。夜の深さはすでに %d、敵は手ごわく、迷宮はどの階も%d階ぶん深い。" % [heat.loop + 1, heat.degree(), heat.DEEPER_BY * heat.loop])
 
 func _save_victory():
 	var save_manager = get_node_or_null("/root/SaveManager")
@@ -560,27 +607,27 @@ func show_journal():
 	UiPalette.style_heading(eyebrow, ("VICTORY" if over else "JOURNAL") + ("　%d周目" % (heat.loop + 1) if heat.loop > 0 else ""), 12)
 	eyebrow.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	column.add_child(eyebrow)
-	_add_text(column, "里の灯が戻った" if won else "里の灯を取り戻す", 28, UiPalette.TEXT)
+	_add_text(column, "空に星が戻った" if won else "空に星を取り戻す", 28, UiPalette.TEXT)
 	var rule = ColorRect.new()
 	rule.color = UiPalette.ACCENT
 	rule.custom_minimum_size = Vector2(40, 1)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(rule)
 	if not over:
-		if won: _add_text(column, "深層の炉は静まり、里に灯が戻った。急ぐ旅ではない。残りの迷宮も試しの塔も、好きなように歩ける。", 16, UiPalette.TEXT_DIM)
-		else: _add_text(column, "封印核3個 → 深層の炉 → 守護者撃破 → 炉を鎮めて帰還\n五つの迷宮は、世界地図に入口が一つずつ。封印核は地下4階の守護者が持つ。\n攻略先・順序は自由。一度入った迷宮へは、里でこの手帳から直接行ける。", 16, UiPalette.TEXT_DIM)
+		if won: _add_text(column, ("空に星が戻った。いちばん明るいのが、%sだ。" % star_name if star_name != "" else "名なし星に名前がつき、空に星が戻った。") + "急ぐ旅ではない。残りの迷宮も星図にない塔も、好きなように歩ける。", 16, UiPalette.TEXT_DIM)
+		else: _add_text(column, "道しるべの星3つ → 天底 → 名なし星を落ち着かせる → 名前をつけて帰還\n五つの迷宮は、世界地図に入口が一つずつ。道しるべの星は地下4階の星守が持つ。\n攻略先・順序は自由。一度入った迷宮へは、里でこの星図帳から直接行ける。", 16, UiPalette.TEXT_DIM)
 		if not in_home(): initial_focus = _add_way_home(column)
 		if not heat.is_over(): _add_heat(column)
 		if won and in_home(): _add_next_journey(column)
 		_add_requests(column)
 	else:
-		_add_text(column, "深層の炉は静まり、里に灯が戻った。\n帰還を迎える人々の声が、長い冒険の終わりを告げる。", 20)
+		_add_text(column, "夜が明けて、また夜が来た。今度は、星があった。\n里の人々は戸を開けて、いつまでも空を見上げている。" + ("\nいちばん明るいのが、%sだ。" % star_name if star_name != "" else ""), 20)
 	for branch in DOMAINS:
 		if over: break
 		var domain = DOMAINS[branch]
-		_add_text(column, "%s %s：%s" % ["✓" if cores.has(branch) else "○", domain.name, domain.core], 18, UiPalette.ACCENT if cores.has(branch) else UiPalette.TEXT)
+		_add_text(column, "%s %s：%s" % ["★" if cores.has(branch) else "☆", domain.name, domain.core], 18, UiPalette.ACCENT if cores.has(branch) else UiPalette.TEXT)
 		if main._dungeon_sites.has(branch):
-			_add_text(column, "入口：始まりの里から%s　/　最終攻略の効果：%s" % [main.world_objects._direction_text(main._starting_village_pos, main._dungeon_sites[branch]), domain.effect], 14, UiPalette.TEXT_DIM)
+			_add_text(column, "入口：見上げの里から%s　/　天底での効果：%s" % [main.world_objects._direction_text(main._starting_village_pos, main._dungeon_sites[branch]), told(domain.effect)], 14, UiPalette.TEXT_DIM)
 		if in_home():
 			var visited = visited_destinations.has(str(branch))
 			var caption = "%sへ向かう" % domain.name if visited else "%s：未訪問（まずは歩いて入口へ）" % domain.name
@@ -589,22 +636,24 @@ func show_journal():
 			if visited and not initial_focus: initial_focus = travel_button
 	if not over: _add_tower(column)
 	if not over: _add_fallen(column)
+	if not over: _add_named(column)
 	if in_home() and not won:
-		var button = _add_button(column, "深層の炉へ出発" if final_unlocked() else "深層の炉（封印核あと%d個）" % (REQUIRED_CORES - cores.size()), enter_final)
+		var button = _add_button(column, "天底へ出発" if final_unlocked() else "天底（道しるべの星あと%dつ）" % (REQUIRED_CORES - cores.size()), enter_final)
 		button.disabled = not final_unlocked()
 	if not over and not requests.heard.is_empty():
 		_add_heading(column, "聞いた話")
-		for topic in requests.heard: _add_text(column, "・%s" % ResidentLore.note_of(topic), 15, UiPalette.TEXT_DIM)
+		for topic in requests.heard: _add_text(column, "・%s" % told(ResidentLore.note_of(topic)), 15, UiPalette.TEXT_DIM)
 	if over:
 		var names: Array = []
 		for branch in record.get("cores", []):
 			if DOMAINS.has(branch): names.append(DOMAINS[branch].core)
 		var skill_names: Array = []
 		for id in record.get("skills", []): skill_names.append(SkillDatabase.get_skill_by_id(id).get("name", id))
-		_add_text(column, "%s · Lv.%d\n経過 %dターン / 討伐 %d体\n封印核：%s\n装備：%s\nスキル：%s" % [record.get("name", "Hero"), record.get("level", 1), record.get("turns", 0), record.get("kills", 0), "、".join(names), "、".join(record.get("equipment", [])), "、".join(skill_names)], 20)
+		var called = "名前をつけた星：%s\n" % record.star if str(record.get("star", "")) != "" else ""
+		_add_text(column, "%s · Lv.%d\n%s経過 %dターン / 討伐 %d体\n道しるべの星：%s\n装備：%s\nスキル：%s" % [record.get("name", "Hero"), record.get("level", 1), called, record.get("turns", 0), record.get("kills", 0), "、".join(names), "、".join(record.get("equipment", [])), "、".join(skill_names)], 20)
 		_add_heading(column, "このあと")
 		initial_focus = _add_button(column, "この世界で旅を続ける", go_on)
-		_add_text(column, "炉は静まったまま。残りの迷宮も試しの塔も歩ける。2周目には、あとから里の冒険手帳（J）でも旅立てる。".replace("2周目", "%d周目" % (heat.loop + 2)), 14, UiPalette.TEXT_DIM)
+		_add_text(column, "星は空にあるまま。残りの迷宮も星図にない塔も歩ける。2周目には、あとから里の星図帳（J）でも旅立てる。".replace("2周目", "%d周目" % (heat.loop + 2)), 14, UiPalette.TEXT_DIM)
 		_add_next_journey(column, false)
 		_add_button(column, "勝利記録を保存", _save_victory)
 		_add_button(column, "タイトルへ戻る", _to_title)
@@ -623,8 +672,8 @@ func _add_tower(column):
 	var branch = MapDefinitions.TOWER
 	if not main._dungeon_sites.has(branch): return
 	_add_heading(column, "寄り道")
-	_add_text(column, "%s（登らなくても、炉は鎮められる）" % MapDefinitions.dungeon_name(branch), 18, UiPalette.TEXT)
-	_add_text(column, "入口：始まりの里から%s　/　五階建て。本編に出すか決めかねている試作の魔物が棲む" % main.world_objects._direction_text(main._starting_village_pos, main._dungeon_sites[branch]), 14, UiPalette.TEXT_DIM)
+	_add_text(column, "%s（登らなくても、星に名前はつけられる）" % MapDefinitions.dungeon_name(branch), 18, UiPalette.TEXT)
+	_add_text(column, "入口：見上げの里から%s　/　五階建て。本編に出すか決めかねている試作の魔物が棲む" % main.world_objects._direction_text(main._starting_village_pos, main._dungeon_sites[branch]), 14, UiPalette.TEXT_DIM)
 	if not in_home(): return
 	var visited = visited_destinations.has(str(branch))
 	var button = _add_button(column, "塔へ向かう" if visited else "塔：未訪問（まずは歩いて入口へ）", travel.bind(branch))
@@ -634,14 +683,22 @@ func _add_tower(column):
 func _add_fallen(column):
 	var lines = heroes.known()
 	if lines.is_empty(): return
-	_add_heading(column, "帰らなかった者たち")
+	_add_heading(column, "帰らなかった測量士たち")
 	for line in lines: _add_text(column, "・%s　%s" % line, 15, UiPalette.TEXT_DIM)
+
+# The stars named so far, in this journey and in earlier ones, the latest first.
+func _add_named(column):
+	var stars = main.named_stars.records()
+	if stars.is_empty(): return
+	stars.reverse()
+	_add_heading(column, "名前をつけた星")
+	_add_text(column, "\n".join(stars.map(func(star): return "・%s　%s（Lv.%d・%d周目）　%s" % [star.name, star.by, star.level, star.loop, star.date])), 15, UiPalette.TEXT_DIM)
 
 # A new world for the same hero, and what awaits them there.
 func _add_next_journey(column, headed := true):
 	if headed: _add_heading(column, "次の旅")
 	_add_button(column, "%d周目へ旅立つ" % (heat.loop + 2), set_out_again)
-	_add_text(column, "レベル・能力・スキル・装備・持ち物・お金はそのまま、新しい世界の始まりの里へ。封印核は集め直し。炉は熱 %d から始まり、敵はさらにHP +%d%%・攻撃 +%d%%。迷宮はどの階も%d階ぶん深い敵と品が出る。いまの世界は「前の旅の自動記録」に残る。" % [heat.LOOP_DEGREE, roundi(heat.LOOP_HP * (heat.loop + 1) * 100), roundi(heat.LOOP_ATTACK * (heat.loop + 1) * 100), heat.DEEPER_BY * (heat.loop + 1)], 14, UiPalette.TEXT_DIM)
+	_add_text(column, "レベル・能力・スキル・装備・持ち物・お金はそのまま、新しい世界の見上げの里へ。道しるべの星は集め直し。夜の深さは %d から始まり、敵はさらにHP +%d%%・攻撃 +%d%%。迷宮はどの階も%d階ぶん深い敵と品が出る。いまの世界は「前の旅の自動記録」に残る。" % [heat.LOOP_DEGREE, roundi(heat.LOOP_HP * (heat.loop + 1) * 100), roundi(heat.LOOP_ATTACK * (heat.loop + 1) * 100), heat.DEEPER_BY * (heat.loop + 1)], 14, UiPalette.TEXT_DIM)
 
 # How to get back to the starting village from here. Returns the button, if any.
 func _add_way_home(column) -> Button:
@@ -650,26 +707,26 @@ func _add_way_home(column) -> Button:
 	var scrolls = 0
 	for item in main.player.equipment_component.bag_data.items: if item.id == "scroll_return": scrolls += 1
 	var lines = ["・帰郷の巻物を読む：どこからでも帰れる（所持 %d）" % scrolls,
-		"・帰還路を使う：地下6階の村、守護者を倒した地下4階、鎮めた深層の炉だけにある" + ("" if button else "（ここにはない）"),
+		"・帰還路を使う：地下6階の村、星守を倒した地下4階、星に名前をつけたあとの天底だけにある" + ("" if button else "（ここにはない）"),
 		"・歩いて戻る：階段を上り、地上は世界地図（M）を歩く"]
 	_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)
 	return button
 
 # How hot the furnace is, what that brings already and what comes next.
 func _add_heat(column):
-	_add_heading(column, "炉の熱")
+	_add_heading(column, "夜の深さ")
 	var degree: int = heat.degree()
-	var line = "熱 %d" % degree
-	line += "　これ以上は上がらない" if degree >= heat.HIGHEST else "　次の段階まで %dターン" % heat.turns_to_next()
+	var line = "いまの深さ %d" % degree
+	line += "　これ以上は深まらない" if degree >= heat.HIGHEST else "　次の段階まで %dターン" % heat.turns_to_next()
 	_add_text(column, line, 18, UiPalette.TEXT)
 	var lines = []
 	if heat.loop > 0: lines.append("・%d周目：迷宮の敵は下の数字に加えてHP +%d%%、攻撃 +%d%%、経験値 +%d%%。どの階も%d階ぶん深い敵と品が出る" % [heat.loop + 1, roundi(heat.LOOP_HP * heat.loop * 100), roundi(heat.LOOP_ATTACK * heat.loop * 100), roundi(heat.LOOP_EXP * heat.loop * 100), heat.DEEPER_BY * heat.loop])
 	if degree > 0: lines.append("・新しく会う敵のHP +%d%%、攻撃 +%d%%、経験値 +%d%%" % [roundi(heat.HP * degree * 100), roundi(heat.ATTACK * degree * 100), roundi(heat.EXP * degree * 100)])
-	lines.append("・近接攻撃は、どれだけ防御を固めても%d%%が貫通し、深手になる（熱1段階につき+%d%%）" % [roundi((heat.THROUGH_ARMOUR + heat.THROUGH_PER_DEGREE * degree) * 100), roundi(heat.THROUGH_PER_DEGREE * 100)])
+	lines.append("・近接攻撃は、どれだけ防御を固めても%d%%が貫通し、深手になる（夜の深さ1段階につき+%d%%）" % [roundi((heat.THROUGH_ARMOUR + heat.THROUGH_PER_DEGREE * degree) * 100), roundi(heat.THROUGH_PER_DEGREE * 100)])
 	for step in heat.RULES:
 		if step <= degree: lines.append("・%s" % heat.RULES[step])
 	if heat.RULES.has(degree + 1): lines.append("次の段階：%s" % heat.RULES[degree + 1])
-	lines.append("%dターンごとに上がり、炉を鎮めるまで下がらない。世界地図の1歩は1ターンと数える。始まりの迷宮と里には届かない。" % heat.STEP)
+	lines.append("%dターンごとに深まり、星に名前をつけるまで戻らない。世界地図の1歩は1ターンと数える。始まりの迷宮と里には届かない。" % heat.STEP)
 	_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)
 
 # Favours in hand, with who to go back to; or where to find some.
@@ -684,7 +741,7 @@ func _add_requests(column):
 		if requests.where_text(request) != "" and not ready: lines.append("場所：%s" % requests.where_text(request))
 		lines.append("お礼：%s" % requests.reward_text(request))
 		_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)
-	_add_heading(column, "封印核")
+	_add_heading(column, "道しるべの星")
 
 func _add_text(parent, text: String, size: int, color: Color = UiPalette.TEXT):
 	var label = Label.new()

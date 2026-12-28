@@ -12,6 +12,7 @@ extends RefCounted
 
 const VillageLife = preload("res://world/village_life.gd")
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const OldNames = preload("res://world/old_names.gd")
 
 const ID := "fallen_hero"
 const KEPT := 8              # the oldest are forgotten beyond this
@@ -317,17 +318,17 @@ static func title(hero: Dictionary) -> String:
 	return "%s（%s Lv.%d）" % [hero.name, preload("res://autoloads/game_state.gd").CLASS_NAMES.get(int(hero.get("class", 0)), "冒険者"), hero.level]
 
 static func how_they_fell(hero: Dictionary) -> String:
-	var cause = str(hero.get("cause", ""))
-	return "%sで%s倒れた" % [str(hero.get("fell_at", "旅の途中")), "%sに" % cause if cause != "" else ""]
+	var cause = OldNames.renewed(str(hero.get("cause", "")))
+	return "%sで%s倒れた" % [OldNames.renewed(str(hero.get("fell_at", "旅の途中"))), "%sに" % cause if cause != "" else ""]
 
 func describe(corpse) -> String:
 	var hero = places.get(corpse.hero, {}).get("hero", {})
 	if hero.is_empty(): return "亡骸"
-	return "%s の亡骸\n前の旅、%s\n隣で B：弔って形見を受け取る（%dターン）" % [title(hero), how_they_fell(hero), BURIAL_TURNS]
+	return "%s の亡骸\n帰らなかった測量士。%s\n隣で B：弔って形見を受け取る（%dターン）" % [title(hero), how_they_fell(hero), BURIAL_TURNS]
 
 static func describe_risen(enemy) -> String:
-	if enemy.hero.is_empty(): return "前の旅で倒れた者"
-	return "前の旅で倒れた %s\n戦い方：%s\n倒すと形見を残し、二度と蘇らない" % [title(enemy.hero), HOW[enemy.skill_id] + ("、回復薬を一つ持つ" if enemy.hero.get("draught", false) else "")]
+	if enemy.hero.is_empty(): return "帰らなかった測量士"
+	return "帰らなかった測量士 %s\n戦い方：%s\n倒すと形見を残し、二度と蘇らない" % [title(enemy.hero), HOW[enemy.skill_id] + ("、回復薬を一つ持つ" if enemy.hero.get("draught", false) else "")]
 
 # For the journal: [who, how it stands], newest first.
 func known() -> Array:

@@ -35,8 +35,8 @@ func _details() -> String:
 	lines.append("レベルアップで上げた色ほど、その色の接続・共鳴・混線が強くなる")
 	var harmony = ConnectorRules.format_stats(ConnectorRules.HARMONY)
 	lines.append("四色調和（全色1本以上）：%s%s" % [harmony, "（達成）" if ConnectorRules.has_harmony(counts) else ""])
-	lines.append("混線（違う色どうし）：数値は伸びないが、変わった反応が起きる")
-	lines.append("反応：性質の合う装備をつなぐと固有の効果が生まれる（◆の印）")
+	lines.append("混線（違う色どうし）：数値は伸びないが、変わった星座ができる")
+	lines.append("星座：性質の合う装備をつなぐと固有の効果が生まれる（◆の印）")
 	return "\n".join(lines)
 
 func _draw():

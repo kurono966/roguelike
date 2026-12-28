@@ -130,7 +130,7 @@ func run_test():
 	talk(elder)
 	check("a resident offers talk, a favour and joining", options().has(R.STORY) and options().has(R.ASK) and options().has("仲間にする"), str(options()))
 	choose(R.STORY)
-	check("the elder explains the furnace", "深層の炉" in ui.dialog_menu.body.text and ui.dialog_menu.get_node("Panel/VBoxContainer/TitleLabel").text == "村の長老")
+	check("the elder tells of the stars", "星というんじゃ" in ui.dialog_menu.body.text and ui.dialog_menu.get_node("Panel/VBoxContainer/TitleLabel").text == "村の長老")
 	choose(R.MORE_STORY)
 	choose(R.MORE_STORY)
 	check("the tale ends", options() == [R.LEAVE], str(options()))
@@ -236,7 +236,7 @@ func run_test():
 	# The journal.
 	main.campaign.show_journal()
 	var words = "\n".join(main.campaign.modal.find_children("*", "Label", true, false).map(func(l): return l.text))
-	check("the journal lists favours, givers and tales", "霊水を1つ届ける" in words and "鍛冶屋（始まりの里）" in words and "聞いた話" in words)
+	check("the journal lists favours, givers and tales", "霊水を1つ届ける" in words and "鍛冶屋（見上げの里）" in words and "聞いた話" in words)
 	main.campaign.close_journal()
 
 	# Save here, load, and the same people still hold the same promises.

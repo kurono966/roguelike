@@ -166,14 +166,14 @@ static func _get_enemy_map() -> Dictionary:
 	var base_map = loaded if not loaded.is_empty() else ENEMIES.duplicate(true)
 	var domains = {0: "礎", 2: "潮", 3: "芽", 4: "熾", 5: "晶"}
 	for branch in domains:
-		base_map["seal_warden_%d" % branch] = {"name": "%sの封印守" % domains[branch], "hp": 48, "atk": 7, "def": 3, "exp": 24, "color": DungeonSites.COLORS[branch]}
+		base_map["seal_warden_%d" % branch] = {"name": "%sの星守" % domains[branch], "hp": 48, "atk": 7, "def": 3, "exp": 24, "color": DungeonSites.COLORS[branch]}
 	# On trial, in the tower only (TrialMonsters).
 	base_map.merge(TrialMonsters.KINDS.duplicate(true))
 	# Planted by the forest's keeper; harmless until it has grown (SealWardens).
-	base_map["warden_sprout"] = {"name": "封印の若芽", "hp": 10, "atk": 0, "def": 0, "exp": 0, "ai": 3, "weak": ["fire"], "color": Color("8fd68a")}
+	base_map["warden_sprout"] = {"name": "星守の若芽", "hp": 10, "atk": 0, "def": 0, "exp": 0, "ai": 3, "weak": ["fire"], "color": Color("8fd68a")}
 	# One who fell in an earlier journey, raised again; its strength comes with it (FallenHeroes).
 	base_map["fallen_hero"] = {"name": "亡者", "hp": 30, "atk": 6, "def": 2, "exp": 12, "weak": ["fire"], "color": Color("a9c4cf")}
-	base_map["furnace_guardian"] = {"name": "炉の守護者", "hp": 480, "atk": 18, "def": 5, "exp": 50, "fire_immune": true, "color": Color("ffb77a")}
+	base_map["furnace_guardian"] = {"name": "名なし星", "hp": 440, "atk": 18, "def": 5, "exp": 50, "fire_immune": true, "color": Color("ffb77a")}
 	
 	# Inject "id" key into each enemy definition for easier referencing
 	for id in base_map:

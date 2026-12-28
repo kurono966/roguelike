@@ -89,7 +89,7 @@ func run():
 	check("the furnace stays out", campaign.heat.is_over() and campaign.heat.degree() == 0 and not campaign.heat_line.visible)
 	campaign.visited_destinations = {"2": true, "20": true}
 	campaign.show_journal()
-	check("the journal is an ordinary one again", "塔へ向かう" in texts("Button") and "2周目へ旅立つ" in texts("Button") and not ("深層の炉へ出発" in texts("Button")), str(texts("Button")))
+	check("the journal is an ordinary one again", "塔へ向かう" in texts("Button") and "2周目へ旅立つ" in texts("Button") and not ("天底へ出発" in texts("Button")), str(texts("Button")))
 	key(KEY_J)
 	check("and closes", not is_instance_valid(campaign.modal) and not paused)
 	campaign.travel(20)
@@ -148,7 +148,7 @@ func run():
 	campaign.close_journal()
 	saver.autosave(main)
 	check("the old world is still on record", int(saver.read_summary(OLD).get("run_id", 0)) == first_run and int(saver.read_summary(AUTO).get("loop", 0)) == 1)
-	check("and the new one named for what it is", "2周目　封印核 0/3" in str(SaveManagerText.of(saver, AUTO)))
+	check("and the new one named for what it is", "2周目　道しるべの星 0/3" in str(SaveManagerText.of(saver, AUTO)))
 
 	# --- what waits there
 	main._change_floor(1, 0)

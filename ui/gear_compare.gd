@@ -7,7 +7,7 @@ extends PanelContainer
 const InputManager = preload("res://autoloads/input_manager.gd")
 const WIDTH = 260
 const ROW_WIDTH = 218.0 # what fits on an indented line of it
-const HINTS = "E / ダブルクリック　装備・外す\n1〜3　上の番号のとおりに装備\nM　持って動かす　　R　回す\nT　鞄の中を整える\nEnter / 右クリック　メニュー\n重ねて置くと入れ替わる"
+const HINTS = "E / ダブルクリック　装備・外す\n1～3　上の番号のとおりに装備\nM　持って動かす　　R　回す\nT　鞄の中を整える\nEnter / 右クリック　メニュー\n重ねて置くと入れ替わる"
 const CARRY_HINTS = "矢印　動かす（端から隣の枠へ）\nR　回す\nEnter / M　置く\n%s　やめる"
 
 var title_label: Label

@@ -66,7 +66,7 @@ func run_test():
 	check(main._current_branch == campaign.FINAL_BRANCH and main.current_floor == 1, "Final entry failed")
 	check(not campaign.pylons[0] and campaign.pylons[1], "Fire core did not disable one amplifier")
 	var guardian = campaign._find_enemy("furnace_guardian")
-	check(is_instance_valid(guardian) and guardian.max_hp == 390, "Earth core did not reduce boss HP")
+	check(is_instance_valid(guardian) and guardian.max_hp == 350, "Earth core did not reduce boss HP")
 	# Dynamic defenses (including the crystal-core reduction) must survive saves.
 	guardian.defense = 2
 	var guardian_save = saver._serialize_enemy(guardian)
@@ -87,7 +87,7 @@ func run_test():
 	await process_frame
 	check(root.get_node("GameState").player_name == "勝利試験", "Reload lost player name for victory record")
 	guardian = campaign._find_enemy("furnace_guardian")
-	check(is_instance_valid(guardian) and guardian.defense == 2 and guardian.max_hp == 390, "Full game load lost boss or core effects")
+	check(is_instance_valid(guardian) and guardian.defense == 2 and guardian.max_hp == 350, "Full game load lost boss or core effects")
 	check(campaign.warning_cells == warning_copy, "Reload lost pending warning")
 	# Retreat to a cell outside all warned tiles before resolving the attack.
 	main.player.position = Vector2(27, 30) * 32
@@ -105,7 +105,9 @@ func run_test():
 	guardian.die()
 	check(campaign.guardian_defeated and not campaign.won and not campaign.furnace_quiet, "Guardian kill skipped furnace/return")
 	main.player.position = Vector2(campaign.FURNACE + Vector2i.DOWN) * 32
-	check(campaign.interact() and campaign.furnace_quiet and not campaign.won, "Furnace interaction did not open return route")
+	check(campaign.interact() and is_instance_valid(campaign.naming) and paused and not campaign.furnace_quiet, "The star was not asked for its name first")
+	campaign.naming.named.emit("ひかり")
+	check(campaign.furnace_quiet and campaign.star_name == "ひかり" and not paused and not campaign.won, "Furnace interaction did not open return route")
 	campaign.return_home()
 	check(campaign.won and campaign.in_home() and paused, "Return did not trigger victory ending")
 	check(victory_saves == 1 and not campaign.record.is_empty(), "Victory record was not created exactly once")

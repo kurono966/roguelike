@@ -42,6 +42,7 @@ const MAX_SKILL_SLOTS = 9
 # --- Drag & Drop state ---
 var _drag_source_slot: int = -1      # drag started from skill bar slot index (-1 = none)
 var _drag_ghost: Control = null      # ghost icon following mouse
+var _ghost_layer: CanvasLayer
 var _drag_skill_id: String = ""      # skill being dragged
 var _drag_from_menu: bool = false    # true = drag originated from skill menu
 var _drag_mouse_start: Vector2 = Vector2.ZERO  # position when mouse pressed on slot
@@ -464,7 +465,7 @@ func create_skill_bar():
 func _initial_skill_update():
 	var player = get_tree().get_first_node_in_group("player")
 	if player and "known_skills" in player and "skill_cooldowns" in player:
-		update_skill_bar(player.known_skills, player.skill_cooldowns)
+		update_skill_bar(player.skills_on_keys(), player.skill_cooldowns)
 	else:
 		update_skill_bar([], {})
 
@@ -534,7 +535,8 @@ func _create_skill_slot(key_num: int) -> Panel:
 	
 	return slot
 
-func update_skill_bar(known_skills: Array, cooldowns: Dictionary):
+# `skills`: one for each key, "" where there is none.
+func update_skill_bar(skills: Array, cooldowns: Dictionary):
 	if not skill_bar_container: return
 	var slots = skill_bar_container.get_children()
 	if slots.size() != MAX_SKILL_SLOTS: return
@@ -548,10 +550,10 @@ func update_skill_bar(known_skills: Array, cooldowns: Dictionary):
 		var cd_label = cd_overlay.get_node_or_null("CDLabel")
 		if not cd_label: continue
 		
-		var is_filled = i < known_skills.size()
+		var is_filled = i < skills.size() and skills[i] != ""
 		var is_selected = false
 		if is_filled:
-			var skill_id = known_skills[i]
+			var skill_id = skills[i]
 			is_selected = (skill_id == _last_active_skill_id)
 			var skill_data = TerrainScoop.stage(get_tree().get_first_node_in_group("player"), SkillDatabase.get_skill_by_id(skill_id))
 			
@@ -569,9 +571,11 @@ func update_skill_bar(known_skills: Array, cooldowns: Dictionary):
 				cd_label.text = str(cooldowns[skill_id])
 			else:
 				cd_overlay.visible = false
+			slot.tooltip_text = "%s\n%d キーかクリックで使う\nドラッグで別のマスと入れ替え" % [skill_data.get("name", skill_id), i + 1]
 		else:
 			name_label.text = ""
 			cd_overlay.visible = false
+			slot.tooltip_text = ""
 			
 		slot.add_theme_stylebox_override("panel", get_slot_style(is_filled, is_selected))
 
@@ -588,9 +592,9 @@ func _on_skill_slot_gui_input(event: InputEvent, slot: Panel):
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				var player = get_tree().get_first_node_in_group("player")
-				if player and slot_index < player.known_skills.size():
+				if player and player.skill_on_key(slot_index) != "":
 					_pending_drag_slot = slot_index
-					_pending_drag_skill = player.known_skills[slot_index]
+					_pending_drag_skill = player.skill_on_key(slot_index)
 					_drag_mouse_start = event.global_position
 				else:
 					_pending_drag_slot = -1
@@ -600,7 +604,7 @@ func _on_skill_slot_gui_input(event: InputEvent, slot: Panel):
 					_try_drop_on_slot(slot_index)
 				elif _pending_drag_slot >= 0 and _pending_drag_slot == slot_index:
 					var slot_rect = Rect2(Vector2.ZERO, slot.size)
-					if slot_rect.has_point(slot.get_local_mouse_position()):
+					if slot_rect.has_point(event.position):
 						_activate_skill_by_slot(slot_index)
 				_pending_drag_slot = -1
 				_pending_drag_skill = ""
@@ -619,6 +623,7 @@ func _start_drag_from_slot(slot_index: int, skill_id: String, from_menu: bool):
 	_drag_skill_id = skill_id
 	_drag_from_menu = from_menu
 	_create_drag_ghost(skill_id)
+	skill_bar_container.get_child(slot_index).modulate.a = 0.4 # lifted from here
 
 func start_drag_from_menu(skill_id: String):
 	_drag_source_slot = -1
@@ -660,7 +665,11 @@ func _create_drag_ghost(skill_id: String):
 	ghost.add_child(ghost_label)
 	
 	ghost.global_position = get_viewport().get_mouse_position() - Vector2(25, 25)
-	add_child(ghost)
+	if _ghost_layer == null: # above the skill menu, which things are dragged out of
+		_ghost_layer = CanvasLayer.new()
+		_ghost_layer.layer = 121
+		add_child(_ghost_layer)
+	_ghost_layer.add_child(ghost)
 	_drag_ghost = ghost
 
 func _try_drop_on_slot(target_index: int):
@@ -670,42 +679,10 @@ func _try_drop_on_slot(target_index: int):
 	
 	_clear_drop_highlights()
 	
+	# The two keys change places; an empty one takes the skill in.
 	var player = get_tree().get_first_node_in_group("player")
-	if not player or not "base_known_skills" in player:
-		_reset_drag_state()
-		return
-	
-	var skills = player.base_known_skills
-	
-	if _drag_from_menu and _drag_source_slot < 0:
-		var skill_id = _drag_skill_id
-		if skill_id == "":
-			_reset_drag_state()
-			return
-		
-		var existing_index = skills.find(skill_id)
-		if existing_index >= 0:
-			skills.remove_at(existing_index)
-			var insert_at = min(target_index, skills.size())
-			skills.insert(insert_at, skill_id)
-		else:
-			var insert_at = min(target_index, skills.size())
-			skills.insert(insert_at, skill_id)
-		
-		player.base_known_skills = skills
-		player._update_known_skills()
-	
-	elif _drag_source_slot >= 0 and _drag_source_slot != target_index:
-		if _drag_source_slot < skills.size() and target_index <= skills.size():
-			var skill_id = skills[_drag_source_slot]
-			skills.remove_at(_drag_source_slot)
-			var insert_at = min(target_index, skills.size())
-			if target_index > _drag_source_slot:
-				insert_at = min(target_index - 1, skills.size())
-			skills.insert(insert_at, skill_id)
-			player.base_known_skills = skills
-			player._update_known_skills()
-	
+	if player and _drag_from_menu: player.put_on_key(_drag_skill_id, target_index)
+	elif player: player.swap_shortcuts(_drag_source_slot, target_index)
 	_reset_drag_state()
 
 func _reset_drag_state():
@@ -715,6 +692,17 @@ func _reset_drag_state():
 	if _drag_ghost:
 		_drag_ghost.queue_free()
 		_drag_ghost = null
+	if skill_bar_container: for slot in skill_bar_container.get_children(): slot.modulate.a = 1.0
+
+# Let go outside the window, or the window left: nothing is moved.
+func _drop_nowhere():
+	_pending_drag_slot = -1
+	_pending_drag_skill = ""
+	_reset_drag_state()
+	_clear_drop_highlights()
+
+func _notification(what: int):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and (_drag_ghost or _pending_drag_slot >= 0): _drop_nowhere()
 
 func _clear_drop_highlights():
 	if not skill_bar_container: return
@@ -725,6 +713,9 @@ func _clear_drop_highlights():
 
 func _input(event: InputEvent):
 	if event is InputEventMouseMotion:
+		if (_drag_ghost or _pending_drag_slot >= 0) and not event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_drop_nowhere()
+			return
 		if _drag_ghost and (_drag_source_slot >= 0 or _drag_from_menu):
 			_drag_ghost.global_position = event.global_position - Vector2(25, 25)
 			_update_drop_highlights(event.global_position)
@@ -780,21 +771,11 @@ func _on_slot_mouse_entered(slot: Panel):
 func _on_slot_mouse_exited(slot: Panel):
 	var slot_index = slot.get_meta("slot_index")
 	var player = get_tree().get_first_node_in_group("player")
-	var is_filled = false
-	if player and "known_skills" in player:
-		is_filled = slot_index < player.known_skills.size()
-	var is_selected = false
-	if is_filled:
-		var skill_id = player.known_skills[slot_index]
-		is_selected = (skill_id == _last_active_skill_id)
+	var skill_id = player.skill_on_key(slot_index) if player else ""
+	var is_filled = skill_id != ""
+	var is_selected = is_filled and skill_id == _last_active_skill_id
 	slot.add_theme_stylebox_override("panel", get_slot_style(is_filled, is_selected))
 
 func _activate_skill_by_slot(slot_index: int):
 	var player = get_tree().get_first_node_in_group("player")
-	if not player or not "known_skills" in player: return
-	
-	var known_skills = player.known_skills
-	if slot_index >= 0 and slot_index < known_skills.size():
-		var skill_id = known_skills[slot_index]
-		if player.has_method("use_skill"):
-			player.use_skill(skill_id)
+	if player and player.skill_on_key(slot_index) != "": player.use_skill(player.skill_on_key(slot_index))

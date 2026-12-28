@@ -123,7 +123,7 @@ func _draw_row(index: int, columns: Dictionary):
 	var row = rows[index]
 	var height = _row_height()
 	var top = HEAD + index * height
-	var letters = mini(16, int(height) - 2) # so that crowded rows do not touch
+	var letters = mini(16, int(height) - 1) # so that crowded rows do not touch
 	var base = top + height * 0.5 + letters * 0.375
 	var is_goal = SkillPath.goal(player_ref) == row.id
 	if row.id == selected: draw_rect(Rect2(0, top, size.x, height), Color(UiPalette.ACCENT, 0.13))

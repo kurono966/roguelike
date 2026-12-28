@@ -758,15 +758,17 @@ func die():
 		preload("res://actors/enemy/candle_eater.gd").release_fire(self, main)
 	var corpse = null
 	var is_ash = TrialMonsters.on_fall(self, main) or TrialMonsters.has_no_body(self)
-	if main and "corpse_manager" in main and main.corpse_manager and enemy_id not in [SealWardens.SPROUT, FallenHeroes.ID] and not is_ash:
+	if main and "corpse_manager" in main and main.corpse_manager and enemy_id not in [SealWardens.SPROUT, FallenHeroes.ID, "furnace_guardian"] and not is_ash:
 		corpse = main.corpse_manager.add_corpse(enemy_id, enemy_name, position)
 	
-	if get_node_or_null("/root/LogUI"):
+	# The nameless star does not die: it only stops, and waits (campaign_overlay.gd).
+	var stays = enemy_id == "furnace_guardian"
+	if get_node_or_null("/root/LogUI") and not stays:
 		get_node_or_null("/root/LogUI").add_log("%s を倒した！" % enemy_name, Color.YELLOW)
 	
 	# Play death sound
 	var sound_file = "res://assets/sounds/enemydeath.mp3"
-	if ResourceLoader.exists(sound_file):
+	if ResourceLoader.exists(sound_file) and not stays:
 		var asp = AudioStreamPlayer.new()
 		asp.stream = load(sound_file)
 		# Add to parent (Main) so it doesn't get deleted immediately with enemy

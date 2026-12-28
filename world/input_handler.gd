@@ -99,6 +99,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if main_node.campaign and (main_node.campaign.is_finished() or is_instance_valid(main_node.campaign.modal)):
 		return
 	if main_node._is_butchering:
+		var asking = get_node_or_null("/root/GameUI")
+		if asking and asking.dialog_menu.visible: return
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_B]):
 			main_node._is_butchering = false
 		get_viewport().set_input_as_handled()

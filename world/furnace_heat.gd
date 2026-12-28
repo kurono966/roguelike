@@ -1,9 +1,9 @@
 extends RefCounted
 
-# 炉の熱: the deep furnace heats up while the journey lasts, one degree every
-# STEP turns. Each degree makes the foes a little stronger and changes one rule
-# of the dungeons, on top of those before it. Nothing cools it again until it
-# is put out.
+# 夜の深さ (heat, in the code): the night grows deeper while the journey lasts,
+# one degree every STEP turns. Each degree makes the foes a little stronger and changes one rule
+# of the dungeons, on top of those before it. Nothing turns it back until
+# the nameless star has its name.
 #
 # Only what comes after feels it: the inhabitants of a floor entered for the
 # first time and those who turn up later. Whoever was there stays as they were.
@@ -30,8 +30,8 @@ const RULES = {
 	1: "敵の現れる間隔が短くなる",
 	2: "現れた敵が、こちらの居場所へ向かってくる",
 	3: "もっと深い階の敵が混ざる",
-	4: "熱を帯びた強い敵がまれに現れる（倒すと良い装備を落とす）",
-	5: "迷宮に炉の熱波が届く（赤い予告マスから離れれば避けられる）",
+	4: "星を呑んだ強い敵がまれに現れる（倒すと良い装備を落とす）",
+	5: "迷宮に流れ星が落ちる（赤い予告マスから離れれば避けられる）",
 }
 const MORE_ARRIVALS = 1
 const HUNTERS = 2
@@ -55,7 +55,7 @@ const FEVER_CHANCE = 0.06
 const FEVER_HP = 1.5
 const FEVER_ATTACK = 1.2
 const FEVER_EXP = 2.0
-const FEVER_NAME = "熱を帯びた"
+const FEVER_NAME = "星を呑んだ"
 const FEVER_COLOR = Color(1.0, 0.52, 0.2)
 const WAVE_EVERY = 100
 const WAVE_DAMAGE = 8
@@ -137,11 +137,11 @@ func advance():
 	turns += 1
 	burn()
 	if degree() > before:
-		_log("炉の熱が %d に上がった。敵が手ごわくなる。%s" % [degree(), "%s。" % RULES[degree()] if RULES.has(degree()) else ""])
+		_log("夜がまた一段、深くなった。（夜の深さ %d）敵が手ごわくなる。%s" % [degree(), "%s。" % RULES[degree()] if RULES.has(degree()) else ""])
 		main._cancel_active_auto_movement()
 	elif degree() < HIGHEST and turns_to_next() <= NOTICE and _announced != degree() + 1:
 		_announced = degree() + 1
-		_log("炉が唸っている。あと%dターンで熱が %d に上がる。%s" % [turns_to_next(), _announced, "%s。" % RULES[_announced] if RULES.has(_announced) else ""])
+		_log("どこかで、星を呼ぶ声がする。あと%dターンで夜が深まる。（夜の深さ %d）%s" % [turns_to_next(), _announced, "%s。" % RULES[_announced] if RULES.has(_announced) else ""])
 	if turns % WAVE_EVERY == 0: threaten()
 	campaign.refresh_heat()
 
@@ -216,7 +216,7 @@ func threaten():
 	var cells = _aim()
 	if cells.is_empty(): return
 	campaign.warning_cells.assign(cells)
-	_log("炉の熱波が迫っている！ 次の自分の行動で、赤いマスから離れよう。")
+	_log("空のない天井で、何かが光った。次の自分の行動で、赤いマスから離れよう。")
 	main._is_butchering = false
 	main._cancel_active_auto_movement()
 
@@ -243,11 +243,11 @@ func burn():
 	var cells = campaign.warning_cells.duplicate()
 	campaign.warning_cells.clear()
 	StrikeEffect.strike(main, cells, "fire")
-	_log("炉の熱波が、予告された場所を焼いた！")
+	_log("流れ星が、予告された場所に落ちた！")
 	var damage = maxi(1, WAVE_DAMAGE - (2 if campaign.cores.has(2) else 0))
 	for actor in main.get_tree().get_nodes_in_group("entities"):
 		if not is_instance_valid(actor) or actor.is_queued_for_deletion() or not actor.has_method("take_damage"): continue
-		if cells.has(main.tile_map.local_to_map(actor.position)) and not main._is_fire_immune(actor) and not main.CrystalWard.keeps_off(main, actor, "熱波"): actor.take_damage(damage, null, ["fire"])
+		if cells.has(main.tile_map.local_to_map(actor.position)) and not main._is_fire_immune(actor) and not main.CrystalWard.keeps_off(main, actor, "流れ星"): actor.take_damage(damage, null, ["fire"])
 	main.hazard_manager.scorch(cells)
 
 func _log(text: String):

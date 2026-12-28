@@ -123,6 +123,9 @@ static func _condition_of_body(player, out: Array):
 	_add(out, "starving", "空腹", BAD, "攻-%d%% 防-%d%%" % [attack, defense], "満腹度が0。攻撃力-%d%%、防御力-%d%%、4ターンごとに%dダメージ。何か食べれば治る。" % [attack, defense, player.HUNGER_DAMAGE_PER_TURN])
 
 static func _ground(creature, main, out: Array):
+	if main.InLava.holds(main, creature):
+		if main.InLava.unharmed(main, creature): _add(out, "lava", "溶岩の中", MIXED, "炎が効かない", "溶岩に浸かっているが、炎が効かないので平気でいる。動けば陸に上がれる。", -1, "burn")
+		else: _add(out, "lava", "溶岩の中", BAD, "毎ターン%dダメージ" % main.InLava.harm(main, creature), "動いて陸に上がるまで、毎ターン炎のダメージを受けて燃え続ける。炎の耐性があれば減る。", -1, "burn")
 	var penalty = TerrainTactics.footing_penalty(main, creature)
 	if penalty > 0.0:
 		var percent = roundi(penalty * 100.0)

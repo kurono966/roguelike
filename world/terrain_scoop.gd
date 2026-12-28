@@ -60,7 +60,7 @@ const KINDS = {
 	TORCH: {"name": "松明", "damage": 3, "elements": ["fire", "magic"], "strike": "fire", "tint": Color("ffb43c"), "icon": "burn",
 		"about": "当たった敵は燃える。草・木・花・油などに投げると火がつく。床に投げるとそこを照らす。"},
 	LAVA: {"name": "溶岩", "damage": 10, "elements": ["fire", "magic"], "strike": "fire", "tint": Color("ff7a30"), "icon": "burn",
-		"about": "当たった敵は大きなダメージを受けて燃え、その場は溶岩になる。水に投げると冷えて固まる。"},
+		"about": "当たった敵は大きなダメージを受けて燃え、その場は溶岩になる。敵は歩いて出るまで焼かれ続ける。水に投げると冷えて固まる。"},
 	FIRE: {"name": "炎", "damage": 5, "elements": ["fire", "magic"], "strike": "fire", "tint": Color("ffb43c"), "icon": "burn",
 		"about": "当たった敵は燃える。草・木・花・油などに投げると火がつく。"},
 	ACID: {"name": "酸", "damage": 4, "elements": ["acid", "magic"], "strike": "water", "tint": Color("9be04a"), "icon": "poison", "needs": "data",
@@ -491,8 +491,7 @@ static func _hurl(main, burden: Dictionary, cell: Vector2i):
 		_log(main, "%sを投げ飛ばした！" % its_name, KINDS[CREATURE].tint)
 		_knock(main, who, maxi(1, force / 2))
 	if is_instance_valid(who) and not who.is_queued_for_deletion() and who.hp > 0:
-		var fell = TerrainTactics.land(main, who, landing)
-		if not fell and is_instance_valid(who) and who.hp > 0 and main._map_data[landing.x][landing.y] == C.LAVA: _climb_out(main, landing, who)
+		TerrainTactics.land(main, who, landing)
 	if epoch == main._floor_epoch: _redraw(main)
 
 static func _knock(main, who, force: int):
@@ -655,7 +654,7 @@ static func _hit(main, kind: String, cell: Vector2i, other, damage: int):
 	var ground = main._map_data[cell.x][cell.y]
 	if kind in [OIL, SHALLOW]: main.terrain_features.on_enter(other, cell)
 	elif kind == TRAP: main.hazard_manager.trigger_trap(cell, other)
-	elif ground == C.LAVA: _climb_out(main, cell, other)
+	elif kind == LAVA and ground == C.LAVA: _flood(main, cell, other)
 	elif kind == WATER and ground == C.WATER:
 		# The great ones keep their feet, as they do when pushed.
 		if TerrainTactics.is_key_enemy(other): other.remove_effect("burn")
@@ -670,12 +669,18 @@ static func _blind(main, other, with: String):
 	if other.status_effects.has("blind"): other.status_effects.blind.duration = maxi(turns, int(other.status_effects.blind.get("duration", 0)))
 	else: other.apply_effect("blind", {"duration": turns})
 
-# Nobody stays standing in it. With no way out it sets around them instead.
-static func _climb_out(main, cell: Vector2i, other):
+# They are in it from then on, and have to walk out by themselves. Around those
+# who are never lost to lava, and those who never move, it sets instead.
+static func _flood(main, cell: Vector2i, other):
 	if "is_flying" in other and other.is_flying: return
-	if _step_aside(main, cell, other): return
+	if not _stays_put(other):
+		main.InLava.sink(main, other)
+		_log(main, "%s の足元が溶岩に沈んだ！" % TerrainTactics._name_of(main, other), KINDS[LAVA].tint)
+		return
 	_set_ground(main, cell, _under(main, cell))
 	_log(main, "溶岩は足元で冷えて固まった。", Color(0.8, 0.75, 0.7))
+
+static func _stays_put(other) -> bool: return TerrainTactics.is_key_enemy(other) or ("ai_type" in other and int(other.ai_type) == TerrainTactics.IMMOBILE_AI)
 
 # Out of a tile that nobody can be on any more. False when there is no way out,
 # or for those who do not budge.
@@ -687,7 +692,7 @@ static func _step_aside(main, cell: Vector2i, other) -> bool:
 			var next = cell + Vector2i(x, y)
 			if next == cell or not main._is_walkable(next, "can_swim" in other and other.can_swim) or main._map_data[next.x][next.y] in TerrainTactics.SOLID: continue
 			if TerrainTactics.creature_at(main, next, other) == null: ways.append(next)
-	if ways.is_empty() or TerrainTactics.is_key_enemy(other) or ("ai_type" in other and int(other.ai_type) == TerrainTactics.IMMOBILE_AI): return false
+	if ways.is_empty() or _stays_put(other): return false
 	# Away from whoever threw it, and rather straight than aslant.
 	ways.sort_custom(func(a, b):
 		var far = [a.distance_squared_to(here), b.distance_squared_to(here)]

@@ -147,7 +147,10 @@ func run():
 	await aim("pull_vortex", middle)
 	await pass_turn()
 	spots = crowd.map(at)
-	check("lava burns them and spits them out beside it", crowd.all(func(e): return e.hp < 60) and spots[0] != spots[1] and not spots.has(middle), str([spots, crowd.map(func(e): return e.hp)]))
+	check("into lava goes whoever comes first, and stays in", crowd[0].hp < 60 and spots[0] == middle and spots[1] != middle, str([spots, crowd.map(func(e): return e.hp)]))
+	crowd[0].status_effects.clear(); crowd[0].hp = 60
+	await pass_turn()
+	check("until it walks out", at(crowd[0]) != middle, str(at(crowd[0])))
 
 	hall()
 	for y in range(15, 26): main._map_data[middle.x + 1][y] = C.WALL
@@ -251,7 +254,7 @@ func run():
 	for color in ["red", "blue", "yellow", "purple"]: player.connector_affinity[color] = 0
 	player.connector_affinity.yellow = 1; player.connector_affinity.purple = 1
 	player._check_skill_learning(false)
-	check("the whirl is learnt by a bit of both", Array(player.base_known_skills) == ["pull_vortex"], str(player.base_known_skills))
+	check("the whirl is learnt by a bit of both", Array(player.base_known_skills) == ["blank_shot", "pull_vortex"], str(player.base_known_skills)) # the shot asks for less of the same
 	player.dexterity = 8; player.connector_affinity.blue = 1
 	player._check_skill_learning(false)
 	check("the return by skill of hand", player.base_known_skills.has("recall") and not player.base_known_skills.has("rune_mark"))

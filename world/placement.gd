@@ -67,6 +67,39 @@ static func _cells(main, area: Rect2i) -> Array:
 			if main._is_grid_in_bounds(Vector2i(x, y)): cells.append(Vector2i(x, y))
 	return cells
 
+# Where someone who falls through a hole comes down: right under it, or else on
+# the nearest tile that will do. Never into harm or onto somebody, nor where
+# there is no way on from: only what can be walked to from where the player
+# stands now, the stairs (swum to, by those who swim).
+static func under(main, hole: Vector2i) -> Vector2i:
+	var start: Vector2i = main.tile_map.local_to_map(main.player.position)
+	var swims: bool = main.player.can_swim
+	var standing = {}
+	for who in main.get_tree().get_nodes_in_group("entities"):
+		if is_instance_valid(who) and not who.is_queued_for_deletion() and who != main.player and not who.is_in_group("items"): standing[FallenItems.grid_of(who)] = true
+	var seen = {start: true}
+	var queue = [start]
+	var best = start
+	var least = INF
+	while not queue.is_empty():
+		var cell = queue.pop_back()
+		var distance = Vector2(cell).distance_squared_to(Vector2(hole))
+		if distance < least and main._map_data[cell.x][cell.y] != C.DOOR_CLOSED and not standing.has(cell) and not _harmful(main, cell):
+			least = distance
+			best = cell
+		for step in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var next = cell + step
+			if seen.has(next) or not main._is_grid_in_bounds(next): continue
+			var kind = main._map_data[next.x][next.y]
+			if kind == C.DOOR_LOCKED or (kind in BARRIERS and not (swims and kind == C.WATER)): continue
+			seen[next] = true
+			queue.append(next)
+	return best
+
+static func _harmful(main, cell: Vector2i) -> bool:
+	return main._traps.has(cell) or main._hazards.has(cell) or main._burning_grass.has(cell) or main._poison_gas_tiles.has(cell) \
+		or main.terrain_features.is_cracked(cell) or main.terrain_features.is_crumbling(cell)
+
 static func _taken(main) -> Dictionary:
 	var taken = {}
 	for entity in main.get_tree().get_nodes_in_group("entities"):

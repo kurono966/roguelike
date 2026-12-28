@@ -299,7 +299,7 @@ static func changes(before: Dictionary, after: Dictionary, known: Array) -> Arra
 	if harmony[1] and not harmony[0]: list.append(_gain("四色調和"))
 	elif harmony[0] and not harmony[1]: list.append(_loss("四色調和"))
 	for id in after.reactions:
-		if not before.reactions.has(id): list.append(_gain("◆" + LinkReactions.info(id).name if known.has(id) else "◆未知の反応…？"))
+		if not before.reactions.has(id): list.append(_gain("◆" + LinkReactions.info(id).name if known.has(id) else "◆未知の星座…？"))
 	for id in before.reactions:
 		if not after.reactions.has(id): list.append(_loss("◆" + LinkReactions.info(id).name))
 	for set_name in ["effects", "skills"]:

@@ -185,7 +185,7 @@ func run_test():
 	main._change_floor(0, 0, true, false, home)
 	main.campaign.show_journal()
 	var text = " ".join(main.campaign.modal.find_children("*", "Label", true, false).map(func(l): return l.text))
-	check("the journal gives directions", text.count("入口：始まりの里から") == 6 and not "色付き階段" in text)
+	check("the journal gives directions", text.count("入口：見上げの里から") == 6 and not "色付き階段" in text)
 	main.campaign.close_journal()
 
 	print("DUNGEON_SITES_TEST failures=", failures)

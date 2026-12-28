@@ -125,7 +125,7 @@ static func mark(main, enemy) -> String:
 			if state.get("cooling", 0) > 0: return "脆"
 			var embers = int(state.get("embers", 0))
 			return "●".repeat(embers) + "○".repeat(EMBERS - embers) if embers > 0 else ""
-		CRYSTAL: return "%s×%s" % [{"near": "近", "far": "遠", "fire": "炎", "ice": "氷", "electric": "雷", "water": "水"}[state.kind], ["", "½", "⅓"][int(state.row)]] if int(state.get("row", 0)) > 0 else ""
+		CRYSTAL: return "%s×%s" % [{"near": "近", "far": "遠", "fire": "炎", "ice": "氷", "electric": "雷", "water": "水"}[state.kind], ["", "½", "1/3"][int(state.row)]] if int(state.get("row", 0)) > 0 else ""
 	return ""
 
 # ---------------------------------------------------------------- its turn

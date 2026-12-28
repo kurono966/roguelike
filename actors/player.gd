@@ -35,6 +35,8 @@ var _was_starving: bool = false # so the weakness is announced once, however hun
 const HUNGER_WARNING_LEVEL: int = 30
 const HUNGER_CRITICAL_LEVEL: int = 10
 const HUNGER_DAMAGE_PER_TURN: int = 1
+const HUNGER_EVERY: int = 4 # turns between two pangs
+var starved_away: int = 0 # HP that hunger has taken so far, to tell it from other harm
 
 var strength: int = 1  # 力
 var dexterity: int = 1  # 器用さ
@@ -132,6 +134,10 @@ const TerrainScoop = preload("res://world/terrain_scoop.gd")
 const Remaking = preload("res://world/remaking.gd")
 var base_known_skills: Array[String] = []
 var known_skills: Array[String] = [] 
+# What lies under the keys 1-9, in the order the player wants it. "" is free; a
+# skill that is not known just now (its gear is off) keeps its place, unseen.
+const SHORTCUT_KEYS := 9
+var shortcuts: Array[String] = []
 var scooped = {}: # what is being carried about, {} for nothing; see TerrainScoop
 	set(value): scooped = TerrainScoop.sound(value)
 var skill_goal: String = "" # the skill to grow towards, chosen in the skill menu; see SkillPath
@@ -403,6 +409,10 @@ func get_inventory_bonus_state() -> Dictionary:
 	return PlayerStats.get_inventory_bonus_state(self)
 
 const SKILL_LEARNING_REQUIREMENTS = {
+	# What some set out with, the others can pick up on the way.
+	"heal": {"level": 2, "str": 0, "dex": 0, "int": 4},
+	"blank_shot": {"level": 3, "str": 0, "dex": 5, "int": 0},
+	"water_gun": {"level": 3, "str": 0, "dex": 6, "int": 0},
 	"fireball": {"level": 2, "str": 0, "dex": 0, "int": 8},
 	"iceball": {"level": 3, "str": 0, "dex": 0, "int": 10},
 	"helm_splitter": {"level": 3, "str": 9, "dex": 0, "int": 0},
@@ -493,7 +503,7 @@ func _check_skill_learning(announce: bool = true):
 
 func announce_link_reaction(reaction_name: String, effect: String, recipe: String):
 	var notice = _get_notice()
-	if notice: notice.announce(reaction_name, effect, self, "LINK REACTION　—　接続反応を発見", recipe)
+	if notice: notice.announce(reaction_name, effect, self, "CONSTELLATION　—　星座を発見", recipe)
 
 func _announce_skill_learned(skill_name: String, description: String):
 	var notice = _get_notice()
@@ -519,15 +529,55 @@ func _update_known_skills():
 					if not known_skills.has(skill_id):
 						known_skills.append(skill_id)
 						print("Skill granted from equipment: ", skill_id)
+	_fill_shortcuts()
 	
 	# Defer UI update to ensure PlayerUI is ready
 	call_deferred("_update_skill_ui")
+
+# Whatever is newly known takes the first free key, then one that is only kept.
+func _fill_shortcuts():
+	while shortcuts.size() < SHORTCUT_KEYS: shortcuts.append("")
+	for skill_id in known_skills:
+		if shortcuts.has(skill_id): continue
+		var key = _free_key()
+		if key < 0: return
+		shortcuts[key] = skill_id
+
+func _free_key() -> int:
+	var key = shortcuts.find("")
+	if key >= 0: return key
+	for i in shortcuts.size(): if not known_skills.has(shortcuts[i]): return i
+	return -1
+
+# "" for a key with nothing to use under it.
+func skill_on_key(key: int) -> String:
+	return shortcuts[key] if key >= 0 and key < shortcuts.size() and known_skills.has(shortcuts[key]) else ""
+
+func skills_on_keys() -> Array: return range(SHORTCUT_KEYS).map(skill_on_key)
+
+func swap_shortcuts(from: int, to: int):
+	if from == to or from < 0 or to < 0 or from >= shortcuts.size() or to >= shortcuts.size(): return
+	var moved = shortcuts[from]
+	shortcuts[from] = shortcuts[to]
+	shortcuts[to] = moved
+	_update_skill_ui()
+
+# From the skill menu, which also holds what has no key yet. What lay there
+# moves to a free key, if there is one.
+func put_on_key(skill_id: String, key: int):
+	if key < 0 or key >= shortcuts.size() or not known_skills.has(skill_id): return
+	if shortcuts.has(skill_id):
+		swap_shortcuts(shortcuts.find(skill_id), key)
+		return
+	shortcuts[key] = skill_id
+	_fill_shortcuts()
+	_update_skill_ui()
 
 func _update_skill_ui():
 	var ui = get_node_or_null("/root/PlayerUi")  # Note: PlayerUi not PlayerUI
 	if ui:
 		if ui.has_method("update_skill_bar"):
-			ui.update_skill_bar(known_skills, skill_cooldowns)
+			ui.update_skill_bar(skills_on_keys(), skill_cooldowns)
 		else:
 			print("ERROR: PlayerUi doesn't have update_skill_bar method!")
 	else:
@@ -617,6 +667,7 @@ func _damage_cause_name(attacker, elements: Array) -> String:
 		if "enemy_name" in attacker and str(attacker.enemy_name) != "": return str(attacker.enemy_name)
 	for elem in elements:
 		match elem:
+			"lava": return "溶岩"
 			"fire": return "炎"
 			"poison": return "毒"
 			"electric": return "雷"
@@ -755,7 +806,7 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 		else:
 			print("Player defeated!")
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("……力尽きた。", UiPalette.BAD)
+				get_node("/root/LogUI").add_log("星図は、ここで途切れている。", UiPalette.BAD)
 			
 			# Disable player processing
 			set_process(false)
@@ -843,6 +894,7 @@ const CONNECTOR_GROWTH_OPTIONS = [
 	{"key": "purple", "label": "紫 +1", "detail": "紫の接続1本につき会心+1%。共鳴と混線も強まる。"}
 ]
 const SKILL_COLOR_REQUIREMENTS = {
+	"heal": {"blue": 1}, "blank_shot": {"yellow": 1}, "water_gun": {"blue": 1},
 	"fireball": {"red": 1}, "iceball": {"blue": 1, "purple": 1},
 	"helm_splitter": {"red": 1}, "super_seoi_nage": {"red": 2, "blue": 1},
 	"freeze": {"blue": 2}, "water_escape": {"blue": 1}, "gale_thrust": {"yellow": 2}, "grass_snipe": {"yellow": 2},
@@ -1085,6 +1137,12 @@ func process_status_effects():
 			get_node("/root/LogUI").add_log("%s が治った！" % effect_name, Color.GREEN)
 
 # ターン終了時の処理（HP自動回復）
+# What hunger will take within so many turns, with nothing eaten; 0 while there
+# is something left in the stomach.
+func starvation_within(turns: int) -> int:
+	if hunger > 0: return 0
+	return ((turn_counter + turns) / HUNGER_EVERY - turn_counter / HUNGER_EVERY) * HUNGER_DAMAGE_PER_TURN
+
 func on_turn_end():
 	turn_counter += 1
 	
@@ -1133,8 +1191,8 @@ func on_turn_end():
 	process_status_effects()
 
 	
-	# Hunger System (process every 4 turns)
-	if turn_counter % 4 == 0:
+	# Hunger System
+	if turn_counter % HUNGER_EVERY == 0:
 		if hunger > 0:
 			hunger = max(hunger - 1, 0)
 			if hunger == HUNGER_WARNING_LEVEL:
@@ -1145,7 +1203,9 @@ func on_turn_end():
 					get_node("/root/LogUI").add_log("とても空腹だ！何か食べないと...", Color(1.0, 0.6, 0.3))
 		elif hunger == 0:
 			# Starvation damage
+			var hp_before_pang = hp
 			take_damage(HUNGER_DAMAGE_PER_TURN)
+			starved_away += maxi(0, hp_before_pang - hp)
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("空腹で %d ダメージを受けた..." % HUNGER_DAMAGE_PER_TURN, Color(1.0, 0.4, 0.2))
 	if hunger <= 0 and not _was_starving and has_node("/root/LogUI"):
@@ -1404,7 +1464,7 @@ func use_item(item: BaseItem):
 	elif item.id == "scroll_return":
 		if main_node.campaign.may_read_home():
 			_take_out(item)
-			main_node.campaign.go_home("巻物の灯が広がり、始まりの里へ帰り着いた。")
+			main_node.campaign.go_home("巻物の灯が広がり、見上げの里へ帰り着いた。")
 		
 	# 4. Mapping Scroll
 	elif item.id == "scroll_mapping":
@@ -1658,13 +1718,13 @@ func _unhandled_input(event):
 		return
 		
 	if event is InputEventKey and event.pressed and not event.is_echo():
-		# Map only top-row number keys 1-9 to known_skills indices.
+		# Only the top-row number keys 1-9 use the shortcuts.
 		# Exclude numpad keys so numpad movement works on Web exports.
 		var is_top_row_number: bool = event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9
 		if is_top_row_number and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			var idx = event.keycode - KEY_1
-			if idx < known_skills.size():
-				use_skill(known_skills[idx])
+			if skill_on_key(idx) != "":
+				use_skill(skill_on_key(idx))
 			else:
 				if has_node("/root/LogUI"):
 					get_node("/root/LogUI").add_log("そのスロットにスキルはありません。", Color.GRAY)
@@ -1853,6 +1913,7 @@ func apply_debug_upgrade():
 		
 		_base_can_swim = gs.initial_can_swim
 		base_known_skills = gs.initial_skills.duplicate()
+		shortcuts.clear()
 		_update_known_skills()
 		_load_class_sprite()
 		

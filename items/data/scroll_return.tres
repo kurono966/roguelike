@@ -16,7 +16,7 @@ dexterity = 0
 intelligence = 0
 value = 0
 description = "家の灯が描かれた巻物。
-読むと、どこからでも始まりの里へ帰れる。一度きり。"
+読むと、どこからでも見上げの里へ帰れる。一度きり。"
 shape = [Vector2i(0, 0)]
 effects = {}
 granted_skills = []

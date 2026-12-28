@@ -5,6 +5,7 @@ extends RefCounted
 # a home asks for one thing at a time; the player can hold a few at once and
 # goes back to the giver for the reward. Owned by the campaign, saved with it.
 
+const OldNames = preload("res://world/old_names.gd")
 const MAX_ACTIVE = 3
 const REST_TURNS = 300        # before the same person asks for something else
 const DECLINED_REST = 60
@@ -55,7 +56,7 @@ const REQUESTS = {
 	"stone_scout": {"kind": "scout", "branch": 0, "floors": [3, 3], "tier": 1, "roles": ["guard", "merchant", "elder"],
 		"ask": "「石の迷宮の地下三階まで、道が生きているか確かめてきてほしい。昔の地図は、もう当てにならん。」"},
 	"ether": {"kind": "bring", "target": "ether", "count": [1, 1], "tier": 1, "roles": ["mage", "smith"], "where": "持ち物の霊水",
-		"ask": "「霊水をひとつ分けてほしい。弱った火に、力を注いでみたいんだ。」"},
+		"ask": "「霊水をひとつ分けてほしい。星の代わりになる明かりを、作ってみたいんだ。」"},
 	"shell": {"kind": "bring", "target": "zakomushi_shell", "count": [1, 1], "tier": 1, "roles": ["smith", "merchant"], "where": "雑魚虫か熔岩蟹の解体（B）で狙える殻",
 		"ask": "「雑魚虫の殻がひとつ欲しい。軽くて丈夫で、留め具にちょうどいいんだ。」"},
 	# --- deeper down ---
@@ -134,6 +135,7 @@ func restore(data):
 	for topic in data.get("heard", []):
 		if ResidentLore.note_of(str(topic)) != "" and not heard.has(str(topic)): heard.append(str(topic))
 	fulfilled = maxi(0, int(data.get("fulfilled", 0)))
+	for request in active + offers.values(): request["place"] = OldNames.renewed(str(request.get("place", "")))
 
 static func _is_valid(entry) -> bool:
 	return entry is Dictionary and REQUESTS.has(entry.get("id", "")) and int(entry.get("need", 0)) > 0 and str(entry.get("giver", "")) != ""
@@ -206,7 +208,7 @@ func make_request(id: String, npc) -> Dictionary:
 	}
 
 func _place_name() -> String:
-	if main._world_player_pos == main._starting_village_pos: return "始まりの里"
+	if main._world_player_pos == main._starting_village_pos: return "見上げの里"
 	return str(main._area_names.get(main._world_player_pos, "村"))
 
 # ------------------------------------------------------------------ wording
@@ -240,7 +242,7 @@ func where_text(request: Dictionary) -> String:
 	var spec = REQUESTS[request.id]
 	if spec.kind == "scout": return ""
 	if spec.has("where"): return spec.where
-	var floors = "地下%d階" % spec.floors[0] if spec.floors[0] == spec.floors[1] else "地下%d〜%d階" % spec.floors
+	var floors = "地下%d階" % spec.floors[0] if spec.floors[0] == spec.floors[1] else "地下%d～%d階" % spec.floors
 	return "%s %s" % [MapDefinitions.dungeon_name(spec.branch), floors]
 
 func reward_text(request: Dictionary) -> String:
@@ -394,6 +396,7 @@ func greeting(npc) -> String:
 	var request = active_from(npc)
 	if not request.is_empty():
 		return "「おお、待っていたよ。どうだった？」" if is_ready(request) else "「頼んだ件は、どんな具合だい？」"
+	if campaign.won: return ResidentLore.star_greeting(ResidentLore.role_of(npc), campaign.star())
 	return ResidentLore.progress_greeting(ResidentLore.role_of(npc), campaign.cores.size(), campaign.REQUIRED_CORES)
 
 func talk_options(npc) -> Array:
@@ -461,7 +464,7 @@ func _tell_story(npc):
 	_story_step[role] = step + 1
 	var topic = topics[step]
 	if not heard.has(topic.id): heard.append(topic.id)
-	_say(npc, "「%s」" % topic.line, [MORE_STORY, LEAVE] if step + 1 < topics.size() else [LEAVE])
+	_say(npc, "「%s」" % campaign.told(topic.line), [MORE_STORY, LEAVE] if step + 1 < topics.size() else [LEAVE])
 
 func _say(npc, text: String, options: Array):
 	main._talk_choice_npc = npc

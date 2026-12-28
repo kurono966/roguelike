@@ -47,7 +47,7 @@ func run():
 
 	key(KEY_X)
 	check("X starts looking around", tm.targeting_look and tm.is_active() and tm.keyboard_target_grid == home)
-	check("beginning with where one stands", ui.tooltip_panel.visible and title().contains("始まりの里"), title())
+	check("beginning with where one stands", ui.tooltip_panel.visible and title().contains("見上げの里"), title())
 	var step = KEY_RIGHT if home.x < 40 else KEY_LEFT
 	var way = Vector2i.RIGHT if home.x < 40 else Vector2i.LEFT
 	key(step)

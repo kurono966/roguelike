@@ -212,19 +212,9 @@ func get_packing_density() -> float:
 	if bounding_area == 0: return 0.0
 	return float(total_cells) / bounding_area
 
+# For the bag: +5% if tightly packed. What its gear would give counts only once it is worn.
 func get_total_crit_bonus() -> float:
-	var bonus = 0.0
-	
-	# Organization Bonus: +5% if tightly packed
-	if not items.is_empty() and is_tightly_packed():
-		bonus += 0.05
-		
-	# Item Effects Bonus (Charms, etc.)
-	for item in items:
-		if item.effects.has("crit_bonus"):
-			bonus += item.effects["crit_bonus"]
-			
-	return bonus
+	return 0.05 if not items.is_empty() and is_tightly_packed() else 0.0
 
 func scramble() -> Array:
 	var dropped_items = []

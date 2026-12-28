@@ -213,18 +213,7 @@ static func land(main, entity, pos: Vector2i, direction: Vector2i = Vector2i.ZER
 	if flying:
 		return false
 	if cell == C.LAVA:
-		var back = pos - direction
-		if main._is_fire_immune(entity):
-			_log(main, "%s は溶岩から平然と這い出した。" % _name_of(main, entity), Color(0.9, 0.6, 0.4))
-		else:
-			var is_player = entity == main.player
-			var dmg = maxi(5, int(entity.max_hp * 0.25)) if is_player else maxi(8, int(entity.max_hp * 0.4))
-			_log(main, "%s は溶岩に落ちた！ (%d)" % [_name_of(main, entity), dmg], Color.ORANGE_RED)
-			entity.take_damage(dmg, null, ["fire"])
-			if is_instance_valid(entity) and entity.has_method("apply_effect"):
-				entity.apply_effect("burn", {"duration": 3, "damage": 1 if is_player else 2})
-		if is_instance_valid(entity) and entity.hp > 0 and direction != Vector2i.ZERO and main._is_grid_in_bounds(back):
-			GridVisualMotion.slide(entity, Vector2(back) * TILE, 0.12)
+		main.InLava.fall(main, entity, pos - direction)
 		return false
 	if cell == C.WATER and not main._frozen_tiles.has(pos):
 		if entity.has_method("remove_effect"): entity.remove_effect("burn")

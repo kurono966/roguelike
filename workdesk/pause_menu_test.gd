@@ -79,7 +79,7 @@ func run():
 		check("%s shuts it" % called, not menu.is_open and not menu.visible and not paused)
 	await press(KEY_ESCAPE)
 	var told = words()
-	check("it says where one is and how far", main.area_display_name()[0] in told and "Lv.%d" % main.player.level in told and "封印核 0/3" in told, told)
+	check("it says where one is and how far", main.area_display_name()[0] in told and "Lv.%d" % main.player.level in told and "道しるべの星 0/3" in told, told)
 	check("and that nothing is recorded yet", "まだない" in told)
 	check("all the choices are there", captions() == ["つづける", "記録する", "記録を読み込む", "設定", "操作方法", "タイトルへ戻る", "ゲームを終える"], str(captions()))
 	check("with nothing to read that one cannot be chosen", menu._buttons[2].disabled)

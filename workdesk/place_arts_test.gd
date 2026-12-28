@@ -218,9 +218,13 @@ func scooping():
 func throwing():
 	hall(); ready_again()
 	var enemy = foe(FAR)
+	enemy.weaknesses = []
 	await throw(Scoop.LAVA, FAR)
-	check("lava burns whoever it hits", enemy.hp < 60 and enemy.status_effects.has("burn"), str(enemy.hp))
-	check("they get out of it, away from the player", at(enemy) != FAR and at(enemy).x > FAR.x, str(at(enemy)))
+	check("lava burns whoever it hits", enemy.hp < 60 and enemy.hp > 0 and enemy.status_effects.has("burn"), str(enemy.hp))
+	check("they are in it until they walk out", at(enemy) == FAR and main.InLava.holds(main, enemy), str(at(enemy)))
+	enemy.status_effects.clear(); enemy.hp = 60 # here every foe is stunned to begin with
+	await main._end_player_turn(main._floor_epoch, "wait")
+	check("which is what they do next", at(enemy) != FAR and not main.InLava.holds(main, enemy), str(at(enemy)))
 	check("and the lava stays", ground(FAR) == C.LAVA and main._astar_grid.is_point_solid(FAR))
 	check("throwing is free, takes the turn and empties the hands", player.mp == 100 and Scoop.held(player) == "" and idle(), str(player.mp))
 
@@ -229,9 +233,9 @@ func throwing():
 	for x in range(-1, 2): for y in range(-1, 2): if x != 0 or y != 0: main._map_data[FAR.x + x][FAR.y + y] = C.WALL
 	main._map_data[FAR.x - 1][FAR.y] = C.WATER
 	lay(FAR, C.FLOOR)
-	enemy.can_swim = false
+	enemy.can_swim = false; enemy.weaknesses = []
 	await throw(Scoop.LAVA, FAR)
-	check("with no way out it sets around them", at(enemy) == FAR and ground(FAR) != C.LAVA and enemy.hp < 60, "%s %d" % [at(enemy), ground(FAR)])
+	check("with no way out they stay in it", at(enemy) == FAR and ground(FAR) == C.LAVA and enemy.hp < 60 and enemy.hp > 0, "%s %d" % [at(enemy), ground(FAR)])
 
 	hall(); ready_again()
 	lay(FAR + Vector2i(0, 1), C.GRASS)

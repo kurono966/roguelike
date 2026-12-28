@@ -139,7 +139,7 @@ static func get_all_skills() -> Array[Dictionary]:
 			"damage": 1.0,
 			"is_magic": false,
 			"elements": ["normal"],
-			"description": "無属性の遠距離攻撃。\\nMP消費が少なく、安定したダメージを与える。"
+			"description": "無属性の遠距離攻撃。\nMP消費が少なく、安定したダメージを与える。"
 		},
 		{
 			"id": "arrow_shot",
@@ -272,13 +272,14 @@ static func get_all_skills() -> Array[Dictionary]:
 			"id": "grass_snipe",
 			"name": "草陰撃ち",
 			"mp_cost": 4,
+			"cooldown": 4, # three turns of waiting: the turn of the shot itself is counted too
 			"type": SKILL_TYPE_DIRECTION,
 			"range": 6,
 			"damage": 1.3,
 			"is_magic": false,
 			"dex_scaling": 1.5,
 			"elements": ["pierce"],
-			"description": "草むらから敵を射抜く遠距離物理攻撃。\n[color=pink]技量依存[/color]: 技(DEX)の1.5倍の威力を加算する。\n[color=green]隠密[/color]: 自分が草むらにいる時に使用するとダメージが[color=yellow]2倍[/color]になる。\n[color=red]制約[/color]: 隣接する敵(1マス先)には当たらない。"
+			"description": "草むらから敵を射抜く遠距離物理攻撃。\n[color=pink]技量依存[/color]: 技(DEX)の1.5倍の威力を加算する。\n[color=green]隠密[/color]: 自分が草むらにいる時に使用するとダメージが[color=yellow]2倍[/color]になる。\n[color=red]制約[/color]: 隣接する敵(1マス先)には当たらない。撃ったあと3ターンは使えない。"
 		},
 		{
 			"id": "water_gun",

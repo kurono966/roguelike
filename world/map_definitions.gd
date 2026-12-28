@@ -64,8 +64,8 @@ const DUNGEON_NAMES = {
 	4: "火山の迷宮",
 	5: "結晶の迷宮",
 	10: "始まりの迷宮",
-	20: "試しの塔",
-	90: "深層の炉",
+	20: "星図にない塔",
+	90: "天底",
 }
 
 static func dungeon_name(branch: int) -> String:
