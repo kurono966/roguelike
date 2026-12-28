@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_base_item")
 id = "scroll_mapping"
-display_name = "千里眼の巻物"
+display_name = "先人の測量図"
 equipment_type = -1
 attack = 0
 defense = 0
@@ -15,7 +15,7 @@ strength = 0
 dexterity = 0
 intelligence = 0
 value = 0
-description = "フロアの構造を見通す巻物。\nマップ全体を明らかにする。"
+description = "前にここを測った誰かの、丁寧な線が残っている。\nマップ全体を明らかにする。"
 shape = [Vector2i(0, 0)]
 effects = {}
 granted_skills = []

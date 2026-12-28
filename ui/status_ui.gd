@@ -124,7 +124,7 @@ func update_status_info():
 	var gs = get_node_or_null("/root/GameState")
 	
 	# Class translation
-	var class_name_str = "冒険者"
+	var class_name_str = "見習い測量士"
 	if gs:
 		class_name_str = gs.CLASS_NAMES.get(gs.player_class, class_name_str)
 			

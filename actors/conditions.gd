@@ -151,7 +151,7 @@ static func _strengths(player, main, out: Array):
 		_add(out, "scooped", "%sを%s" % [TerrainScoop.name_of(player.scooped), "抱えている" if alive else "所持"], MIXED if alive else GOOD, "投げられる", "地形すくいで持ち上げている。もう一度使うと、MPなしで4マス先まで投げられる。%s" % about.about, int(player.scooped.turns) if alive else -1, about.icon)
 	var instinct = player.get_battle_instinct_state()
 	if instinct.bonus > 0.0:
-		_add(out, "instinct", "闘争本能", GOOD, "攻+%d%%" % roundi(instinct.bonus * 100.0), "戦士の力。隣にいる敵1体ごとに攻撃力+40%（3体まで）。")
+		_add(out, "instinct", "闘争本能", GOOD, "攻+%d%%" % roundi(instinct.bonus * 100.0), "元兵士の力。隣にいる敵1体ごとに攻撃力+40%（3体まで）。")
 	if player.is_in_grass and player._check_equipment_effect("crit_in_grass"):
 		_add(out, "grass_crit", "草隠れ", GOOD, "会心+30%", "装備の力で、草むらにいる間は会心が出やすい。")
 	if main != null and main.shadow_clone_manager:
@@ -164,7 +164,7 @@ static func _strengths(player, main, out: Array):
 		_add(out, "crystal", "結晶の床", GOOD, "毎ターンMP+1・魔法を反射", "結晶の床に立っている間、MPが毎ターン回復し、攻撃魔法の威力が1.5倍になる。\n魔法や、火・氷・雷・水などの力は、放った側へ跳ね返る。殴打や矢は防げない。")
 	var game_state = player.get_node_or_null("/root/GameState")
 	if game_state and game_state.player_class == 4 and player.is_on_water and player.is_using_swim_gear():
-		_add(out, "swim", "水の加護", GOOD, "毎ターンHP+1", "泳ぎ手の力。水中ではHPが毎ターン回復し、泳いだあと続けてもう1回行動できる（連続はしない）。")
+		_add(out, "swim", "水の加護", GOOD, "毎ターンHP+1", "素潜りの力。水中ではHPが毎ターン回復し、泳いだあと続けてもう1回行動できる（連続はしない）。")
 
 static func color_of(kind: String) -> Color:
 	return {GOOD: UiPalette.GOOD, BAD: UiPalette.BAD}.get(kind, UiPalette.ACCENT)

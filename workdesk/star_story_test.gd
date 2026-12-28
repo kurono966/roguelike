@@ -7,7 +7,7 @@ extends "res://workdesk/staffs_test.gd"
 const OldNames = preload("res://world/old_names.gd")
 const Heat = preload("res://world/furnace_heat.gd")
 const Defs = preload("res://world/world_object_defs.gd")
-const OLD := ["炉の", "深層の炉", "炉心", "封印", "の核」", "礎の核", "潮の核", "芽の核", "熾の核", "晶の核", "増幅装置", "熱を帯びた", "里の灯", "始まりの里", "冒険手帳", "試しの塔", "前の旅で倒れた", "接続反応", "最終迷宮", "守護者"]
+const OLD := ["グミ", "千里眼の巻物", "路傍の祠", "ウォリアー", "メイジ", "ローグ", "見習いの測量士", "炉の", "深層の炉", "炉心", "封印", "の核」", "礎の核", "潮の核", "芽の核", "熾の核", "晶の核", "増幅装置", "熱を帯びた", "里の灯", "始まりの里", "冒険手帳", "試しの塔", "前の旅で倒れた", "接続反応", "最終迷宮", "守護者"]
 # Files whose sentences are read line by line; the first part of a line alone
 # would miss what is put together from pieces.
 const FOLDERS := ["res://world", "res://ui", "res://actors", "res://actors/enemy", "res://items", "res://skills", "res://autoloads", "res://items/data"]

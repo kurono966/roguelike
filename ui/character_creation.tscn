@@ -37,7 +37,7 @@ alignment = 1
 [node name="Title" type="Label" parent="Panel/VBoxContainer"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "見習いの測量士"
+text = "測量士になる前"
 horizontal_alignment = 1
 
 [node name="ClassContainer" type="HBoxContainer" parent="Panel/VBoxContainer"]
@@ -46,23 +46,23 @@ alignment = 1
 
 [node name="BtnBalanced" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "冒険者"
+text = "見習い測量士"
 
 [node name="BtnWarrior" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "戦士"
+text = "元兵士"
 
 [node name="BtnRogue" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "盗賊"
+text = "元盗人"
 
 [node name="BtnMage" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "魔術師"
+text = "星読み"
 
 [node name="BtnSwimmer" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2
-text = "泳ぎ手"
+text = "素潜り"
 
 [node name="BtnDebug" type="Button" parent="Panel/VBoxContainer/ClassContainer"]
 layout_mode = 2

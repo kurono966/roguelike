@@ -14,3 +14,25 @@ const NOW := {
 static func renewed(text: String) -> String:
 	for old in NOW: text = text.replace(old, NOW[old])
 	return text
+
+# What is only ever changed as a whole: the words are too common to look for
+# inside others (a traveller frozen in the ice, a name someone chose).
+const THINGS := {
+	"グミ": "金平糖", "銀のグミ": "銀の金平糖", "黄金のグミ": "黄金の金平糖",
+	"千里眼の巻物": "先人の測量図", "路傍の祠": "星見の祠",
+}
+const TRADES := {"冒険者": "見習い測量士", "戦士": "元兵士", "盗賊": "元盗人", "魔術師": "星読み", "泳ぎ手": "素潜り"}
+const TOLD := { # sentences out of what is told of a thing
+	"ウォリアーの初期装備": "元兵士の初期装備", "メイジの初期装備": "星読みの初期装備", "ローグの初期装備": "元盗人の初期装備",
+	"甘いお菓子。": "星を知らない子どもは、これが何の形か知らない。", "上質な素材で作られたグミ。": "上質な素材で作られた金平糖。", "光り輝く伝説のグミ。": "光り輝く伝説の金平糖。",
+	"フロアの構造を見通す巻物。": "前にここを測った誰かの、丁寧な線が残っている。",
+}
+
+static func of_thing(thing: String) -> String: return THINGS.get(thing, renewed(thing))
+
+static func of_trade(role: String) -> String: return TRADES.get(role, role)
+
+# The text a thing carries with it.
+static func about_thing(text: String) -> String:
+	for old in TOLD: text = text.replace(old, TOLD[old])
+	return renewed(text)

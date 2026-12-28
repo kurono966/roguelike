@@ -162,7 +162,7 @@ var attack_power: int:
 	get:
 		return PlayerStats.get_attack_power(self)
 
-# ウォリアーパッシブ: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)
+# 元兵士パッシブ: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)
 func _get_warrior_instinct_multiplier() -> float:
 	return PlayerStats._get_warrior_instinct_multiplier(self)
 
@@ -287,7 +287,7 @@ func add_initial_equipment():
 	# 初期装備を作成
 	var items = ItemDatabase.get_all_items()
 	
-	# 全クラス共通: ポーション、銀のグミ、黄金のグミ、ランダムな指輪
+	# 全クラス共通: ポーション、銀の金平糖、黄金の金平糖、ランダムな指輪
 	for item in items:
 		if item.id == "potion":
 			equipment_component.add_to_bag(item)
@@ -321,7 +321,7 @@ func add_initial_equipment():
 						equipment_component.equip_item(item)
 						break
 			2: # Rogue
-				# ローグには弓を装備済みで開始
+				# 元盗人には弓を装備済みで開始
 				for item in items:
 					if item.id == "wooden_bow":
 						equipment_component.equip_item(item)
@@ -332,7 +332,7 @@ func add_initial_equipment():
 						equipment_component.equip_item(item)
 						break
 			3: # Mage
-				# メイジローブを装備
+				# 星読みには魔導の法衣を装備
 				for item in items:
 					if item.id == "mage_robe":
 						equipment_component.equip_item(item)
@@ -1439,13 +1439,13 @@ func use_item(item: BaseItem):
 			
 		if item.id == "golden_gummy":
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("黄金のグミを食べた！空腹が完全に満たされ、HPが%d回復した！" % item.heal, Color(1.0, 0.84, 0.0))
+				get_node("/root/LogUI").add_log("黄金の金平糖を食べた！空腹が完全に満たされ、HPが%d回復した！" % item.heal, Color(1.0, 0.84, 0.0))
 		elif item.id == "silver_gummy":
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("銀のグミを食べた。空腹がかなりおさまった。(満腹度+%d)" % gained, Color(0.9, 0.9, 0.9))
+				get_node("/root/LogUI").add_log("銀の金平糖を食べた。空腹がかなりおさまった。(満腹度+%d)" % gained, Color(0.9, 0.9, 0.9))
 		else:
 			if has_node("/root/LogUI"):
-				get_node("/root/LogUI").add_log("グミを食べた。空腹が少しおさまった。(満腹度+%d)" % gained, Color(1.0, 0.8, 0.6))
+				get_node("/root/LogUI").add_log("金平糖を食べた。空腹が少しおさまった。(満腹度+%d)" % gained, Color(1.0, 0.8, 0.6))
 		
 		_consume_item(item, "")
 		

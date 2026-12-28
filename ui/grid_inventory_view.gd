@@ -336,7 +336,7 @@ func _get_fit_font_size(text: String, pixel_width: float) -> int:
 	var size_by_length = int(floor(available_width / float(text.length())))
 	return clamp(size_by_length, 7, _max_font_size())
 
-# The name broken into evenly long lines ("回復の\nグミ", not "回復のグ\nミ")
+# The name broken into evenly long lines ("黄金の\n金平糖", not "黄金の金平\n糖")
 # at the largest size whose lines, measured with the real font, fit the box.
 # Returns [text, font_size].
 func _fit_name_in_box(text: String, box_size: Vector2) -> Array:
@@ -348,6 +348,7 @@ func _fit_name_in_box(text: String, box_size: Vector2) -> Array:
 		var line_height = font.get_height(font_size) - 2.0
 		var max_lines = maxi(1, int(floor(inner.y / line_height)))
 		for line_count in range(1, mini(max_lines, text.length()) + 1):
+			if line_count > 1 and font_size > 8 and text.length() <= 3 and not "の" in text: break # one short word stays whole
 			var lines = _even_lines(text, line_count)
 			var widest = 0.0
 			for line in lines:
@@ -359,6 +360,9 @@ func _fit_name_in_box(text: String, box_size: Vector2) -> Array:
 	return ["\n".join(_even_lines(text, mini(count, text.length()))), smallest]
 
 func _even_lines(text: String, count: int) -> Array:
+	var after_no = text.find("の") + 1
+	if count == 2 and after_no > 0 and after_no < text.length() and maxi(after_no, text.length() - after_no) <= ceili(text.length() / 2.0):
+		return [text.left(after_no), text.substr(after_no)]
 	var lines = []
 	var index = 0
 	for i in count:

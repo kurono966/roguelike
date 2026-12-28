@@ -42,12 +42,13 @@ const ART = {
 	"potion_double": [
 		"..tt......tt..", "..tt......tt..", "..ii......ii..", "..ii......ii..", ".ivvi....iVVi.", "ivWvvi..iVvVVi",
 		"ivvvvi..iVVVVi", "ivvvviiiiVVVVi", "ivvvvvvVVVVVVi", ".ivvvvvVVVVVi.", "..iiiiiiiiii.."],
-	# --- food
+	# --- food: grains of sugar in the shape of stars, three small, two of silver, one of gold
 	"gummy": [
-		"...mmmm...", "..mpmmmm..", ".mppmmmmM.", ".mpmmmmmM.", "mmmmmmmmMM", "mmmmmmmMMM", "MMMMMMMMMM"],
+		"......W......", "....WWWWn....", ".....WWn.....", ".....W.n.....", ".............", ".............",
+		"..W.......W..", "WWWWn...WWWWn", ".WWn.....WWn.", ".W.n.....W.n."],
 	"silver_gummy": [
-		".hh....hs.", "hhhhhhhhss", ".hhhhhhhs.", ".hdhhhdhs.", ".hhhddhhs.", "..hhhhhs..",
-		".hhhhhhhs.", "hhhnhhhhss", ".hhhhhhhs.", ".hhhhhhhs.", ".hhs..hhs.", ".hhs..hhs."],
+		"...n.........", "..nhh........", "nnhhhss......", ".nhhhs.......", ".nhsss.......", ".hs.ss.......",
+		".........n...", "........nhh..", "......nnhhhss", ".......nhhhs.", ".......nhsss.", ".......hs.ss."],
 	"golden_gummy": [
 		"......f......", ".....fqq.....", ".....fqq.....", "fffffqqqqqqqQ", ".fqqqqqqqqqQ.", "..qqqqqqqqQ..",
 		"...qqqqqqQ...", "...qqqqqqQ...", "..fqqqQqqqQ..", "..qqQQ.QQqQ..", ".qQQ.....QQQ."],

@@ -82,7 +82,7 @@ func _update_ui():
 		stats_label.text = txt_custom
 		return
 	
-	var txt = "[center][color=#8f8a82]%s の素質[/color]\n\n" % gs.CLASS_NAMES.get(gs.player_class, "冒険者")
+	var txt = "[center][color=#8f8a82]%s の素質[/color]\n\n" % gs.CLASS_NAMES.get(gs.player_class, "見習い測量士")
 	txt += "力: %d\n" % gs.initial_str
 	txt += "技: %d\n" % gs.initial_dex
 	txt += "知力: %d\n" % gs.initial_int
@@ -245,7 +245,7 @@ func _apply_style():
 	$Panel.add_theme_stylebox_override("panel", bg)
 
 	var title: Label = $Panel/VBoxContainer/Title
-	title.text = "見習いの測量士"
+	title.text = "測量士になる前"
 	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", UiPalette.TEXT)
 	var eyebrow := Label.new()

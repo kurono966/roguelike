@@ -2,7 +2,7 @@ extends Node
 
 const DEFAULT_NAME := "旅人"
 # What each class is called in the game (0: Balanced, 1: Warrior, 2: Rogue, 3: Mage, 4: Swimmer).
-const CLASS_NAMES := {0: "冒険者", 1: "戦士", 2: "盗賊", 3: "魔術師", 4: "泳ぎ手", 99: "デバッグ", -1: "自由人"}
+const CLASS_NAMES := {0: "見習い測量士", 1: "元兵士", 2: "元盗人", 3: "星読み", 4: "素潜り", 99: "デバッグ", -1: "自由人"}
 
 var player_name: String = DEFAULT_NAME
 # 0: Balanced, 1: Warrior, 2: Rogue, 3: Mage

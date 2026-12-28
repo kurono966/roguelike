@@ -56,8 +56,8 @@ const DEFS = {
 		"desc": "まだ燃えている焚き火。あたれば体が休まり、深手も癒える。", "spent_desc": "燃え尽きかけた焚き火。また火が育つまで待とう。"},
 	"signpost": {"name": "道標", "mode": "info", "spot": "roadside", "verb": "読む",
 		"desc": "行き先が刻まれた古い道標。"},
-	"shrine": {"name": "路傍の祠", "mode": "cooldown", "cooldown": 600, "spot": "open", "verb": "祈る", "light": Color(1.0, 0.78, 0.45), "light_energy": 0.45,
-		"desc": "旅の安全を祈る小さな祠。灯明がともっている。祈れば深手まで癒える。", "spent_desc": "灯明の消えた祠。"},
+	"shrine": {"name": "星見の祠", "mode": "cooldown", "cooldown": 600, "spot": "open", "verb": "祈る", "light": Color(1.0, 0.78, 0.45), "light_energy": 0.45,
+		"desc": "昔の旅人が、星に無事を祈った祠。灯明がともっている。祈れば深手まで癒える。", "spent_desc": "灯明の消えた祠。"},
 	"stele": {"name": "古い石碑", "mode": "info", "spot": "solid_rock", "verb": "読む", "light": Color(0.55, 0.85, 1.0), "light_energy": 0.25,
 		"desc": "古い文字が刻まれた石碑。この一帯の地形も彫られている。"},
 	"ore": {"name": "鉱脈", "mode": "once", "spot": "rock", "verb": "掘る",
@@ -87,6 +87,9 @@ const STELE_LORE = [
 	"「星守は、己が守る星の名を忘れた」",
 	"「北の雪に眠る者、氷の下で剣を抱く」",
 	"「深き森の鬼火は、迷う者を導き、また惑わす」",
+	"「魔物とは、落ちた星のかけらを呑んだものなり」",
+	"「名のない星は、呼ばれるのを待っている」",
+	"「測った者の線は、帰らぬ後も道となる」",
 ]
 
 # Biome families: which scenery fills them and which places may appear.

@@ -5035,8 +5035,8 @@ func _handle_dialog_choice(option: String):
 			await _end_player_turn(action_floor_epoch, "talk")
 	elif option == "霊水を渡す":
 		_recruit_with_item(npc, "ether", "霊水")
-	elif option == "銀のグミを渡す":
-		_recruit_with_item(npc, "silver_gummy", "銀のグミ")
+	elif option == "銀の金平糖を渡す":
+		_recruit_with_item(npc, "silver_gummy", "銀の金平糖")
 	elif option == "霊薬を渡す":
 		var item_to_remove = null
 		if player.equipment_component and player.equipment_component.bag_data:
@@ -5082,8 +5082,8 @@ func _show_recruitment_demand(npc):
 			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「霊水」を1個譲ってほしいね。」"
 			options = ["80G払う", "霊水を渡す", "やめておく"]
 		"villager", "村人":
-			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀のグミ」をいただけないでしょうか？」"
-			options = ["30G払う", "銀のグミを渡す", "やめておく"]
+			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀の金平糖」をいただけないでしょうか？」"
+			options = ["30G払う", "銀の金平糖を渡す", "やめておく"]
 		"merchant", "商人":
 			demand_text = "「商売を休んでお前さんについていくからには、保証金として 150 ゴールドもらうよ。」"
 			options = ["150G払う", "やめておく"]
@@ -6188,7 +6188,7 @@ func _deserialize_player(p, data: Dictionary):
 	for id in data.get("shortcuts", []): if p.shortcuts.size() < p.SHORTCUT_KEYS: p.shortcuts.append(str(id))
 	p.skill_goal = str(data.get("skill_goal", ""))
 	p.scooped = data.get("scooped", {})
-	if p.scooped.has("name"): p.scooped.name = OldNames.renewed(str(p.scooped.name))
+	if p.scooped.has("name"): p.scooped.name = OldNames.of_thing(str(p.scooped.name)) if p.scooped.kind in [TerrainScoop.ITEM, TerrainScoop.OBJECT] else OldNames.renewed(str(p.scooped.name))
 	
 	# 3. Equipment (Load this BEFORE setting HP/MP to ensure max caps are up to date)
 	if p.equipment_component:
@@ -6259,12 +6259,12 @@ func _deserialize_item(item_dict: Dictionary) -> BaseItem:
 	
 	var item = BaseItem.new(
 		item_dict.get("id", ""),
-		item_dict.get("name", ""),
+		OldNames.of_thing(str(item_dict.get("name", ""))),
 		null,
 		item_dict.get("equipment_type", item_dict.get("type", -1)),  # Support both old and new format
 		width,
 		height,
-		OldNames.renewed(str(item_dict.get("description", ""))),
+		OldNames.about_thing(str(item_dict.get("description", ""))),
 		shape
 	)
 	

@@ -122,13 +122,13 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "berry", "name": "木の実", "type": -1, "w": 1, "h": 1, "desc": "森の木々から採れた小さな実。\nほんのり甘く、空腹を満たす。", "restore_hunger": 20}))
 
 	# Gummy (Hunger recovery)
-	items.append(create_item({"id": "gummy", "name": "グミ", "type": -1, "w": 1, "h": 1, "desc": "甘いお菓子。\n少しだけお腹が膨れる。", "restore_hunger": 30}))
+	items.append(create_item({"id": "gummy", "name": "金平糖", "type": -1, "w": 1, "h": 1, "desc": "星を知らない子どもは、これが何の形か知らない。\n少しだけお腹が膨れる。", "restore_hunger": 30}))
 	
 	# Silver Gummy (Medium recovery)
-	items.append(create_item({"id": "silver_gummy", "name": "銀のグミ", "type": -1, "w": 1, "h": 1, "desc": "上質な素材で作られたグミ。\n空腹を大いに満たす。", "restore_hunger": 60}))
+	items.append(create_item({"id": "silver_gummy", "name": "銀の金平糖", "type": -1, "w": 1, "h": 1, "desc": "上質な素材で作られた金平糖。\n空腹を大いに満たす。", "restore_hunger": 60}))
 	
 	# Golden Gummy (Full recovery)
-	items.append(create_item({"id": "golden_gummy", "name": "黄金のグミ", "type": -1, "w": 1, "h": 1, "desc": "光り輝く伝説のグミ。\n空腹と体力を完全に回復する。", "restore_hunger": 100, "heal": 50}))
+	items.append(create_item({"id": "golden_gummy", "name": "黄金の金平糖", "type": -1, "w": 1, "h": 1, "desc": "光り輝く伝説の金平糖。\n空腹と体力を完全に回復する。", "restore_hunger": 100, "heal": 50}))
 	
 	items.append(create_item({"id": "round_shield", "name": "丸盾", "type": -1, "w": 2, "h": 2, "desc": "木製の簡素な盾。\n最低限の身を守るのに役立つ。"}))
 	items.back().defense = 2
@@ -213,7 +213,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 	items.append(create_item({"id": "scroll_return", "name": "帰郷の巻物", "type": -1, "w": 1, "h": 1, "desc": "家の灯が描かれた巻物。\n読むと、どこからでも見上げの里へ帰れる。一度きり。"}))
 	
 	# Scroll of Magic Mapping
-	items.append(create_item({"id": "scroll_mapping", "name": "千里眼の巻物", "type": -1, "w": 1, "h": 1, "desc": "フロアの構造を見通す巻物。\nマップ全体を明らかにする。"}))
+	items.append(create_item({"id": "scroll_mapping", "name": "先人の測量図", "type": -1, "w": 1, "h": 1, "desc": "前にここを測った誰かの、丁寧な線が残っている。\nマップ全体を明らかにする。"}))
 	
 	# Scroll of Observation
 	items.append(create_item({"id": "scroll_observation", "name": "観測の巻物", "type": -1, "w": 1, "h": 1, "desc": "見えている範囲を、森や火山、氷原など、でたらめな地形に変える巻物。\n人や物のあるマス、階段、扉はそのまま。通れた所への道は必ず残る。\n範囲の罠は消える。村では使えない。"}))
@@ -392,7 +392,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": -1,
 		"w": 2,
 		"h": 3,
-		"desc": "[防具] 重厚な金属の鎧。\nウォリアーの初期装備。\n最大HPが上昇する。"
+		"desc": "[防具] 重厚な金属の鎧。\n元兵士の初期装備。\n最大HPが上昇する。"
 	}))
 	items.back().defense = 2  # 5 -> 2
 	items.back().max_hp = 2
@@ -404,7 +404,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": -1,
 		"w": 2,
 		"h": 3,
-		"desc": "[防具] 魔力を高める法衣。\nメイジの初期装備。"
+		"desc": "[防具] 魔力を高める法衣。\n星読みの初期装備。"
 	}))
 	items.back().defense = 1  # 2 -> 1
 	items.back().intelligence = 2  # 3 -> 2
@@ -430,7 +430,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": -1,
 		"w": 2,
 		"h": 2,
-		"desc": "[防具] 暗闇に溶け込む黒いマント。\nローグの初期装備。\n身軽で技が上昇する。"
+		"desc": "[防具] 暗闇に溶け込む黒いマント。\n元盗人の初期装備。\n身軽で技が上昇する。"
 	}))
 	items.back().defense = 1
 	items.back().dexterity = 2

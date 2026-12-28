@@ -259,6 +259,7 @@ func read_summary(path: String) -> Dictionary:
 	var out := {}
 	for key in config.get_section_keys("summary"): out[key] = config.get_value("summary", key)
 	if out.has("place"): out.place = OldNames.renewed(str(out.place))
+	if out.has("role"): out.role = OldNames.of_trade(str(out.role))
 	return out
 
 # Every record that can be gone on from, the latest first.

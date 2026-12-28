@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_base_item")
 id = "gummy"
-display_name = "グミ"
-description = "甘いお菓子。
+display_name = "金平糖"
+description = "星を知らない子どもは、これが何の形か知らない。
 食べるとお腹が膨れる。"
 shape = Array[Vector2i]([Vector2i(0, 0)])
 restore_hunger = 50

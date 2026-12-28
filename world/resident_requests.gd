@@ -42,8 +42,8 @@ const REQUESTS = {
 		"ask": "「熱を出した者がおってな。薬草を摘んできてはもらえんか。村の近くのものは採り尽くしてしまった。」"},
 	"medicine": {"kind": "bring", "target": "potion", "count": [1, 1], "tier": 0, "roles": ["villager", "farmer"], "where": "持ち物の癒やしの霊薬",
 		"ask": "「家の者が怪我をしてしまって……。癒やしの霊薬を、ひとつ譲っていただけませんか。」"},
-	"sweets": {"kind": "bring", "target": "gummy", "count": [2, 2], "tier": 0, "roles": ["merchant", "villager"], "where": "雑魚虫などが落とすグミ",
-		"ask": "「暗い夜が続いて、子どもたちに元気がなくてね。グミをいくつか分けてやってくれないかい。」"},
+	"sweets": {"kind": "bring", "target": "gummy", "count": [2, 2], "tier": 0, "roles": ["merchant", "villager"], "where": "雑魚虫などが落とす金平糖",
+		"ask": "「暗い夜が続いて、子どもたちに元気がなくてね。金平糖をいくつか分けてやってくれないかい。」"},
 	"first_scout": {"kind": "scout", "branch": 10, "floors": [3, 3], "tier": 0, "roles": ["guard", "elder"],
 		"ask": "「始まりの迷宮の底がどうなっているか、見てきてほしい。このごろ、下から妙な音がするのだ。」"},
 	# --- the stone dungeon ---

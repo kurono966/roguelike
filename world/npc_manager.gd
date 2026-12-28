@@ -354,8 +354,8 @@ func handle_dialog_choice(option: String):
 			await main_node._end_player_turn()
 	elif option == "霊水を渡す":
 		_recruit_with_item(npc, "ether", "霊水")
-	elif option == "銀のグミを渡す":
-		_recruit_with_item(npc, "silver_gummy", "銀のグミ")
+	elif option == "銀の金平糖を渡す":
+		_recruit_with_item(npc, "silver_gummy", "銀の金平糖")
 	elif option == "霊薬を渡す":
 		var item_to_remove = null
 		if player.equipment_component and player.equipment_component.bag_data:
@@ -394,8 +394,8 @@ func _show_recruitment_demand(npc):
 			demand_text = "「私を連れていきたいなら、研究資金として 80 ゴールド、あるいは「霊水」を1個譲ってほしいね。」"
 			options = ["80G払う", "霊水を渡す", "やめておく"]
 		"villager", "村人":
-			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀のグミ」をいただけないでしょうか？」"
-			options = ["30G払う", "銀のグミを渡す", "やめておく"]
+			demand_text = "「旅のお供をするには、支度金として 30 ゴールドか「銀の金平糖」をいただけないでしょうか？」"
+			options = ["30G払う", "銀の金平糖を渡す", "やめておく"]
 		"merchant", "商人":
 			demand_text = "「商売を休んでお前さんについていくからには、保証金として 150 ゴールドもらうよ。」"
 			options = ["150G払う", "やめておく"]

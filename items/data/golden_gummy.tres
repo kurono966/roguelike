@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_base_item")
 id = "golden_gummy"
-display_name = "黄金のグミ"
-description = "光り輝く伝説のグミ。
+display_name = "黄金の金平糖"
+description = "光り輝く伝説の金平糖。
 自然には治らない深手から先に治す。"
 shape = Array[Vector2i]([Vector2i(0, 0)])
 restore_hunger = 999

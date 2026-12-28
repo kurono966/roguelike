@@ -315,7 +315,7 @@ func _leave(hero: Dictionary, count: int, cell: Vector2i):
 # ------------------------------------------------------------------- words
 
 static func title(hero: Dictionary) -> String:
-	return "%s（%s Lv.%d）" % [hero.name, preload("res://autoloads/game_state.gd").CLASS_NAMES.get(int(hero.get("class", 0)), "冒険者"), hero.level]
+	return "%s（%s Lv.%d）" % [hero.name, preload("res://autoloads/game_state.gd").CLASS_NAMES.get(int(hero.get("class", 0)), "見習い測量士"), hero.level]
 
 static func how_they_fell(hero: Dictionary) -> String:
 	var cause = OldNames.renewed(str(hero.get("cause", "")))
