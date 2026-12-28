@@ -235,6 +235,8 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i, brief := 
 	# The creature or thing itself, as it looks on the map, in a thin frame
 	# coloured by what it is to you (foe, resident, ally, item, landmark).
 	hbox.add_child(_make_badge(ent_data))
+	var worn = ent_data.entity.get_node_or_null("Sprite2D/StarSign")
+	if worn: hbox.add_child(_make_sign(worn.texture))
 	
 	# Name
 	var name_label = Label.new()
@@ -367,6 +369,18 @@ func _make_badge(ent_data: Dictionary) -> Control:
 		dot.add_theme_color_override("font_color", color)
 		frame.add_child(dot)
 	return frame
+
+# What a keeper bears on its breast, large enough to read.
+func _make_sign(sign_of_star: Texture2D) -> Control:
+	var pic = TextureRect.new()
+	pic.name = "StarSign"
+	pic.texture = sign_of_star
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.custom_minimum_size = Vector2(28, 20)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return pic
 
 # The first frame of the entity's map sprite, or null when it is drawn by code.
 func _entity_texture(entity) -> Texture2D:

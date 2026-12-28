@@ -69,7 +69,7 @@ func glyph_checks():
 		var ch = e._get_ascii_char()
 		e.free()
 		if not AsciiArtGenerator.GLYPHS.has(ch): no_picture.append("%s:%s" % [id, ch])
-		if id.begins_with("seal_warden_"): ch += "#warden"  # the five wardens share one look on purpose
+		if id.begins_with("seal_warden_"): ch += "#warden"  # the five wardens share one body on purpose; their signs differ
 		if seen.has(ch) and not id.begins_with("seal_warden_"): clashes.append("%s/%s" % [seen[ch], id])
 		seen[ch] = id
 	check("every creature has its own picture", clashes.is_empty(), str(clashes))
@@ -87,6 +87,10 @@ func glyph_checks():
 		var glow = AsciiArtGenerator.create_ascii_sprite(e._get_ascii_char(), e.base_color.lightened(0.25), true).get_image().get_data()
 		var plain = AsciiArtGenerator.create_ascii_sprite(e._get_ascii_char(), e.base_color.lightened(0.25), false).get_image().get_data()
 		var shown = e.get_node("Sprite2D").texture.get_image().get_data()
+		if id.begins_with("seal_warden_"):
+			var branch = int(id.trim_prefix("seal_warden_"))
+			glow = AsciiArtGenerator.create_warden_sprite(e.base_color.lightened(0.25), branch, true).get_image().get_data()
+			plain = AsciiArtGenerator.create_warden_sprite(e.base_color.lightened(0.25), branch, false).get_image().get_data()
 		if id == "furnace_guardian": plain = AsciiArtGenerator.create_star_sprite("dark").get_image().get_data() # its glyph, dark, with a pale rim
 		if shown != glow and shown != plain: odd.append(id)
 		if id == "candle_eater":

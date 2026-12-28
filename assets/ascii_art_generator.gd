@@ -56,6 +56,63 @@ static func _in_star(x: int, y: int) -> bool:
 	if cell.x < 0 or cell.x > 6 or cell.y > 6: return false
 	return cell in STAR_EYES or GLYPHS["U"][cell.y][cell.x] == "#"
 
+# The five keepers share a body; on the breast of each is the sign of its star,
+# in 2 px cells on a dark plate between the face and the health bar.
+const WARDEN_SIGNS = {
+	0: [ # the foundation: a square stone
+		" ##### ",
+		" #   # ",
+		" #   # ",
+		" #   # ",
+		" ##### "
+	],
+	2: [ # the tide: two waves
+		"##  ## ",
+		"  ##  #",
+		"       ",
+		"##  ## ",
+		"  ##  #"
+	],
+	3: [ # the sprout: two leaves
+		"##   ##",
+		"### ###",
+		" ## ## ",
+		"   #   ",
+		"   #   "
+	],
+	4: [ # the ember: a small flame
+		"   #   ",
+		"  ##   ",
+		" ### # ",
+		" ## ## ",
+		"  ###  "
+	],
+	5: [ # the crystal: a lozenge
+		"   #   ",
+		"  ###  ",
+		" ## ## ",
+		"  ###  ",
+		"   #   "
+	]
+}
+const SIGN_PLATE = Rect2i(7, 15, 14, 11) # the lowest row stays dark
+
+static func create_warden_sprite(fg_color: Color, branch: int, with_glow: bool = false) -> Texture2D:
+	var img = create_ascii_sprite("Y", fg_color, with_glow).get_image()
+	img.fill_rect(SIGN_PLATE, Color(0.03, 0.03, 0.05))
+	var emblem = create_warden_sign(fg_color, branch).get_image()
+	img.blend_rect(emblem, Rect2i(Vector2i.ZERO, emblem.get_size()), SIGN_PLATE.position)
+	return ImageTexture.create_from_image(img)
+
+# The sign alone: 14x10.
+static func create_warden_sign(fg_color: Color, branch: int) -> Texture2D:
+	var img = Image.create(14, 10, false, Image.FORMAT_RGBA8)
+	var rows: Array = WARDEN_SIGNS.get(branch, [])
+	for row in rows.size():
+		for column in rows[row].length():
+			if rows[row][column] == "#": img.fill_rect(Rect2i(column * 2, row * 2, 2, 2), fg_color.lightened(0.55))
+	return ImageTexture.create_from_image(img)
+
 const GLYPHS: Dictionary = {
 	"@": [ # Player / Hero (@ glyph with distinct knight/rogue helmet feel)
 		"  ###  ",

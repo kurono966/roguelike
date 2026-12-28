@@ -370,6 +370,9 @@ func _load_enemy_sprite():
 		sprite.texture = AsciiArtGenerator.create_candle_eater_sprite(ink, flame_charge)
 	elif enemy_id == TurnbackStatue.ID and eyes_open:
 		sprite.texture = AsciiArtGenerator.create_open_eyed_statue(ink)
+	elif SealWardens.is_one(self):
+		sprite.texture = AsciiArtGenerator.create_warden_sprite(ink, SealWardens.branch_of(self), has_glow)
+		_light_sign(sprite, ink)
 	elif enemy_id == "furnace_guardian":
 		sprite.texture = AsciiArtGenerator.create_star_sprite("bare" if core_bare else "dark")
 		sprite.material = CanvasItemMaterial.new() # it is seen by its own light
@@ -424,6 +427,20 @@ func _load_enemy_sprite():
 	# If sprite not found, use fallback drawing
 	print("Sprite not found for ", enemy_name, " at path: ", sprite_path, " - using fallback rendering")
 	_generate_fallback_sprite()
+
+# The sign on a keeper's breast is seen by its own light, however dark it is.
+func _light_sign(sprite: Sprite2D, ink: Color):
+	var emblem = sprite.get_node_or_null("StarSign")
+	if emblem == null:
+		emblem = Sprite2D.new()
+		emblem.name = "StarSign"
+		emblem.centered = false
+		emblem.position = Vector2(AsciiArtGenerator.SIGN_PLATE.position) - Vector2(16, 16)
+		emblem.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		emblem.material = CanvasItemMaterial.new()
+		emblem.material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		sprite.add_child(emblem)
+	emblem.texture = AsciiArtGenerator.create_warden_sign(ink, SealWardens.branch_of(self))
 
 # フォールバック用のシンプルなスプライト
 # フォールバック描画: 五角形と頭文字

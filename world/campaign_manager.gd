@@ -18,6 +18,15 @@ const DOMAINS = {
 	5: {"name": "結晶の迷宮", "core": "晶星", "effect": "名なし星の防御 −3"}
 }
 
+# Each keeper gives its star back by calling it by its name.
+const LAST_WORDS = {
+	0: "礎の星守は、もう動かなくてよくなった。「……礎星」",
+	2: "潮の星守は、最後に思い出した。「……潮星」",
+	3: "芽の星守は、枯れた手を開いた。「……芽星」",
+	4: "熾の星守は、やっと息をついた。「……熾星」",
+	5: "晶の星守は、自分の名のように呼んだ。「……晶星」",
+}
+
 var main
 var cores: Array[int] = []
 var visited_destinations: Dictionary = {} # dungeons entered at least once: str(branch) -> true
@@ -359,6 +368,7 @@ func on_enemy_defeated(enemy):
 	if enemy.enemy_id.begins_with("seal_warden_"):
 		var branch = int(enemy.enemy_id.trim_prefix("seal_warden_"))
 		if main.current_floor == CORE_FLOOR and main._current_branch == branch and DOMAINS.has(branch) and not cores.has(branch):
+			_log(LAST_WORDS[branch])
 			cores.append(branch)
 			_log("%sを見つけた。道しるべの星 %d/3。この階に里への帰還路が開いた（J）。" % [DOMAINS[branch].core, cores.size()])
 			if final_unlocked(): _log("天底への道が分かった。里の星図帳から出発できる。")
