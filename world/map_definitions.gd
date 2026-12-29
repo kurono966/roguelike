@@ -14,14 +14,18 @@ const PLANK_ATLAS = PIT_ATLAS_START + 16
 # World map lands (see WorldMapTiles), after everything the local maps use.
 const WORLD_ATLAS_START = PIT_ATLAS_START + 17
 const WORLD_ATLAS_COUNT = 48
-const TILE_ATLAS_COUNT = WORLD_ATLAS_START + WORLD_ATLAS_COUNT
+# Iron doors: shut, open, locked. The wooden ones are 36 to 38.
+const IRON_DOOR_ATLAS = WORLD_ATLAS_START + WORLD_ATLAS_COUNT
+const TILE_ATLAS_COUNT = IRON_DOOR_ATLAS + 3
 
 # 50x50のマップ密度を従来の50x30に近づける。
 const ROOM_MAX_COUNT = 30
 const ROOM_MIN_SIZE = 3
 const ROOM_MAX_SIZE = 8
 
-enum CellType { WALL, FLOOR, WATER, STAIRS, GRASS, STAIRS_BLUE, STAIRS_GREEN, DOOR_CLOSED, DOOR_OPEN, DOOR_LOCKED, ICE, LAVA, ASH, VOLCANIC_ASH, CRYSTAL_FLOOR, STAIRS_RED, STAIRS_PURPLE, PIT, STAIRS_UP, STAIRS_GOLD, TREE, TREE_FRUIT, ROCK, WOOD_WALL, PLANK_FLOOR }
+enum CellType { WALL, FLOOR, WATER, STAIRS, GRASS, STAIRS_BLUE, STAIRS_GREEN, DOOR_CLOSED, DOOR_OPEN, DOOR_LOCKED, ICE, LAVA, ASH, VOLCANIC_ASH, CRYSTAL_FLOOR, STAIRS_RED, STAIRS_PURPLE, PIT, STAIRS_UP, STAIRS_GOLD, TREE, TREE_FRUIT, ROCK, WOOD_WALL, PLANK_FLOOR, FURNITURE }
+# FURNITURE is floorboards with something on them that nobody walks over (WorldObjectDefs, "solid").
+# It hides nothing and stops no shot. When the thing is gone the tile is PLANK_FLOOR again.
 const COLORED_STAIRS = [CellType.STAIRS_BLUE, CellType.STAIRS_GREEN, CellType.STAIRS_RED, CellType.STAIRS_PURPLE] # drawn over a floor tile
 
 enum WorldCell {

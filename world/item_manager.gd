@@ -135,7 +135,8 @@ func _is_grid_valid_for_item(pos: Vector2i) -> bool:
 		   cell != CellType.LAVA and \
 		   cell != CellType.TREE and \
 		   cell != CellType.TREE_FRUIT and \
-		   cell != CellType.ROCK
+		   cell != CellType.ROCK and \
+		   cell != CellType.FURNITURE
 
 func spawn_torches_for_floor(rooms: Array):
 	if main_node.current_floor == 0:

@@ -61,6 +61,19 @@ static func draw_body(canvas: CanvasItem, item: BaseItem, cs: float, alpha := 1.
 		if not cells.has(cell + Vector2i.LEFT): canvas.draw_rect(Rect2(o, Vector2(2, cs)), edge)
 		if not cells.has(cell + Vector2i.RIGHT): canvas.draw_rect(Rect2(o + Vector2(cs - 2, 0), Vector2(2, cs)), edge)
 
+	if item.effects.has("grains"): _draw_grains(canvas, item, cs, alpha)
+
+# What is left in a star lamp: a dot for every grain it can hold, along the foot.
+static func _draw_grains(canvas: CanvasItem, item: BaseItem, cs: float, alpha: float):
+	var full = maxi(1, int(item.effects.get("full", 1)))
+	var width = item.get_width() * cs
+	var gap = minf(cs * 0.17, (width - 6.0) / full)
+	var start = Vector2((width - gap * (full - 1)) / 2.0, item.get_height() * cs - cs * 0.17)
+	for i in full:
+		var at = start + Vector2(gap * i, 0)
+		canvas.draw_circle(at, gap * 0.42, Color(0, 0, 0, 0.6 * alpha))
+		canvas.draw_circle(at, gap * 0.3, Color(1.0, 0.93, 0.66, alpha) if i < int(item.effects.grains) else Color(0.42, 0.40, 0.36, alpha))
+
 # `linked` holds the ports (by ConnectorRules.port_key in grid space, from
 # `origin`) that are part of a link; the rest are drawn open.
 static func draw_ports(canvas: CanvasItem, item: BaseItem, cs: float, linked: Dictionary = {}, origin := Vector2i.ZERO, alpha := 1.0):

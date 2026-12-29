@@ -34,7 +34,7 @@ const CellType = MapDefinitions.CellType
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
 const TILE_SIZE = MapDefinitions.TILE_SIZE
-const SWIM_PATH_BLOCKERS = [CellType.WALL, CellType.WOOD_WALL, CellType.LAVA, CellType.PIT, CellType.TREE, CellType.TREE_FRUIT, CellType.ROCK]
+const SWIM_PATH_BLOCKERS = [CellType.WALL, CellType.WOOD_WALL, CellType.LAVA, CellType.PIT, CellType.TREE, CellType.TREE_FRUIT, CellType.ROCK, CellType.FURNITURE]
 
 func setup(main: Node2D):
 	main_node = main
@@ -152,7 +152,7 @@ func is_walkable(grid_pos: Vector2i, allow_swim: bool = false, allow_fly: bool =
 		return false
 	if (cell == CellType.LAVA or cell == CellType.PIT) and not allow_fly:
 		return false
-	if cell == CellType.TREE or cell == CellType.TREE_FRUIT or cell == CellType.ROCK:
+	if cell in [CellType.TREE, CellType.TREE_FRUIT, CellType.ROCK, CellType.FURNITURE]:
 		return false
 	
 	return true

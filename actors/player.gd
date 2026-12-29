@@ -40,6 +40,13 @@ const HUNGER_DAMAGE_PER_TURN: int = 1
 const HUNGER_EVERY: int = 4 # turns between two pangs
 var starved_away: int = 0 # HP that hunger has taken so far, to tell it from other harm
 
+const Drowsiness = preload("res://actors/drowsiness.gd")
+const Slumber = preload("res://world/slumber.gd")
+var drowsiness: int = 0 # 0 to 100, see there
+var nodding: int = Drowsiness.NODS_AFTER # turns until one nods off, once it is at its worst
+var asleep: String = "" # on what the player is lying asleep just now (Slumber.PLACES)
+var slept: int = 0 # turns of this sleep
+
 var strength: int = 1  # 力
 var dexterity: int = 1  # 器用さ
 var intelligence: int = 1  # 知力
@@ -716,7 +723,7 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 				
 	var damage = max(0 if multiplier == 0.0 else 1, int(amount * multiplier))
 	# 根付き状態: 受けるダメージを約10%に軽減
-	if has_status_effect("rooted") and damage > 0:
+	if has_status_effect("rooted") and not status_effects["rooted"].get("heavy", false) and damage > 0:
 		damage = max(1, int(round(float(damage) * 0.1)))
 	damage = LinkEffects.soak(self, damage)
 	if damage > 0:
@@ -730,6 +737,7 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	if main_p and main_p.has_method("_stop_auto_explore"):
 		main_p._stop_auto_explore("ダメージを受けたため自動探索を停止しました。")
 	
+	if damage > 0 and asleep != "" and "campaign" in land and land.campaign: land.campaign.slumber.startle(attacker)
 	if has_status_effect("sleep"):
 		if randf() < 0.9:
 			remove_status_effect("sleep")
@@ -1090,6 +1098,7 @@ func apply_effect(effect_id: String, params: Dictionary = {}):
 		# 根付きは重複時にも持続時間を更新（延長）する
 		if effect_id == "rooted" and params.has("duration"):
 			status_effects[effect_id].duration = params.duration
+			status_effects[effect_id].erase("heavy") # roots hold better than weight
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("根付き状態が更新された（残り%dターン）" % params.duration, Color.YELLOW)
 		return # 重ねがけ防止
@@ -1136,6 +1145,7 @@ func process_status_effects():
 			keys_to_remove.append(effect_id)
 	
 	for k in keys_to_remove:
+		var ended = status_effects[k]
 		status_effects.erase(k)
 		print("Status expired: ", k)
 		if k == Might.ID:
@@ -1147,7 +1157,7 @@ func process_status_effects():
 			elif k == "burn": effect_name = "炎上"
 			elif k == "poison": effect_name = "毒"
 			elif k == "sleep": effect_name = "睡眠"
-			elif k == "rooted": effect_name = "根付き"
+			elif k == "rooted": effect_name = "体の重さ" if ended.get("heavy", false) else "根付き"
 			get_node("/root/LogUI").add_log("%s が治った！" % effect_name, Color.GREEN)
 
 # ターン終了時の処理（HP自動回復）
@@ -1211,7 +1221,12 @@ func on_turn_end(on_the_road := false):
 
 	
 	# Hunger System
-	if counted >= 0 and counted % HUNGER_EVERY == 0:
+	var stomach = counted
+	if asleep != "":
+		slept += 1
+		stomach = slept / Slumber.EATS if slept % Slumber.EATS == 0 else -1
+	if asleep == "inn" and hunger <= 5: stomach = -1 # nobody starves at an inn
+	if stomach >= 0 and stomach % HUNGER_EVERY == 0:
 		if hunger > 0:
 			hunger = max(hunger - 1, 0)
 			if hunger == HUNGER_WARNING_LEVEL:
@@ -1230,19 +1245,20 @@ func on_turn_end(on_the_road := false):
 	if hunger <= 0 and not _was_starving and has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("空腹で力が入らない。攻撃力と防御力が下がった。", Color(1.0, 0.4, 0.2))
 	_was_starving = hunger <= 0
-	
+	Drowsiness.on_turn(self, counted)
+	var weary = Drowsiness.holds_back(self)
 
 	# HPが最大でない場合のみ回復処理
 	if hp < max_hp:
 		turns_since_damage += 1
 		
 		# 一定ターン経過後に回復開始
-		if turns_since_damage >= REGEN_TURN_THRESHOLD:
+		if turns_since_damage >= REGEN_TURN_THRESHOLD and not (weary and turns_since_damage % Drowsiness.SLOWER != 0):
 			# 最大HPの5%回復（最低1）
 			var regen_amount = max(1, int(max_hp * 0.05))
 			var hp_before = hp
 			heal(regen_amount)
-			if hp > hp_before and has_node("/root/LogUI"):
+			if hp > hp_before and asleep == "" and has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("HP回復 +%d" % (hp - hp_before), Color(0.5, 1.0, 0.5))
 			if hp >= DeepWound.ceiling(self): DeepWound.tell(self)
 
@@ -1270,7 +1286,7 @@ func on_turn_end(on_the_road := false):
 		var eq_stats = _get_equipment_stats()
 		total_int += eq_stats.intelligence
 		
-		var turns_per_mp = max(3, MP_REGEN_TURN - total_int)
+		var turns_per_mp = max(3, MP_REGEN_TURN - total_int) * (Drowsiness.SLOWER if weary else 1)
 		
 		if counted >= 0 and counted % turns_per_mp == 0:
 			mp_heal(1)
@@ -1418,6 +1434,12 @@ func use_item(item: BaseItem):
 			return
 
 	print("Player using item: ", item.name)
+
+	# A star lamp is aimed first; the shot is what takes the turn.
+	if item.effects.has("lamp"):
+		var game_ui = get_node_or_null("/root/GameUI")
+		if main_node.aim_lamp(item) and game_ui and game_ui.is_visible: game_ui.toggle_ui()
+		return
 	
 	# 1. Potion / High Potion
 	if item.id == "potion" or item.id == "high_potion":

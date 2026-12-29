@@ -112,16 +112,17 @@ func is_entity_visible_to_player(entity: Node2D) -> bool:
 	if entity == player:
 		return true
 	if Mimic.is_hidden(entity): return false # nobody knows it is a creature
+	if player.asleep != "" and entity.is_in_group("enemies") and not entity.is_in_group("allies"): return false # with one's eyes shut
 		
 	var grid_pos = tile_map.local_to_map(entity.position + Vector2(TILE_SIZE/2.0, TILE_SIZE/2.0))
 	
 	if grid_pos.x >= 0 and grid_pos.x < MAP_WIDTH and grid_pos.y >= 0 and grid_pos.y < MAP_HEIGHT:
 		var is_visible = visible_tiles[grid_pos.x][grid_pos.y]
 		
-		# 草むらのステルス判定: 隣接していない、かつ「千里眼」の特性がない場合は敵を非表示にする
-		# (a pack is too many to lie hidden, see Hordes)
-		if is_visible and map_data[grid_pos.x][grid_pos.y] == CellType.GRASS and not ("horde" in entity and not entity.horde.is_empty()):
-			if entity.is_in_group("enemies"):
+		# 草むらのステルス判定: 隣接していない、かつ「千里眼」の特性がない場合は敵も中立NPCも非表示にする
+		# (companions stay in view: they are with you)
+		if is_visible and map_data[grid_pos.x][grid_pos.y] == CellType.GRASS:
+			if (entity.is_in_group("enemies") or entity.is_in_group("npcs")) and not entity.is_in_group("allies"):
 				var player_grid_pos = tile_map.local_to_map(player.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0))
 				var dist_x = abs(grid_pos.x - player_grid_pos.x)
 				var dist_y = abs(grid_pos.y - player_grid_pos.y)

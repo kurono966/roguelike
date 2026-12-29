@@ -2,6 +2,7 @@ extends Node2D
 
 const Wardens = preload("res://world/seal_wardens.gd")
 const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
+const Habits = preload("res://actors/enemy/habits.gd")
 
 var campaign
 
@@ -45,6 +46,7 @@ func _draw():
 	_draw_wardens()
 	campaign.hordes.draw_leaders(self)
 	_draw_trials()
+	_draw_habits()
 	for cell in campaign.open_sky.marks: # lightning to come
 		if not _visible(cell): continue
 		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Color(1, 0.25, 0.12, 0.36))
@@ -162,6 +164,21 @@ func _draw_trials():
 		var pos = enemy.position + Vector2(16 - width / 2.0, -5)
 		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 6, Color.BLACK)
 		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color("ff8a6a") if enemy.warden.has("aim") else TrialMonsters.COLOR)
+
+# Where one that has braced itself will run, and who is about to leap.
+func _draw_habits():
+	var font = ThemeDB.fallback_font
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or not "habit" in enemy or enemy.habit.is_empty(): continue
+		for cell in enemy.habit.get("aim", []):
+			if not _visible(cell): continue
+			draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Color(1, 0.25, 0.12, 0.36))
+			draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Habits.COLOR, false, 2)
+		var text = Habits.mark(enemy)
+		if text == "" or not campaign.main._can_player_recognize_entity(enemy): continue
+		var pos = enemy.position + Vector2(16 - font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x / 2.0, -7)
+		draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.BLACK)
+		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("8fffc0") if enemy.habit.get("dazed", 0) > 0 else Color("ff8a6a"))
 
 # What the player has set to go off later: blue where a foe's marks are red
 # (and so is the blast a fallen one leaves),

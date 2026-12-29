@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="BaseItem" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://items/base_item.gd" id="1_base_item"]
+
+[resource]
+script = ExtResource("1_base_item")
+id = "lamp_bridge"
+display_name = "渡しの星灯"
+equipment_type = -1
+attack = 0
+defense = 0
+max_hp = 0
+max_mp = 0
+strength = 0
+dexterity = 0
+intelligence = 0
+value = 0
+description = "光の通った穴・溶岩・水が、しばらく橋になる（8ターン。長い橋は渡りきれるまで）。\n敵も渡れる。消えたとき上にいる者は落ちる。\n使うと狙う（見える所ならどこまでも・MP不要・必ず当たる）。投げると割れて、残りの粒が一度に効く。"
+shape = [Vector2i(0, 0), Vector2i(0, 1)]
+effects = {"full": 5, "grains": 5, "lamp": "bridge"}
+granted_skills = []
+

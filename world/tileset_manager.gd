@@ -436,7 +436,7 @@ func create_tileset():
 		Vector2(4, 0), Vector2(s - 4, 0),
 		Vector2(s - 4, s), Vector2(4, s)
 	])
-	for door_idx in [36, 38]:
+	for door_idx in [36, 38, MapDefinitions.IRON_DOOR_ATLAS, MapDefinitions.IRON_DOOR_ATLAS + 2]:
 		var td = source.get_tile_data(Vector2i(door_idx, 0), 0)
 		td.set_occluder(0, door_occluder)
 	
@@ -889,6 +889,9 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 		"door_closed": {"char": "+", "fg": Color(0.75, 0.48, 0.18, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
 		"door_open": {"char": "/", "fg": Color(0.66, 0.46, 0.25, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
 		"door_locked": {"char": "+", "fg": Color(0.55, 0.62, 1.0, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
+		"iron_closed": {"char": "iron_door", "fg": Color(0.78, 0.85, 0.92, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
+		"iron_open": {"char": "/", "fg": Color(0.70, 0.77, 0.84, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
+		"iron_locked": {"char": "iron_door", "fg": Color(0.55, 0.62, 1.0, 1.0), "bg": Color(0.02, 0.02, 0.025, 1.0)},
 		"ice": {"char": "_", "fg": Color(0.72, 0.92, 1.0, 1.0), "bg": Color(0.02, 0.05, 0.07, 1.0)},
 		"lava": {"char": "~", "fg": Color(1.0, 0.28, 0.08, 1.0), "bg": Color(0.10, 0.02, 0.01, 1.0)},
 		"crystal": {"char": "*", "fg": Color(0.48, 0.86, 1.0, 1.0), "bg": Color(0.02, 0.03, 0.05, 1.0)},
@@ -909,6 +912,7 @@ func _apply_ascii_dungeon_tiles(combined_image: Image):
 	_blit_ascii_tile(combined_image, 36, specs["door_closed"])
 	_blit_ascii_tile(combined_image, 37, specs["door_open"])
 	_blit_ascii_tile(combined_image, 38, specs["door_locked"])
+	for i in 3: _blit_ascii_tile(combined_image, MapDefinitions.IRON_DOOR_ATLAS + i, specs[["iron_closed", "iron_open", "iron_locked"][i]])
 	combined_image.blit_rect(_make_ice_tile(), Rect2i(0, 0, TILE_SIZE, TILE_SIZE), Vector2i(39 * TILE_SIZE, 0))
 	_blit_ascii_tile(combined_image, 40, specs["lava"])
 	_blit_ascii_tile(combined_image, 41, specs["road"])
@@ -1063,6 +1067,7 @@ func _draw_ascii_char(img: Image, ch: String, fg_color: Color, add_glow: bool = 
 		"~": [".....", ".#.#.", "#.#.#", ".....", ".#.#.", "#.#.#", "....."],
 		"\"": [".#.#.", ".#.#.", ".....", ".....", ".....", ".....", "....."],
 		"+": ["..#..", "..#..", "..#..", "#####", "..#..", "..#..", "..#.."],
+		"iron_door": ["..#..", "#.#.#", "..#..", "#####", "..#..", "#.#.#", "..#.."], # with rivets
 		"/": ["....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#...."],
 		"_": [".....", ".....", ".....", ".....", ".....", ".....", "#####"],
 		",": [".....", ".....", ".....", ".....", ".....", "..#..", ".#..."],

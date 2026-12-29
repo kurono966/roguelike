@@ -48,7 +48,7 @@ const KINDS := {
 	TWIN: {"name": "双子星", "hp": 18, "atk": 7, "def": 1, "exp": 8, "weak": ["blunt"], "resist": ["magic"], "loot": {"gummy": 0.2}, "color": Color(0.66, 0.78, 1.0)},
 	FALLING: {"name": "落ち星", "hp": 42, "atk": 10, "def": 4, "exp": 19, "weak": ["ice"], "resist": ["fire"], "loot": {"potion": 0.15}, "color": Color(1.0, 0.62, 0.34)},
 	NAMER: {"name": "名喰い", "hp": 38, "atk": 7, "def": 2, "exp": 18, "weak": ["fire"], "loot": {"ether": 0.15}, "color": Color(0.68, 0.46, 0.88)},
-	SURVEYOR: {"name": "帰らぬ測量士", "hp": 40, "atk": 9, "def": 2, "exp": 21, "weak": ["blunt"], "loot": {"scroll_mapping": 0.2}, "color": Color(0.52, 0.72, 0.66)},
+	SURVEYOR: {"name": "帰らぬ測量士", "hp": 40, "atk": 9, "def": 2, "exp": 21, "weak": ["blunt"], "loot": {"scroll_mapping": 0.2, "lamp_survey": 0.35}, "color": Color(0.52, 0.72, 0.66)},
 	HEAVY: {"name": "重い星", "hp": 56, "atk": 10, "def": 5, "exp": 23, "weak": ["magic"], "resist": ["blunt"], "loot": {"potion": 0.2}, "color": Color(0.44, 0.44, 0.84)},
 }
 const GLYPHS := {MOCHI: "o", MIRROR: "d", ASHEN: "a", ASHES: "ashes", HOOK: "s", COUNTER: "N", SHIELD: "H", TIDE: "u", WEAVER: "f",

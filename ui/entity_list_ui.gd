@@ -268,6 +268,8 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i, brief := 
 	if ent_data.type == "object" and maxi(absi(ent_grid.x - player_grid.x), absi(ent_grid.y - player_grid.y)) <= 1:
 		var hint = Label.new()
 		hint.text = "Enterで%s" % WorldObjectDefs.DEFS[entity.get_kind()].verb
+		var whose = main_node.campaign.slumber.whose(entity) if main_node.campaign else ""
+		if whose != "": hint.text += "（%s）" % whose
 		hint.add_theme_font_size_override("font_size", 14)
 		hint.add_theme_color_override("font_color", UiPalette.GOOD)
 		entry.add_child(hint)

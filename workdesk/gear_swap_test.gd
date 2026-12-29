@@ -90,6 +90,7 @@ func run():
 	check_drops()
 	await check_keys()
 	await check_carrying()
+	await check_shifting()
 	await check_comparison()
 	await check_floor()
 	await check_mouse()
@@ -97,6 +98,48 @@ func run():
 	await check_turning_is_shown()
 	print("GEAR_SWAP_TEST ", "passed" if fails == 0 else "FAILED %d" % fails)
 	quit(1 if fails else 0)
+
+# All that is worn goes one way as one: what is linked stays linked.
+func check_shifting():
+	strip()
+	var worn = gear.equipment_data
+	var blade = thing(0, COLUMN, {"attack": 5}, [[Vector2i.ZERO, R, "red"]], "剣")
+	var guard = thing(2, BLOCK, {"defense": 3}, [[Vector2i.ZERO, L, "red"]], "盾")
+	worn.place_item(blade, 1, 1)
+	worn.place_item(guard, 2, 1)
+	var links = ConnectorRules.find_links(worn).size()
+	var strength = [player.attack_power, player.defense_power, player.max_hp]
+	select(inv.equipment_view, guard)
+	var said = root.get_node("LogUI").log_rich_label.get_parsed_text().length()
+	await press(KEY_RIGHT, true)
+	check("Shift and an arrow move all that is worn", blade.grid_position == Vector2i(2, 1) and guard.grid_position == Vector2i(3, 1) and sound(), "%s %s" % [blade.grid_position, guard.grid_position])
+	check("the links stay, and what they give", links == 1 and ConnectorRules.find_links(worn).size() == 1 and strength == [player.attack_power, player.defense_power, player.max_hp])
+	check("it takes no time and says nothing", turns == 0 and root.get_node("LogUI").log_rich_label.get_parsed_text().length() == said)
+	check("the cursor goes along", inv.equipment_view.get_cursor_item() == guard)
+	await press(KEY_RIGHT, true)
+	check("on to the edge", guard.grid_position == Vector2i(4, 1))
+	check("where the button to that side goes out", inv._shift_buttons[R].disabled and not inv._shift_buttons[L].disabled)
+	await press(KEY_RIGHT, true)
+	check("and no further", guard.grid_position == Vector2i(4, 1) and blade.grid_position == Vector2i(3, 1) and sound())
+	inv._shift_buttons[L].pressed.emit()
+	inv._shift_buttons[Vector2i.DOWN].pressed.emit()
+	for i in 2: await process_frame
+	check("the buttons do the same", blade.grid_position == Vector2i(2, 2) and sound() and turns == 0, str(blade.grid_position))
+	var shown = inv.equipment_view.item_container.get_children().filter(func(c): return c.get("item") == blade)
+	check("and it is drawn where it lies", shown.size() == 1 and shown[0].position == Vector2(2, 2) * inv.equipment_view.cell_size)
+	# From the bag, with something in hand that needs the room.
+	var axe = thing(0, [Vector2i.ZERO, Vector2i(1, 0)], {"attack": 1}, [], "斧")
+	gear.bag_data.place_item(axe, 0, 0)
+	select(inv.bag_view, axe)
+	await press(KEY_LEFT, true)
+	check("it works from the bag as well", blade.grid_position == Vector2i(1, 2) and inv.bag_view.get_cursor_item() == axe)
+	await press(KEY_M)
+	await press(KEY_LEFT, true)
+	check("and with an item in hand", blade.grid_position == Vector2i(0, 2) and not inv.carried.is_empty())
+	inv.stop_carrying()
+	await press(KEY_LEFT)
+	strip()
+	check("with nothing on there is nothing to move", not inv.shift_equipment(R) and inv._shift_buttons.values().all(func(b): return b.disabled))
 
 func check_menu():
 	strip()

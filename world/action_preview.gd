@@ -1,10 +1,13 @@
 extends Node2D
 
+const MARKED := Color(0.95, 0.6, 0.25)
+
 # Only currently visible cells participate: previews never map unseen terrain.
 var main
 var hint: Label
 var route := PackedVector2Array()
 var marks: Array[Vector2i] = []
+var mark_tint := MARKED
 var notice: Label
 var notice_time := 0.0
 var refresh_time := 0.0
@@ -52,6 +55,7 @@ func _process(delta):
 func refresh(target_override = null):
 	route.clear()
 	marks.clear()
+	mark_tint = MARKED
 	focus_cell = null
 	hint.hide()
 	queue_redraw()
@@ -61,6 +65,9 @@ func refresh(target_override = null):
 	if tm.is_active():
 		if tm.targeting_skill is Dictionary and tm.targeting_skill.get("id", "") == main.TerrainScoop.ID and not tm.targeting_skill.has("throws"):
 			marks.assign(main.TerrainScoop.within_reach(main))
+		if tm.targeting_skill is Dictionary and tm.targeting_skill.has("lamp"):
+			mark_tint = main.campaign.lamps.TINT[tm.targeting_skill.lamp.effects.lamp]
+			marks.assign(main.campaign.lamps.outline(tm.targeting_skill.lamp, tm.keyboard_target_grid).filter(known))
 		if known(tm.keyboard_target_grid): focus_cell = tm.keyboard_target_grid
 		if tm.is_attack_targeting() and tm.aoe_radius > 0:
 			for x in range(-tm.aoe_radius, tm.aoe_radius + 1):
@@ -103,5 +110,5 @@ func _draw():
 	if focus_cell != null:
 		draw_rect(Rect2(Vector2(focus_cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Color("edc887"), false, 2)
 	for cell in marks:
-		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(2, 2), Vector2(28, 28)), Color(0.95, 0.55, 0.2, 0.22))
-		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(2, 2), Vector2(28, 28)), Color(0.95, 0.65, 0.3, 0.65), false, 1)
+		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(2, 2), Vector2(28, 28)), Color(mark_tint, 0.22 if mark_tint == MARKED else 0.34))
+		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(2, 2), Vector2(28, 28)), Color(mark_tint, 0.65 if mark_tint == MARKED else 0.95), false, 1)

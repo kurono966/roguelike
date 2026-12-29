@@ -27,6 +27,7 @@ func hall():
 	main._current_branch = 0
 	main.current_floor = 2
 	main._traps.clear(); main._burning_grass.clear(); main.terrain_features.clear_all(); main._frozen_tiles.clear()
+	main.world_objects.clear_all() # the beds of the village would burn on
 	main.campaign.warning_cells.clear()
 	for x in main.MAP_WIDTH: for y in main.MAP_HEIGHT: main._map_data[x][y] = 1 if x > 5 and x < 44 and y > 5 and y < 44 else 0
 	player.position = Vector2(HERE) * 32

@@ -254,10 +254,22 @@ func run():
 	for x in 6: main._map_data[here().x + x][here().y] = C.GRASS
 	followers[0].position = player.position + Vector2(4 * 32, 0)
 	main._calculate_fov()
-	check("a pack is too many to lie hidden in the grass", main._can_player_recognize_entity(followers[0]))
-	followers[0].horde = []
-	check("one by itself is not", not main._can_player_recognize_entity(followers[0]))
-	followers[0].horde = [one.id, false]
+	check("a pack lies hidden in the grass like anyone else", not main._can_player_recognize_entity(followers[0]))
+	var led_from = leader().position
+	leader().position = player.position + Vector2(3 * 32, 0)
+	main.visibility_manager.update_entity_visibility()
+	check("and so does its leader, name and all", not main._can_player_recognize_entity(leader()) and not leader().visible)
+	leader().position = led_from
+	followers[0].position = player.position + Vector2(32, 0)
+	check("but not from someone right beside it", main._can_player_recognize_entity(followers[0]))
+	followers[0].position = player.position + Vector2(4 * 32, 0)
+	var ear = ItemDatabase.get_item_by_id("bat_ear")
+	player.equipment_component.equipment_data.items.append(ear)
+	check("nor from a bat's ear", main._can_player_recognize_entity(followers[0]))
+	player.equipment_component.equipment_data.items.erase(ear)
+	main._map_data[here().x + 4][here().y] = C.FLOOR
+	check("out of the grass all can see it", main._can_player_recognize_entity(followers[0]))
+	main._map_data[here().x + 4][here().y] = C.GRASS
 	followers[0].position = stood
 	check("another pack", followers.size() >= 4 and hordes.is_here())
 	followers[0].take_damage(9999, player, ["normal"])

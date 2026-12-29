@@ -35,6 +35,11 @@ func person(role: String, homeowner := true):
 		npc.home_rect = Rect2i(8, 8, 5, 5)
 	return npc
 
+func talk(npc):
+	var at = main.tile_map.local_to_map(npc.position)
+	main._visible_tiles[at.x][at.y] = true # one talks to people in sight
+	main._execute_talk_at(at)
+
 func belonging(npc, id: String, cell: Vector2i):
 	var item = ItemDatabase.get_item_by_id(id)
 	VillageLife.mark_owned(item, npc.owner_tag, npc.enemy_name)
@@ -113,7 +118,7 @@ func run_test():
 	for item in ItemDatabase.get_all_items():
 		var usual = mini(int(cheapest.get(item.id, 9999)), T.base_price(item))
 		if ceili(usual * top.ask) <= floori(T.base_price(item) * top.offer): circle.append(item.name)
-		if not item.is_equippable() and not T.PRICES.has(item.id): circle.append(item.name + " has no price")
+		if not item.is_equippable() and not T.PRICES.has(item.id) and not T.GRAIN_PRICES.has(item.id): circle.append(item.name + " has no price")
 	check("nothing can be bought and resold for a profit", circle.is_empty(), str(circle))
 	check("better gear costs more", T.base_price(ItemDatabase.get_item_by_id("long_sword")) > T.base_price(ItemDatabase.get_item_by_id("rusty_sword")))
 
@@ -208,7 +213,7 @@ func run_test():
 	check("a killing makes everyone wary", not T.standing(main, smith).good)
 	main.player.notoriety = 2
 	check("known killers get nothing", not T.can_trade(main, smith))
-	main._execute_talk_at(main.tile_map.local_to_map(smith.position))
+	talk(smith)
 	check("nor is it offered", not options().has(T.OPTION) and not options().is_empty(), str(options()))
 	ui.dialog_menu._on_option_pressed("やめておく")
 	await idle()
@@ -233,7 +238,7 @@ func run_test():
 
 	# --- the screen, by keyboard
 	main.player.gold = 300
-	main._execute_talk_at(main.tile_map.local_to_map(merchant.position))
+	talk(merchant)
 	check("a shopkeeper offers it first", options().size() > 0 and options()[0] == T.OPTION, str(options()))
 	ui.dialog_menu._on_option_pressed(T.OPTION)
 	await process_frame

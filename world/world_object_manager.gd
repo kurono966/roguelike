@@ -4,12 +4,16 @@ extends Node2D
 # Like corpses they are separate from terrain and seen once, then remembered dimly.
 # Unlike corpses their state (opened, harvested, regrowing) travels with the
 # area's floor cache, so a looted chest stays empty when you come back.
-# Enter uses the object under the player, else the nearest one beside them.
+# Enter uses the object under the player, else the nearest one beside them; one
+# that is used up only if there is no other.
 
 const Defs = preload("res://world/world_object_defs.gd")
 const ObjectNode = preload("res://world/world_object_node.gd")
+const StarGate = preload("res://world/star_gate.gd")
 # Announced in the log when first seen: rare finds worth walking to.
-const NOTABLE = ["chest", "shrine", "stele", "frozen_traveler", "wisp"]
+const NOTABLE = ["chest", "shrine", "stele", "frozen_traveler", "wisp", StarGate.KIND]
+const WELL_WAKES = 15 # points of tiredness
+const LAMP_AMONG_BONES = 0.25 # of the finds: whoever it was may have been a surveyor
 const BONES_LOOT = ["berry", "potion", "ether", "gummy", "warp_grass", "scroll_mapping"]
 
 var main
@@ -63,8 +67,15 @@ func _spawn(entry: Dictionary):
 func remove_object(obj):
 	objects.erase(obj)
 	if is_instance_valid(obj):
+		_clear_floorboards(obj.get_grid())
 		obj.hide()
 		obj.queue_free()
+
+# Where a solid piece of furniture stood one can walk again.
+func _clear_floorboards(cell: Vector2i):
+	if not main._is_grid_in_bounds(cell) or main._map_data[cell.x][cell.y] != MapDefinitions.CellType.FURNITURE: return
+	main._map_data[cell.x][cell.y] = MapDefinitions.CellType.PLANK_FLOOR
+	main._update_astar_tile(cell, false)
 
 func object_at(cell: Vector2i):
 	for obj in objects:
@@ -141,14 +152,18 @@ func _describe_itself(obj) -> String:
 		return "%s — %s" % [def.name, def.desc]
 	if is_spent(obj):
 		return def.get("spent_desc", def.name)
-	return "%s — %s（Enterで%s）" % [def.name, def.desc, def.verb]
+	var whose = main.campaign.slumber.whose(obj) if main.campaign else ""
+	return "%s — %s（Enterで%s）%s" % [def.name, def.desc, def.verb, "" if whose == "" else "\n" + whose]
 
-# Usable objects currently in sight, for the IN SIGHT list.
+# Usable objects currently in sight, for the IN SIGHT list. Of the furniture only what is
+# within reach: a house full of it would crowd out everything else.
 func get_visible_usable() -> Array:
 	var result = []
 	if not _on_foot(): return result
+	var here: Vector2i = main.tile_map.local_to_map(main.player.position)
 	for obj in objects:
 		var cell = obj.get_grid()
+		if Defs.is_furniture(obj.get_kind()) and MapDefinitions.steps(cell, here) > 1: continue
 		if Defs.is_interactive(obj.get_kind()) and not is_spent(obj) and main._visible_tiles[cell.x][cell.y] == true:
 			result.append(obj)
 	return result
@@ -156,17 +171,17 @@ func get_visible_usable() -> Array:
 # --------------------------------------------------------------- interaction
 
 # The object under the player, else the closest one beside them (orthogonal first).
+# One that is used up only counts when there is nothing else to use.
 func find_interaction_target():
 	if not _on_foot() or not is_instance_valid(main.player): return null
 	var origin: Vector2i = main.tile_map.local_to_map(main.player.position)
-	var here = object_at(origin)
-	if here and Defs.is_interactive(here.get_kind()):
-		return here
-	for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+	var spent = null
+	for d in [Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]:
 		var obj = object_at(origin + d)
-		if obj and Defs.is_interactive(obj.get_kind()):
-			return obj
-	return null
+		if obj == null or not Defs.is_interactive(obj.get_kind()): continue
+		if not is_spent(obj): return obj
+		if spent == null: spent = obj
+	return spent
 
 func _input(event):
 	if not event is InputEventKey or not event.pressed or event.is_echo(): return
@@ -199,9 +214,16 @@ func interact(obj) -> bool:
 			text += "（あと約%dターン）" % (int(obj.entry.ready_turn) - main._turn_count)
 		_log(text, Color.GRAY)
 		return false
+	if kind == StarGate.KIND:
+		await StarGate.enter(main)
+		return false
 	if kind == "signpost":
 		_read_signpost()
 		return false
+	if kind == "bookshelf":
+		_log("本棚：%s" % Defs.BOOKS[absi(hash([obj.get_grid(), main._world_player_pos, main.current_floor])) % Defs.BOOKS.size()], Color(0.85, 0.78, 0.55))
+		return false
+	if def.has("sleep"): return await main.campaign.slumber.lie_down_on(obj)
 	if kind == "stele" and obj.entry.get("revealed", false):
 		_log("石碑：%s" % Defs.STELE_LORE[int(obj.entry.variant) % Defs.STELE_LORE.size()], Color(0.7, 0.85, 1.0))
 		return false
@@ -272,7 +294,7 @@ func _apply(obj):
 				_log("亡骸の財布に金貨%d枚が残っていた。" % gold, Color.GOLD)
 			elif roll < purse + (0.2 if main.current_floor > 0 else 0.3):
 				_log("亡骸の荷物から使えそうな物を見つけた。", Color(0.8, 0.8, 0.7))
-				_give(ItemDatabase.get_item_by_id(BONES_LOOT[rng.randi_range(0, BONES_LOOT.size() - 1)]))
+				_give(ItemDatabase.get_used_lamp() if rng.randf() < LAMP_AMONG_BONES else ItemDatabase.get_item_by_id(BONES_LOOT[rng.randi_range(0, BONES_LOOT.size() - 1)]))
 			else:
 				_log("めぼしい物はなかった。旅人の冥福を祈った。", Color.GRAY)
 		"frozen_traveler":
@@ -289,7 +311,8 @@ func _apply(obj):
 		"well":
 			_restore_mp(maxi(3, int(player.max_mp * 0.5)))
 			_cure(["poison"])
-			_log("冷たい井戸水を飲んだ。頭が冴える。", Color(0.6, 0.8, 1.0))
+			main.player.Drowsiness.ease_off(main.player, WELL_WAKES)
+			_log("冷たい井戸水を飲んだ。頭が冴える。（眠気-%d）" % WELL_WAKES, Color(0.6, 0.8, 1.0))
 		"ore":
 			var gold = rng.randi_range(8, 20) * depth
 			player.gold += gold

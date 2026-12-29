@@ -12,6 +12,7 @@ const OWNER_NAME = "owner_name"
 const STOLEN_AT = "stolen_at"   # the village a stolen thing would be recognised in
 # Each further theft the same owner sees makes them likelier to snap.
 const REPEAT_ANGER = 0.2
+const Household = preload("res://world/household.gd")
 
 static var _tag_counter: int = 0
 
@@ -127,14 +128,16 @@ static func on_item_taken(main: Node, item) -> String:
 	_log(main, "%s が %s を盗むのを見ていた……次は見逃してくれないだろう。" % [owner.enemy_name, item.name], Color(1.0, 0.65, 0.25))
 	return "warned"
 
-# Residents keep to their own building: they wander inside it, step out of the
-# door now and then, and head back when they have strayed.
+# Residents keep to their own building: they wander inside it, and head back when
+# they have strayed. On an outing (Household) they wander around it instead.
 static func homebound_directions(main: Node, npc: Node, directions: Array) -> Array:
 	if not ("home_rect" in npc) or not npc.is_npc or npc.home_rect.size == Vector2i.ZERO:
 		return directions
 	var home: Rect2i = npc.home_rect
 	var grid: Vector2i = main.tile_map.local_to_map(npc.position)
-	if not home.grow(1).has_point(grid):
+	var strolls = Household.strolls(npc)
+	var reach = home.grow(Household.STROLL if strolls else 1)
+	if not reach.has_point(grid):
 		var target = Vector2(home.get_center())
 		var sorted = directions.duplicate()
 		sorted.sort_custom(func(a, b): return (Vector2(grid) + a).distance_to(target) < (Vector2(grid) + b).distance_to(target))
@@ -143,8 +146,10 @@ static func homebound_directions(main: Node, npc: Node, directions: Array) -> Ar
 		return []
 	var inside = []
 	for d in directions:
-		if home.grow(1).has_point(grid + Vector2i(d)):
-			inside.append(d)
+		var next = grid + Vector2i(d)
+		if not reach.has_point(next) or strolls and home.has_point(next): continue
+		if not main._is_grid_in_bounds(next) or main._map_data[next.x][next.y] == MapDefinitions.CellType.DOOR_CLOSED: continue # that takes a reason
+		inside.append(d)
 	return inside
 
 static func _log(main: Node, text: String, color: Color) -> void:

@@ -12,6 +12,8 @@ const SAID := {
 	5: "晶の星守は、自分の名のように呼んだ。「……晶星」",
 }
 
+const StarGate = preload("res://world/star_gate.gd")
+
 var campaign
 var log_ui
 
@@ -64,7 +66,8 @@ func run():
 		var word = where(lines, SAID[branch])
 		var found = where(lines, "%sを見つけた。" % campaign.DOMAINS[branch].core)
 		check("%s: it remembers, then the star is found" % campaign.DOMAINS[branch].core, word >= 0 and found == word + 1 and campaign.cores.has(branch), "\n".join(lines))
-		check("%s: the way home is told as before" % campaign.DOMAINS[branch].core, "この階に里への帰還路が開いた（J）。" in lines[found])
+		check("%s: a gate opens where it fell" % campaign.DOMAINS[branch].core, "星の門が開いた" in lines[found + 1] and StarGate.on_floor(main).get_grid() == HERE + Vector2i(3, 0))
+		main.world_objects.clear_all()
 		mark = log_ui.log_history.size()
 		await fell(keeper(branch))
 		check("%s: it is said only the first time" % campaign.DOMAINS[branch].core, where(lines_since(mark), "「……") < 0 and where(lines_since(mark), "を見つけた。") < 0, "\n".join(lines_since(mark)))

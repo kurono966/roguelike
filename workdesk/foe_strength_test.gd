@@ -15,6 +15,37 @@ func check(what: String, ok: bool, detail := ""):
 	print("%s: %s %s" % ["PASS" if ok else "FAIL", what, "" if ok else detail])
 	if not ok: failures += 1
 
+# Whoever draws a bow strikes first: not on the first floors, gently to begin
+# with, and in the depths as hard as ever.
+func bows():
+	var early = []
+	for branch in [0, 2, 3, 4, 5, 10, 99]: for floor_number in [1, 2]:
+		if EnemyDatabase.get_enemy_definitions(floor_number, branch).any(func(kind): return kind.id in Strength.DRAWS_A_BOW): early.append([branch, floor_number])
+	check("no archer on the first two floors of any dungeon", early.is_empty(), str(early))
+	check("there are archers in the crystal dungeon from the third on", [3, 4, 7].all(func(f): return EnemyDatabase.get_enemy_definitions(f, 5).any(func(kind): return kind.id == "skeleton_archer")))
+	var arrows = []
+	for step in [[5, 3, 0], [0, 4, 0], [5, 4, 3], [5, 8, 4]]:
+		at(step[0], step[1], step[2])
+		var one = made("skeleton_archer")
+		Strength.give(one, main)
+		arrows.append(one.attack_power)
+		var saved = main.FurnaceHeat.pack(one)
+		var other = made("skeleton_archer")
+		other.attack_power = one.attack_power
+		main.FurnaceHeat.unpack(other, saved, main)
+		check("one kept since then is left alone (floor %d)" % step[1], other.attack_power == one.attack_power)
+		var old = Strength.DREW_ONCE + Strength.gain(main, 30, Strength.DREW_ONCE, 0.0, true)[1]
+		other.attack_power = old
+		saved.erase("eased_bow")
+		main.FurnaceHeat.unpack(other, saved, main)
+		check("one from an older journey comes down to it (floor %d)" % step[1], other.attack_power == mini(old, one.attack_power), "%d, not %d" % [other.attack_power, one.attack_power])
+		var goblin = made("goblin"); var its = goblin.attack_power
+		main.FurnaceHeat.unpack(goblin, {"heat": 0, "exp": 5}, main)
+		check("nobody else does (floor %d)" % step[1], goblin.attack_power == its)
+		for e in [one, other, goblin]: e.free()
+	check("arrows start gently and grow with the depths", arrows[0] <= 7 and arrows[1] <= 8 and arrows[2] >= 11 and arrows[3] >= 13, str(arrows))
+	at(3, 4, 1)
+
 func at(branch: int, floor_number: int, cores := 0, loop := 0):
 	main._current_branch = branch
 	main.current_floor = floor_number
@@ -61,6 +92,7 @@ func run():
 	var archer = Strength.gain(main, 10, 3, 0.0, true)
 	check("archers and casters stay frail", archer[0] < weak[0] and archer[1] < weak[1], str(archer))
 	check("what pierces armour needs less", Strength.gain(main, 10, 3, 0.6)[1] < weak[1])
+	bows()
 
 	# --- on real creatures, once, whichever way they come
 	at(0, 2)

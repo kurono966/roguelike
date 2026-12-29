@@ -64,6 +64,22 @@ const ART = {
 	"warp_grass": [
 		"v.....c.....", ".....vc...v.", "..c...cv....", "...cc.cc..c.", "....cc.c.cc.", ".c...ccccc..",
 		"..cc..ccc...", "...cccccC...", ".....cCC....", ".....CC.....", "......C.....", "......C....."],
+	# --- star lamps: a globe with a broken ring in it, a bridge, a survey beacon, an iron weight, a paper lantern
+	"lamp_forget": [
+		".....hh.....", "....h..h....", ".....hh.....", "...SssssS...", "..SvvvvvvS..", ".SvvWWWvvvS.", ".SvWvvvWvvS.",
+		".SvWvvvvvVS.", ".SvWvvvWvVS.", ".SvvvWWvVVS.", "..SvvvVVVS..", "...SssssS...", "....S..S...."],
+	"lamp_bridge": [
+		"......hh......", ".....h..h.....", "..hhhhhhhhhh..", ".scccccccccCs.", ".sccWWWWWWcCs.", ".scWWccccWWCs.",
+		".scWccccccWCs.", ".sccccccccCCs.", ".ssssssssssss.", "..ss......ss..", "..ss......ss.."],
+	"lamp_survey": [
+		"......qq......", ".....q..q.....", "......qq......", ".....QffQ.....", ".....QffQ.....", "....QffffQ....", "....QfWWfQ....",
+		"...QffWWffQ...", "...QffffffQ...", "..QffffffqqQ..", ".QQQQQQQQQQQQ.", ".Q....QQ....Q.", "Q.....QQ.....Q"],
+	"lamp_weight": [
+		"....SSSS....", "....S..S....", "...SSSSSS...", "..SzssssSS..", "..SwwaawtS..", ".SzwaffawtS.", ".SzwaffawtS.",
+		".SzwwaawttS.", "SzssssssssSS", "SzsssssssSSS", "SSSSSSSSSSSS"],
+	"lamp_lure": [
+		"....bb....", "...dddd...", "..mmmmmm..", ".mpppppMm.", ".MMMMMMMM.", "mppWWppMmm", "MMMMMMMMMM", "mppWWppMmm",
+		".MMMMMMMM.", ".mpppppMm.", "..mmmmmm..", "...dddd...", "....y.....", "....yy...."],
 	# --- scrolls: a spread map, a sheet with an eye, a tied roll, a sheet with a house
 	"scroll_mapping": [
 		"EaaaaaaaaaaE", "EaaaaaaaaaaE", ".eeeeeeeeee.", ".ebbbeeerre.", ".ebebeeerre.", ".ebebbbbbee.",

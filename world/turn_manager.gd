@@ -12,6 +12,9 @@ const FallenHeroes = preload("res://world/fallen_heroes.gd")
 const SealWardens = preload("res://world/seal_wardens.gd")
 const Evolution = preload("res://actors/enemy/evolution.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
+const Habits = preload("res://actors/enemy/habits.gd")
+const Household = preload("res://world/household.gd")
+const LampMarks = preload("res://actors/lamp_marks.gd")
 const CellType = MapDefinitions.CellType
 const Credit = preload("res://world/credit.gd")
 const AppearGlow = preload("res://actors/enemy/appear_glow.gd")
@@ -67,7 +70,7 @@ func end_player_turn(action_id: String = ""):
 	var arrival_every = main_node.SPAWN_INTERVAL
 	if main_node.campaign:
 		main_node.campaign.elapsed_turns += 1
-		if not on_the_road or player.road_steps % main_node.travel.STEPS_A_NIGHT_TURN == 0: main_node.campaign.heat.advance()
+		main_node.campaign.heat.advance() # turn for turn, on the road and asleep as well
 		main_node.campaign.heroes.advance()
 		arrival_every = main_node.campaign.open_sky.arrivals(main_node.campaign.heat.arrival_every())
 	
@@ -211,6 +214,10 @@ func process_enemy_turns():
 			else: enemy.last_known_player_pos = player_grid_pos
 		# Residents notice bodies and wanted killers before anything else.
 		if enemy.is_npc and NpcCrime.on_resident_turn(main_node, enemy): continue
+		if enemy.is_npc and main_node.campaign and main_node.campaign.slumber.is_intruding():
+			var went_to_wake = await main_node.campaign.slumber.found_by(enemy)
+			if floor_epoch != main_node._floor_epoch: return
+			if went_to_wake: continue
 		if enemy.enemy_id == "furnace_guardian" and main_node.campaign:
 			if main_node.campaign.act_guardian(enemy): continue
 		if enemy.enemy_id == SealWardens.SPROUT:
@@ -220,6 +227,13 @@ func process_enemy_turns():
 			var great_blow = await main_node.campaign.wardens.act(enemy)
 			if floor_epoch != main_node._floor_epoch: return
 			if great_blow: continue
+		# A light from a lamp draws it: it does nothing else then.
+		var beckoning = main_node.campaign.lamps.light_for(enemy) if main_node.campaign and not enemy.is_npc else null
+		if beckoning != null:
+			await main_node.campaign.lamps.draw_in(enemy, beckoning)
+			if floor_epoch != main_node._floor_epoch: return
+			if is_instance_valid(enemy) and main_node.visibility_manager: main_node.visibility_manager.update_single_entity_visibility(enemy)
+			continue
 		if TrialMonsters.is_one(enemy):
 			var had_its_way = await TrialMonsters.act(enemy, main_node)
 			if floor_epoch != main_node._floor_epoch: return
@@ -260,6 +274,17 @@ func process_enemy_turns():
 		var moved = false
 		var acted = false
 		var is_terrified = "fear" in enemy and enemy.fear >= 50
+		
+		# Its kind may have a way of its own; if not, it does what everybody does.
+		if is_terrified: Habits.calm(enemy)
+		else:
+			if target_visible_to_enemy and is_instance_valid(target_node): enemy.last_known_player_pos = target_grid_pos
+			var had_its_habit = await Habits.act(enemy, target_node, target_visible_to_enemy, main_node, again)
+			if floor_epoch != main_node._floor_epoch: return
+			if not is_instance_valid(enemy) or enemy.is_queued_for_deletion(): continue
+			if had_its_habit:
+				if main_node.visibility_manager: main_node.visibility_manager.update_single_entity_visibility(enemy)
+				continue
 		
 		# Skip attack if target is hidden
 		if not is_terrified and target_visible_to_enemy and is_instance_valid(target_node):
@@ -388,6 +413,12 @@ func process_enemy_turns():
 								moved = true
 								break
 			
+			# Residents have things to see to.
+			if not moved and not acted and enemy.is_npc:
+				moved = await Household.act(main_node, enemy)
+				if floor_epoch != main_node._floor_epoch: return
+				if not is_instance_valid(enemy) or enemy.is_queued_for_deletion(): continue
+
 			# Wander Randomly if not chased/moved
 			if not moved and not acted:
 				var directions = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, 
@@ -513,6 +544,8 @@ func process_enemy_turns():
 	if main_node.campaign:
 		await main_node.campaign.arts.tick()
 		if floor_epoch != main_node._floor_epoch: return
+		main_node.campaign.lamps.tick()
+		if floor_epoch != main_node._floor_epoch: return
 	main_node.InLava.tick(main_node)
 	if floor_epoch != main_node._floor_epoch: return
 	if main_node.campaign: main_node.campaign.open_sky.tick()
@@ -557,6 +590,7 @@ func _get_closest_hostile(actor: Node2D) -> Node2D:
 
 func can_actor_see(actor: Node2D, target: Node2D) -> bool:
 	if not is_instance_valid(actor) or not is_instance_valid(target) or target.is_queued_for_deletion(): return false
+	if target == player and LampMarks.forgets(actor): return false
 	var origin = tile_map.local_to_map(actor.position)
 	var destination = tile_map.local_to_map(target.position)
 	var distance = Vector2(origin).distance_to(Vector2(destination))

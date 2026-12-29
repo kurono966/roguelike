@@ -29,11 +29,12 @@ const COLORS = { # from the ground to the tip; the last one tints the ground
 	"vortex": [Color("ffffff"), Color("cfc6ff"), Color("8f7dff"), Color("b3a6ff")],
 	"recall": [Color("ffffff"), Color("a9f5e8"), Color("3fc4b2"), Color("7be8d8")],
 	"swap": [Color("ffffff"), Color("f0ccff"), Color("b45fe0"), Color("e3a8ff")],
+	"lamp": [Color("ffffff"), Color("fff3cf"), Color("cfd8ff"), Color("e9ecff")],
 }
-const HEIGHT = {"fire": 11, "burst": 13, "star": 13, "starburst": 15, "water": 8, "stone": 10, "vine": 12, "light": 6, "rune": 13, "vortex": 0, "recall": 18, "swap": 16} # blocks
+const HEIGHT = {"fire": 11, "burst": 13, "star": 13, "starburst": 15, "water": 8, "stone": 10, "vine": 12, "light": 6, "rune": 13, "vortex": 0, "recall": 18, "swap": 16, "lamp": 7} # blocks
 const SPIKE = [0.0, 0.35, 0.7, 1.0, 0.8, 0.5, 0.25, 0.0]
-const PITCH = {"fire": 1.0, "burst": 0.75, "star": 1.0, "starburst": 0.75, "water": 1.25, "stone": 0.6, "vine": 1.5, "light": 2.0, "rune": 0.85, "vortex": 1.8, "recall": 2.4, "swap": 2.1}
-const SHAKE = {"burst": 6.0, "starburst": 6.0, "stone": 5.0, "rune": 6.0, "vortex": 0.0, "recall": 0.0, "swap": 0.0}
+const PITCH = {"fire": 1.0, "burst": 0.75, "star": 1.0, "starburst": 0.75, "water": 1.25, "stone": 0.6, "vine": 1.5, "light": 2.0, "rune": 0.85, "vortex": 1.8, "recall": 2.4, "swap": 2.1, "lamp": 2.7}
+const SHAKE = {"burst": 6.0, "starburst": 6.0, "stone": 5.0, "rune": 6.0, "vortex": 0.0, "recall": 0.0, "swap": 0.0, "lamp": 0.0}
 static var _sound: AudioStreamWAV
 
 var main

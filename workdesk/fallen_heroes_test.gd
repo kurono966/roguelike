@@ -21,6 +21,7 @@ func _initialize(): call_deferred("run")
 
 func run():
 	Epithets.chance = 0.0
+	FallenHeroes.lamp_chance = 0.0
 	wipe()
 	main = load("res://world/main.tscn").instantiate()
 	root.add_child(main)
@@ -255,10 +256,14 @@ func struck_down():
 	check(not heroes.drink(hero), "Once")
 	var count = heroes.here().hero.keepsakes.size()
 	hero.exp_reward = 0
+	FallenHeroes.lamp_chance = 1.0
 	hero.take_damage(999, main.player)
+	FallenHeroes.lamp_chance = 0.0
 	await process_frame
 	check(heroes.here().stage == FallenHeroes.RESTED and main.corpse_manager.corpses.is_empty(), "Struck down, it leaves no body to raise again")
-	check(things().size() == count and count >= 2, "All its keepsakes are left (%s)" % [things()])
+	var lamps = things().filter(func(id): return id.begins_with("lamp_"))
+	check(things().size() == count + 1 and count >= 2, "All its keepsakes are left (%s)" % [things()])
+	check(lamps.size() == 1, "And one of the lamps of their trade")
 	check(heroes.records().all(func(hero): return hero.rested_by == main.run_id), "And that is written down")
 
 func possessed():

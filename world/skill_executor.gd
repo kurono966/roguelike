@@ -196,7 +196,7 @@ func _execute_fireball_skill(direction: Vector2i, skill_data: Dictionary):
 			break
 		
 		var cell = map_controller.map_data[check_pos.x][check_pos.y]
-		if cell in [CellType.WALL, CellType.WOOD_WALL]:
+		if cell in [CellType.WALL, CellType.WOOD_WALL, CellType.DOOR_CLOSED, CellType.DOOR_LOCKED]:
 			main_node._ignite_grass(check_pos)
 			break
 		

@@ -16,7 +16,7 @@ const AROUND = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vecto
 
 static func is_watched(enemy, main) -> bool:
 	var player = main.player
-	if not is_instance_valid(player) or player.has_status_effect("sleep"): return false
+	if not is_instance_valid(player) or player.has_status_effect("sleep") or player.asleep != "": return false
 	if not main._can_player_recognize_entity(enemy): return false
 	var offset: Vector2i = _cell(main, enemy) - _cell(main, player)
 	# Behind = the quarter at your back, so you can edge away from it sideways.

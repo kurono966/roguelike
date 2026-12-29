@@ -6,7 +6,7 @@ extends RefCounted
 
 const C = MapDefinitions.CellType
 const GROUND = FallenItems.GROUND
-const BARRIERS = [C.WALL, C.WOOD_WALL, C.WATER, C.LAVA, C.PIT, C.TREE, C.TREE_FRUIT, C.ROCK]
+const BARRIERS = [C.WALL, C.WOOD_WALL, C.WATER, C.LAVA, C.PIT, C.TREE, C.TREE_FRUIT, C.ROCK, C.FURNITURE]
 const NOWHERE = Vector2i.ZERO # always wall
 const LEFT_ACROSS_WATER = 0.5 # share of a cut-off room's things that stay in it
 

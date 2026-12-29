@@ -19,6 +19,7 @@ var exp_label: Label
 var level_val_label: Label
 var gold_val_label: Label
 var hunger_val_label: Label
+var sleep_val_label: Label
 var turn_val_label: Label
 var condition_list: VBoxContainer # active buffs and debuffs
 
@@ -167,7 +168,7 @@ func _ready():
 	var grid = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("v_separation", 2)
 	vbox.add_child(grid)
 	
 	# Lv Label
@@ -217,6 +218,18 @@ func _ready():
 	hunger_val_label.add_theme_color_override("font_color", Color(0.9, 0.88, 0.85))
 	hunger_hbox.add_child(hunger_val_label)
 	grid.add_child(hunger_hbox)
+
+	# The other thing one cannot do without
+	var sleep_hbox = HBoxContainer.new()
+	var sleep_lbl = Label.new()
+	sleep_lbl.text = "眠気 "
+	sleep_lbl.add_theme_color_override("font_color", Color(0.56, 0.54, 0.51))
+	sleep_hbox.add_child(sleep_lbl)
+	sleep_val_label = Label.new()
+	sleep_val_label.text = "0/100"
+	sleep_val_label.add_theme_color_override("font_color", Color(0.9, 0.88, 0.85))
+	sleep_hbox.add_child(sleep_val_label)
+	grid.add_child(sleep_hbox)
 
 	condition_list = preload("res://ui/condition_list.gd").new()
 	vbox.add_child(condition_list)
@@ -346,6 +359,12 @@ func update_hunger(current_hunger: int, max_hunger: int) -> void:
 		else:
 			color = Color(0.9, 0.88, 0.85)
 		hunger_val_label.add_theme_color_override("font_color", color)
+
+# It fills up where the stomach empties: high is bad.
+func update_drowsiness(drowsiness: int, limit: int, band: int) -> void:
+	if not sleep_val_label: return
+	sleep_val_label.text = "%d/%d" % [drowsiness, limit]
+	sleep_val_label.add_theme_color_override("font_color", [Color(0.9, 0.88, 0.85), Color(0.75, 0.62, 0.35), Color(0.75, 0.45, 0.15), Color(0.75, 0.2, 0.2)][band])
 
 func update_conditions(conditions: Array) -> void:
 	if condition_list: condition_list.set_conditions(conditions)

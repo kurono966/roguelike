@@ -16,6 +16,7 @@ const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 const StrikeEffect = preload("res://world/strike_effect.gd")
 const Mimic = preload("res://actors/enemy/mimic.gd")
 const Credit = preload("res://world/credit.gd")
+const Doors = preload("res://world/doors.gd")
 const VillageLife = preload("res://world/village_life.gd")
 const ObjectDefs = preload("res://world/world_object_defs.gd")
 const HeldCreature = preload("res://world/held_creature.gd")
@@ -95,7 +96,7 @@ const COVERS = [C.ASH, C.PLANK_FLOOR] # laid over the ground: taking them leaves
 const GROUND = [C.FLOOR, C.GRASS, C.ASH, C.VOLCANIC_ASH, C.CRYSTAL_FLOOR] # where it can be laid
 const BARE = [C.FLOOR, C.VOLCANIC_ASH, C.CRYSTAL_FLOOR] # what can come to light under it
 const HOLLOW = [C.PIT, C.LAVA, C.WATER] # what a wall or a piece of floor fills
-const LIGHT_THINGS = ["flowers", "reeds", "dead_bush", "snow_mound", "herb", "berry_bush", "mushroom", "wisp"]
+const LIGHT_THINGS = ["flowers", "reeds", "dead_bush", "snow_mound", "herb", "berry_bush", "mushroom", "wisp", "rug", "hay"]
 const BURN = {"duration": 3, "damage": 2}
 
 # What may be carried, however it was written down: {} for nothing, or for
@@ -155,7 +156,7 @@ static func things_at(main, cell: Vector2i) -> Array:
 		if is_instance_valid(item) and not item.is_queued_for_deletion() and "item_data" in item and item.item_data and FallenItems.grid_of(item) == cell:
 			out.append({"kind": ITEM, "name": item.item_data.name, "node": item})
 	var object = main.world_objects.object_at(cell) if main.world_objects else null
-	if object != null: out.append({"kind": OBJECT, "name": object.get_display_name(), "node": object})
+	if object != null and not WorldObjectDefs.is_fixed(object.get_kind()): out.append({"kind": OBJECT, "name": object.get_display_name(), "node": object})
 	for corpse in main.corpse_manager.corpses if main.corpse_manager else []:
 		if is_instance_valid(corpse) and corpse.death_grid == cell and corpse.hero == "": out.append({"kind": CORPSE, "name": "%sの死体" % corpse.enemy_name, "node": corpse})
 	var torch = _torch_at(main, cell)
@@ -169,7 +170,7 @@ static func things_at(main, cell: Vector2i) -> Array:
 	if top != "": out.append({"kind": top})
 	if out.is_empty() and other == null and _why_plain_stays(main, cell) == "":
 		var ground = main._map_data[cell.x][cell.y]
-		if STANDING.has(ground): out.append({"kind": WALL, "name": STANDING[ground], "cell": ground})
+		if STANDING.has(ground): out.append({"kind": WALL, "name": STANDING[ground].replace("扉", Doors.NAMES[Doors.of(main, cell)]) if Doors.is_door(ground) else STANDING[ground], "cell": ground})
 		else: out.append({"kind": FLOOR, "name": "土" if ground == C.FLOOR and main.current_floor == 0 else UNDERFOOT[ground], "cell": ground})
 	return out
 
@@ -181,7 +182,10 @@ static func _torch_at(main, cell: Vector2i):
 # Why the wall or floor of that tile stays where it is; "" when it can be taken.
 static func _why_plain_stays(main, cell: Vector2i) -> String:
 	var ground = main._map_data[cell.x][cell.y]
+	var object = main.world_objects.object_at(cell) if main.world_objects else null
+	if object != null and WorldObjectDefs.is_fixed(object.get_kind()): return "%sはすくえない。" % object.get_display_name()
 	if ground == C.PIT: return "そこは穴だ。すくうものがない。"
+	if main.campaign and main.campaign.lamps.is_bridge(cell): return "光の橋はすくえない。"
 	if not STANDING.has(ground) and not UNDERFOOT.has(ground): return "階段はすくえない。"
 	if cell.x <= 0 or cell.y <= 0 or cell.x >= main.MAP_WIDTH - 1 or cell.y >= main.MAP_HEIGHT - 1: return "外周は硬くてすくえない。"
 	if STANDING.has(ground) or ground in COVERS: return ""
@@ -251,6 +255,8 @@ static func _why_nothing(main, cell: Vector2i) -> String:
 	var why = _why_plain_stays(main, cell)
 	return why if why != "" else NOTHING_HERE
 
+static func _is_furniture(burden: Dictionary) -> bool: return burden.kind == OBJECT and WorldObjectDefs.is_furniture(str(burden.object.get("kind", "")))
+
 # Whether the thing has any business on that tile.
 static func _takes(main, burden: Dictionary, cell: Vector2i) -> bool:
 	var kind: String = burden.kind
@@ -273,7 +279,7 @@ static func _takes(main, burden: Dictionary, cell: Vector2i) -> bool:
 		OBJECT: if at_someone and not solid: return true
 	if main.world_objects and main.world_objects.object_at(cell) != null: return false
 	match kind:
-		OBJECT: return ground in GROUND and there not in [FIRE, SHALLOW, OIL]
+		OBJECT: return (ground in GROUND or ground == C.PLANK_FLOOR and _is_furniture(burden)) and there not in [FIRE, SHALLOW, OIL]
 		WALL, FLOOR: return ground in GROUND or ground in HOLLOW or there == ICE
 		ASH: return ground in GROUND and ground != C.VOLCANIC_ASH and there != FIRE
 		LAVA: return ground in GROUND or there in [WATER, ICE]
@@ -321,6 +327,8 @@ static func perform(main, skill: Dictionary, cell: Vector2i):
 # ---------------------------------------------------------------- lifting it
 
 static func _take(main, cell: Vector2i, thing: Dictionary):
+	if thing.kind == WALL and thing.cell not in [C.ROCK, C.TREE, C.TREE_FRUIT] or thing.kind == FLOOR and thing.cell == C.PLANK_FLOOR or thing.kind == OBJECT and WorldObjectDefs.is_furniture(thing.node.get_kind()):
+		NpcCrime.on_house_harmed(main, cell, "%sを持ち去る" % name_of(thing))
 	var burden = thing.duplicate()
 	var node = thing.get("node")
 	burden.erase("node")
@@ -354,7 +362,10 @@ static func _take(main, cell: Vector2i, thing: Dictionary):
 		OIL, SHALLOW: main.terrain_features.remove(cell)
 		ASH: _set_ground(main, cell, C.FLOOR)
 		WALL:
-			if main._jammed_doors.erase(cell): burden["jammed"] = true
+			if main._jammed_doors.has(cell): burden["jammed"] = true
+			if Doors.is_door(thing.cell):
+				burden["door"] = Doors.of(main, cell)
+				Doors.gone(main, cell)
 			_set_ground(main, cell, _under(main, cell))
 			main._update_shadow_cell(cell)
 		FLOOR:
@@ -590,6 +601,9 @@ static func _set_down(main, burden: Dictionary, cell: Vector2i):
 	var entry = burden.object.duplicate(true)
 	entry.merge({"x": cell.x, "y": cell.y, "discovered": true}, true)
 	main.world_objects._spawn(entry)
+	if main._map_data[cell.x][cell.y] == C.PLANK_FLOOR and WorldObjectDefs.is_solid(entry.kind): # back in a house it is in the way again
+		_clear_things(main, cell, true)
+		_set_ground(main, cell, C.FURNITURE)
 
 # A torch sets alight what will burn, and stands where nothing does.
 static func _light(main, cell: Vector2i, other, damage: int):
@@ -625,6 +639,7 @@ static func _stand(main, burden: Dictionary, cell: Vector2i, other, damage: int)
 	if main._hazards.erase(cell): main._remove_hazard_visual(cell)
 	_set_ground(main, cell, what)
 	if burden.get("jammed", false): main._jammed_doors[cell] = true
+	if Doors.is_door(what): main._doors[cell] = str(burden.get("door", Doors.WOOD))
 	main._update_shadow_cell(cell)
 	_clear_things(main, cell, true)
 

@@ -10,8 +10,9 @@ extends RefCounted
 const C = MapDefinitions.CellType
 const TILE = MapDefinitions.TILE_SIZE
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
+const LampMarks = preload("res://actors/lamp_marks.gd")
 
-const SOLID = [C.WALL, C.WOOD_WALL, C.DOOR_CLOSED, C.DOOR_LOCKED, C.TREE, C.TREE_FRUIT, C.ROCK]
+const SOLID = [C.WALL, C.WOOD_WALL, C.DOOR_CLOSED, C.DOOR_LOCKED, C.TREE, C.TREE_FRUIT, C.ROCK, C.FURNITURE]
 const SLAM_BASE = 3
 const MAX_SLIDE = 12
 const AMBUSH_MULTIPLIER = 1.5
@@ -31,6 +32,7 @@ static func notice(entity, main = null):
 	if not is_instance_valid(entity) or not ("noticed_player" in entity): return
 	entity.noticed_player = true
 	entity.unseen_turns = 0
+	if "status_effects" in entity: entity.status_effects.erase(LampMarks.FORGETFUL)
 	if main and is_instance_valid(main.player) and "last_known_player_pos" in entity:
 		entity.last_known_player_pos = main.tile_map.local_to_map(main.player.position)
 

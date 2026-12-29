@@ -36,6 +36,7 @@ var _bottom_row: HBoxContainer
 var _layout: HBoxContainer
 var compare: GearCompare
 var _compare_due := false
+var _shift_buttons := {} # way -> Button, beside the heading of the equipment
 # The item being moved with the keyboard, in the form of a mouse drag's data.
 var carried: Dictionary = {}
 # Turned in place and paid for: until another turn passes, turning it on is free.
@@ -84,6 +85,10 @@ func _input(event):
 	# Close UI on escape, cancel action or toggle_inventory
 	if event.is_action_pressed("toggle_inventory") or event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE):
 		GameUI.toggle_ui()
+		get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventKey and event.pressed and _shift_key(event):
 		get_viewport().set_input_as_handled()
 		return
 
@@ -150,6 +155,63 @@ func _input(event):
 func tidy_bag():
 	if player == null or player.equipment_component == null: return
 	_say("鞄の中を整えた。" if BagPacking.tidy(player.equipment_component.bag_data) else "鞄の中はもう整っている。", Color(0.8, 0.8, 0.8))
+
+# All that is worn, moved as one: to make room at a side without taking the links
+# apart. Nothing changes by it, so it costs no time either.
+func shift_equipment(by: Vector2i) -> bool:
+	if player == null or player.equipment_component == null: return false
+	var item = equipment_view.get_cursor_item()
+	if not player.equipment_component.equipment_data.shift(by): return false
+	if item != null and carried.is_empty(): equipment_view.set_cursor_pos(equipment_view.cursor_pos + by)
+	if not carried.is_empty(): _show_carried()
+	_update_shift_buttons()
+	_queue_compare()
+	return true
+
+# Shift with a direction, whichever of the grids the cursor is in.
+func _shift_key(event: InputEventKey) -> bool:
+	if not event.shift_pressed: return false
+	var way = _direction_of(event)
+	if way == Vector2i.ZERO: return false
+	if get_viewport().gui_is_dragging(): return true # it would pull the item from under the mouse
+	if not shift_equipment(way) and not event.echo and player and player.equipment_component:
+		_say("ずらす装備がない。" if player.equipment_component.equipment_data.items.is_empty() else "これ以上は、そちらへずらせない。", Color.GRAY)
+	return true
+
+func _build_shift_buttons():
+	var heading: Label = equipment_view_container.get_node("Label")
+	var row = HBoxContainer.new()
+	row.name = "Heading"
+	row.add_theme_constant_override("separation", 2)
+	equipment_view_container.add_child(row)
+	equipment_view_container.move_child(row, 0)
+	heading.reparent(row)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var title = Label.new()
+	title.text = "ずらす"
+	title.add_theme_font_size_override("font_size", 12)
+	title.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+	row.add_child(title)
+	for entry in [["←", Vector2i.LEFT, "左"], ["↑", Vector2i.UP, "上"], ["↓", Vector2i.DOWN, "下"], ["→", Vector2i.RIGHT, "右"]]:
+		var button = Button.new()
+		button.text = entry[0]
+		button.focus_mode = Control.FOCUS_NONE # the keys belong to the grids
+		button.custom_minimum_size = Vector2(24, 20)
+		button.tooltip_text = "装備をまとめて%sへずらす（Shift＋%s）\n並びも接続もそのまま。ターンはかからない" % [entry[2], entry[0]]
+		button.add_theme_font_size_override("font_size", 13)
+		UiPalette.style_button(button)
+		for look in ["normal", "hover", "pressed", "disabled"]:
+			var box = button.get_theme_stylebox("normal" if look == "disabled" else look).duplicate()
+			box.content_margin_left = 4; box.content_margin_right = 4; box.content_margin_top = 0; box.content_margin_bottom = 0
+			button.add_theme_stylebox_override(look, box)
+		button.add_theme_color_override("font_disabled_color", UiPalette.TEXT_FAINT)
+		button.pressed.connect(shift_equipment.bind(entry[1]))
+		row.add_child(button)
+		_shift_buttons[entry[1]] = button
+
+func _update_shift_buttons():
+	var worn = player.equipment_component.equipment_data if player and player.equipment_component else null
+	for way in _shift_buttons: _shift_buttons[way].disabled = worn == null or not worn.can_shift(way)
 
 # One key, one turn: on (into free room, or in exchange for what is worn) or
 # off. `choice` is the line of the comparison to follow.
@@ -270,6 +332,7 @@ func _carry_key(event: InputEventKey):
 		carried.rotation = posmod(carried.rotation + (-1 if event.shift_pressed else 1), 4)
 		_show_carried()
 		return
+	if _shift_key(event): return
 	var dir = _direction_of(event)
 	if dir != Vector2i.ZERO: _move_carried(dir)
 
@@ -496,6 +559,7 @@ func _place_layout():
 
 func _ready():
 	_apply_style()
+	_build_shift_buttons()
 	# Create views
 	equipment_view = GridViewScene.instantiate()
 	equipment_view.is_equipment_view = true
@@ -766,6 +830,7 @@ func _update_stats():
 	var counts = eq.get_connector_bonus() if eq else {}
 	var affinity = eq.get_connector_affinities() if eq else {}
 	if connector_summary: connector_summary.refresh(counts, affinity)
+	_update_shift_buttons()
 	detailed_stats_label.text = _stats_text(counts, affinity)
 	_queue_compare()
 
@@ -932,6 +997,9 @@ func _on_context_menu_action(action: String, item: BaseItem):
 # Uses up what lies on the floor without picking it up first.
 func _use_off_floor(item: BaseItem):
 	if not player or not player.has_method("use_item"): return
+	if item.effects.has("lamp"):
+		_say("星灯は、拾ってから使おう。", Color.GRAY)
+		return
 	var goes_home = item.id == "scroll_return"
 	if goes_home and not player.get_parent().campaign.may_read_home(): return
 	# Off the floor first: the reader may leave that floor.

@@ -14,6 +14,8 @@ const C = MapDefinitions.CellType
 
 const FORGE = "装備に手を入れてもらう"
 const LEARN = "技を教わる"
+const FILL = "星灯に星屑を足してもらう（%d粒・%dG）"
+const FILLERS = ["mage", "wandering_mage"] # who keep stardust for the lamps (world/star_lamps.gd)
 const WIDEN = "鞄を大きくしてもらう（%d列増える・%dG）"
 
 const BAG_COLUMNS = 10          # as one sets out
@@ -148,12 +150,14 @@ func offers(npc) -> Array:
 	var role = ResidentLore.role_of(npc)
 	if role == "smith": return [FORGE]
 	if role == "merchant" and widened() < BAG_PRICES.size(): return [WIDEN % [BAG_STEP, bag_price(npc)]]
+	if role in FILLERS and campaign.lamps.missing() > 0: return [LEARN, FILL % [grains_for(npc), fill_price(npc, grains_for(npc))]]
 	if TEACHERS.has(role): return [LEARN]
 	return []
 
 # True when it took a turn here and now; the smith and the teachers have a screen of their own.
 func take(npc, option: String) -> bool:
 	if option.begins_with(WIDEN.get_slice("（", 0)): return widen_bag(npc)
+	if option.begins_with(FILL.get_slice("（", 0)): return fill_lamps(npc)
 	var ui = main.get_node_or_null("/root/GameUI")
 	if ui: ui.open_workshop(main, npc)
 	return false
@@ -163,6 +167,7 @@ func trade_of(npc) -> String:
 	if not VillageTrade.can_trade(main, npc): return ""
 	var role = ResidentLore.role_of(npc)
 	if role == "smith": return "装備に手を入れてくれる"
+	if role in FILLERS: return "技を教え、星灯に星屑を足してくれる"
 	if TEACHERS.has(role): return "技を教えてくれる"
 	return ""
 
@@ -188,6 +193,29 @@ func widen_bag(npc) -> bool:
 	_pay(npc, price)
 	_bag().widen(BAG_STEP)
 	_log("鞄を縫い広げてもらった。横に%d列、入る量が%dマス増えた。（%dG）" % [BAG_STEP, BAG_STEP * _bag().size.y, price], UiPalette.GOOD)
+	return true
+
+# ---------------------------------------------------------------- stardust
+
+func fill_price(npc, grains: int) -> int: return price_for(npc, campaign.lamps.FILL_PRICE * grains)
+
+# As many as there is room for and money enough; one, when there is not even that.
+func grains_for(npc) -> int:
+	var grains = campaign.lamps.missing()
+	while grains > 1 and fill_price(npc, grains) > main.player.gold: grains -= 1
+	return grains
+
+func fill_lamps(npc) -> bool:
+	var grains = grains_for(npc)
+	var price = fill_price(npc, grains)
+	if grains <= 0: return false
+	if main.player.gold < price:
+		_log("所持金が足りない。（%dG必要）" % price)
+		return false
+	VillageTrade.open_shop(main, npc)
+	_pay(npc, price)
+	campaign.lamps.fill_all(grains)
+	_log("星灯に星屑を足してもらった。（%d粒・%dG）使った星灯は、入る粒がひとつ減っている。" % [grains, price], UiPalette.GOOD)
 	return true
 
 # ---------------------------------------------------------------- the smith

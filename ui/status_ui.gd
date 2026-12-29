@@ -194,6 +194,7 @@ func update_status_info():
 	left_text += "[color=#aaaaaa]ＨＰ:[/color] [color=red][b]%d[/b][/color] / [color=red]%d[/color]\n" % [player.hp, player.max_hp]
 	left_text += "[color=#aaaaaa]ＭＰ:[/color] [color=cyan][b]%d[/b][/color] / [color=cyan]%d[/color]\n" % [player.mp, player.max_mp]
 	left_text += "[color=#aaaaaa]満腹度:[/color] %d / %d\n" % [player.hunger, player.max_hunger]
+	left_text += "[color=#aaaaaa]眠気:[/color] %d / %d\n" % [player.drowsiness, player.Drowsiness.LIMIT]
 	left_text += "\n"
 	left_text += "[b][font_size=22]基礎能力値[/font_size][/b]\n"
 	left_text += "[color=#aaaaaa]力 (STR):[/color] %s (合計: [b]%d[/b])\n" % [str_text, str_total]

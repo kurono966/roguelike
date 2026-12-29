@@ -118,10 +118,12 @@ func _ready():
 func set_grid_data(data: InventoryGridData):
 	if grid_data:
 		grid_data.grid_changed.disconnect(_on_grid_changed)
+		grid_data.shifted.disconnect(_on_grid_changed)
 	
 	grid_data = data
 	if grid_data:
 		grid_data.grid_changed.connect(_on_grid_changed)
+		grid_data.shifted.connect(_on_grid_changed)
 		_fit_to_grid()
 		# Force update background size if needed, or rely on anchors
 	
@@ -162,6 +164,8 @@ func _create_item_view(item: BaseItem) -> Control:
 	var tooltip = item.name
 	if item.description != "":
 		tooltip += "\n" + item.description
+	if item.charge_text() != "":
+		tooltip += "\n残り：" + item.charge_text()
 	if item.restore_text() != "":
 		tooltip += "\n回復：" + item.restore_text()
 	

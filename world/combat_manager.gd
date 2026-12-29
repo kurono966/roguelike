@@ -73,8 +73,11 @@ func handle_attack(attacker, defender):
 	# An enemy that has not noticed you cannot dodge, and takes more.
 	var ambush = attacker == main_node.player and TerrainTactics.is_unaware(defender)
 
+	# Nor can the player, lying asleep.
+	var sleeping = defender == main_node.player and defender.asleep != ""
+
 	# Hit Check
-	if is_instance_valid(attacker) and not ambush:
+	if is_instance_valid(attacker) and not ambush and not sleeping:
 		var hit_chance = attacker.hit_rate if "hit_rate" in attacker else 0.85
 		# Poor footing (shallows, deep water) spoils the swing.
 		hit_chance -= TerrainTactics.footing_penalty(main_node, attacker)
@@ -129,7 +132,7 @@ func handle_attack(attacker, defender):
 	# Whatever armour could not keep out goes deep: that heals only with medicine.
 	var pierced = mini(final_damage, DeepWound.pierced(damage, int(def), effective_def, FurnaceHeat.least_damage(attacker))) if defender == main_node.player else 0
 	
-	var crit_text = (" (会心!)" if is_crit else "") + (" (不意打ち!)" if ambush else "")
+	var crit_text = (" (会心!)" if is_crit else "") + (" (不意打ち!)" if ambush else "") + (" (寝込み!)" if sleeping else "")
 	var message = "%s → %s：%dダメージ%s" % [attacker_name, defender_name, final_damage, crit_text]
 	if pierced > 0: message += "（うち貫通%d）" % pierced
 	var is_player_atk = (attacker == main_node.player) if is_instance_valid(attacker) else false

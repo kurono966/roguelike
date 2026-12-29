@@ -12,7 +12,7 @@ var _shown := ""
 
 func _ready():
 	name = "ConditionList"
-	add_theme_constant_override("separation", 3)
+	add_theme_constant_override("separation", 2)
 	visible = false
 
 func set_conditions(conditions: Array):

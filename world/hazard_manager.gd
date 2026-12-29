@@ -13,11 +13,13 @@ extends Node
 ## of truth and nothing needs to be kept in sync.
 
 const Credit = preload("res://world/credit.gd")
+const Doors = preload("res://world/doors.gd")
 const C = MapDefinitions.CellType
 
 # What the land has to burn: for how many turns, and how readily it hands the fire
-# on each turn (%). What stands on it adds its own (WorldObjectDefs.BURNS), and oil
-# burns by rules of its own (terrain_features).
+# on each turn (%). What stands on it adds its own (WorldObjectDefs.BURNS), doors
+# are asked what they are made of (Doors), and oil burns by rules of its own
+# (terrain_features).
 const FUEL = {
 	C.GRASS: {"name": "草むら", "turns": 5, "spread": 50},
 	C.WOOD_WALL: {"name": "木製の壁", "turns": 5, "spread": 30},
@@ -28,6 +30,7 @@ const FUEL = {
 var main: Node2D
 var _told := {} # what was said to catch fire this turn, so that a whole meadow is one line
 var _told_on := []
+var _creeps := false # while fires are being handed on, instead of lit
 
 func setup(m: Node2D) -> void:
 	main = m
@@ -208,7 +211,7 @@ func scorch(cells: Array):
 # What there is to burn on a tile besides oil: the land itself and what stands
 # there, whichever lasts longer and spreads better. Empty if nothing is.
 func fuel_at(pos: Vector2i) -> Dictionary:
-	var fuel: Dictionary = FUEL.get(main._map_data[pos.x][pos.y], {}).duplicate()
+	var fuel: Dictionary = (Doors.FUEL if Doors.burns(main, pos) else FUEL.get(main._map_data[pos.x][pos.y], {})).duplicate()
 	var object = main.world_objects.burnable_at(pos) if main.world_objects else null
 	if object == null: return fuel
 	var own: Dictionary = object.Defs.BURNS[object.get_kind()]
@@ -246,6 +249,7 @@ func ignite_grass(pos: Vector2i, creeping: bool = false):
 	update_burning_grass_visual(pos)
 	
 	_tell_burning(pos, fuel.name)
+	if Credit.is_marked(main._burning_grass[pos]): NpcCrime.on_fire(main, pos, fuel.name, _creeps)
 
 func _tell_burning(pos: Vector2i, what: String):
 	if not main._visible_tiles[pos.x][pos.y]: return
@@ -343,6 +347,7 @@ func process_burning_grass():
 			if main.world_objects: main.world_objects.burn_down(pos)
 			# Convert to floor
 			if not fire_data.get("temporary_floor", false):
+				Doors.gone(main, pos)
 				main._map_data[pos.x][pos.y] = main.CellType.FLOOR
 				main._update_astar_tile(pos, false)
 				cleared.append(pos)
@@ -354,10 +359,12 @@ func process_burning_grass():
 		main.get_node("/root/LogUI").add_log("%sが火を消していく。" % open_sky.weather_name().replace("嵐", "雨"), open_sky.COLOR)
 	
 	# Add new fires
+	_creeps = true
 	for pos in new_fires:
 		var before = Credit.lend(main, players_fires.has(pos))
 		ignite_grass(pos, new_fires[pos])
 		Credit.give_back(main, before)
+	_creeps = false
 	
 	# Update visuals
 	if not to_remove.is_empty():

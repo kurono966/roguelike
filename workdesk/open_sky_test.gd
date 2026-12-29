@@ -408,10 +408,14 @@ func run():
 	player.hunger = 60
 	var deepened = campaign.heat.turns
 	var clock = campaign.elapsed_turns
-	check("a bed is taken", sky.takes_bed(sky.inn_offers(keeper)[0]) and player.gold < 100)
+	check("a bed is taken", sky.takes_bed(sky.inn_offers(keeper)[0]) and player.gold < 100 and sky.has_bed())
+	campaign.slumber.stay(keeper)
+	Engine.time_scale = 20.0
+	while player.asleep != "": await process_frame
+	Engine.time_scale = 1.0
 	check("until morning", sky.phase() == "morning" and campaign.elapsed_turns > clock + 150, sky.hour_text())
 	check("everything heals", player.hp == player.max_hp and player.deep_wound == 0 and player.mp == player.max_mp)
-	check("one is hungrier, and the night a little deeper", player.hunger < 60 and player.hunger > 40 and campaign.heat.turns > deepened and campaign.heat.turns < deepened + 30, "%d %d" % [player.hunger, campaign.heat.turns - deepened])
+	check("one is hungrier, and the night deeper by as many turns", player.hunger < 60 and player.hunger > 40 and campaign.heat.turns - deepened == campaign.elapsed_turns - clock, "%d %d" % [player.hunger, campaign.heat.turns - deepened])
 
 	# --- below ground
 	hold(23.0, "storm")

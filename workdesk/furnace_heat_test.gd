@@ -293,9 +293,14 @@ func run():
 	for i in 100:
 		main._turn_count = 1 # nobody comes
 		await main._end_player_turn(-1, "move")
-	check("fifty steps over open country are one turn to the furnace", heat.turns == counted + 2 and campaign.elapsed_turns == elapsed + 100, "%d %d" % [heat.turns - counted, campaign.elapsed_turns - elapsed])
+	check("a step over open country is a turn to the night as well", heat.turns == counted + 100 and campaign.elapsed_turns == elapsed + 100, "%d %d" % [heat.turns - counted, campaign.elapsed_turns - elapsed])
 	for i in 5: await main._end_player_turn(-1, "wait")
-	check("standing about there is not", heat.turns == counted + 7)
+	check("and so is standing about there", heat.turns == counted + 105)
+	heat.turns = 2999
+	main.travel.walking = true
+	main._turn_count = 1
+	await main._end_player_turn(-1, "move")
+	check("a deeper night stops a walk, and says how to go on", heat.degree() == 3 and not main.travel.walking and log_has("Shift+M で旅を続ける"))
 
 	# --- saving
 	heat.turns = 5099

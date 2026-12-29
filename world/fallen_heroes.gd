@@ -300,6 +300,8 @@ func _rest(entry: Dictionary):
 	for hero in list: if hero.run == entry.hero.run: hero["rested_by"] = main.run_id
 	if not list.is_empty(): _write(list)
 
+static var lamp_chance := 0.35 # that one of the lamps of their trade is left as well
+
 func _leave(hero: Dictionary, count: int, cell: Vector2i):
 	var names = []
 	for saved in hero.keepsakes.slice(0, count):
@@ -310,6 +312,10 @@ func _leave(hero: Dictionary, count: int, cell: Vector2i):
 		for mark in [VillageLife.OWNER_TAG, VillageLife.OWNER_NAME]: if item.has_meta(mark): item.remove_meta(mark) # its owner lives in another world
 		main.spawn_world_item(item, Vector2(cell) * MapDefinitions.TILE_SIZE)
 		names.append(item.name)
+	if randf() < lamp_chance:
+		var lamp = ItemDatabase.get_used_lamp()
+		main.spawn_world_item(lamp, Vector2(cell) * MapDefinitions.TILE_SIZE)
+		names.append(lamp.name)
 	if not names.is_empty(): _log("形見に %s が残された。" % "、".join(names), Color.GOLD)
 
 # ------------------------------------------------------------------- words

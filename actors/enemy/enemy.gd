@@ -12,6 +12,7 @@ const Frost = preload("res://actors/frost.gd")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
 const Credit = preload("res://world/credit.gd")
 const GroundShadow = preload("res://actors/ground_shadow.gd")
+const LampMarks = preload("res://actors/lamp_marks.gd")
 
 const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 
@@ -22,8 +23,15 @@ var _is_highlighted = false
 var seen_on := -1 # the stay on a floor during which the player has it in view; see appear_glow.gd
 var enemy_name: String = "ザコムシ"  # 敵の名前
 var sprite_path: String = "res://assets/zakomushi.png"  # スプライトのパス
-var can_swim = false # Default: cannot swim
-var is_flying = false # Default: cannot fly
+# As its kind is; weighed down (see StarLamps) no flier flies, nor keeps above water.
+var _swims := false
+var _flies := false
+var can_swim: bool:
+	get: return _swims and not (_flies and LampMarks.is_weighed(self))
+	set(value): _swims = value
+var is_flying: bool:
+	get: return _flies and not LampMarks.is_weighed(self)
+	set(value): _flies = value
 var base_color = Color(0.8, 0.3, 0.3) # Override in subclasses for fallback sprite
 
 var exp_reward: int = 2 # Experience points given when defeated
@@ -105,6 +113,7 @@ var heat: int = 0 # the degree of the furnace's heat it was made at
 var warden: Dictionary = {} # what those with ways of their own are up to (SealWardens, TrialMonsters)
 var horde: Array = [] # which of the packs that roam the land it belongs to, and whether it leads it: [id, leads] (see Hordes)
 var growth: Dictionary = {} # what it has eaten, and what it was before it evolved (see Evolution)
+var habit: Dictionary = {} # how far it is with what its kind is in the habit of doing (see Habits)
 var hunting: bool = false # on its way to the player, wherever they are, until it sees them
 
 var enemy_id: String = "zakomushi" # For save/load to pick the right scene
@@ -283,6 +292,10 @@ func process_turn_effects():
 			var in_sight = not (world and world.has_method("_can_player_recognize_entity")) or world._can_player_recognize_entity(self)
 			if in_sight and get_node_or_null("/root/LogUI"):
 				get_node_or_null("/root/LogUI").add_log("%s の怪力が切れた。" % enemy_name, Color(0.85, 0.75, 0.55))
+		elif e == LampMarks.WEIGHED:
+			var world = get_parent()
+			if get_node_or_null("/root/LogUI") and (not (world and world.has_method("_can_player_recognize_entity")) or world._can_player_recognize_entity(self)):
+				get_node_or_null("/root/LogUI").add_log("%s の体が、元の軽さに戻った。" % enemy_name, Color(0.82, 0.71, 0.55))
 		elif e == Frost.ID:
 			Frost.thaw(self)
 			continue
@@ -313,8 +326,11 @@ func _update_status_visuals():
 		modulate = Color(1.0, 0.5, 0.5) # Red tint
 	elif status_effects.has("floundering"):
 		modulate = Color(0.6, 0.8, 1.0) # Soaked, struggling in water
+	elif status_effects.has(LampMarks.WEIGHED):
+		modulate = Color(0.78, 0.68, 0.56) # Dull as lead
 	else:
 		modulate = Color(1, 1, 1)
+	if _flies and not disguised and is_node_ready(): GroundShadow.under($Sprite2D, is_flying)
 
 # 敵のスプライトを読み込み
 func _load_enemy_sprite():
@@ -684,6 +700,7 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	hp -= final_amount
 	if Credit.strikes(get_parent(), attacker):
 		hurt_by_player = true
+		if attacker == null and is_npc and land and "turn_manager" in land and land.turn_manager and is_instance_valid(land.player): NpcCrime.on_harmed(land, self, elements)
 		# Their fire has the last word over whoever struck it before.
 		if attacker == null and not is_in_group("npcs"): last_attacker = null
 	Epithets.on_hurt(self, get_parent())
@@ -694,6 +711,7 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 		last_attacker = attacker
 		if is_instance_valid(attacker) and attacker.is_in_group("player"):
 			noticed_player = true
+			status_effects.erase(LampMarks.FORGETFUL)
 			unseen_turns = 0
 			last_known_player_pos = Vector2i((attacker.position / TILE_SIZE).round())
 		# Direct violence has a much stronger personal effect than witnessing it.

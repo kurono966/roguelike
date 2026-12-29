@@ -65,7 +65,7 @@ const LOG_COLOR = Color(1.0, 0.62, 0.35)
 
 var campaign
 var main
-var turns := 0 # like the campaign's, but a step on the world map counts as one
+var turns := 0 # one with every turn of the campaign's; ahead of it in a later journey, behind in one saved while roads and sleep counted for less
 var _announced := 0 # the degree the coming of which has been announced
 var loop := 0 # journeys this hero has finished before this one
 
@@ -131,7 +131,7 @@ func felt() -> int:
 		return 0 if cell == MapDefinitions.WorldCell.VILLAGE else degree()
 	return 0 if main._current_branch == BEGINNER_BRANCH else degree()
 
-# One turn, or one step on the world map.
+# One turn, whatever it was spent on.
 func advance():
 	if is_over(): return
 	var before = degree()
@@ -139,6 +139,7 @@ func advance():
 	burn()
 	if degree() > before:
 		_log("夜がまた一段、深くなった。（夜の深さ %d）敵が手ごわくなる。%s" % [degree(), "%s。" % RULES[degree()] if RULES.has(degree()) else ""])
+		if main.travel: main.travel.disturbed()
 		main._cancel_active_auto_movement()
 	elif degree() < HIGHEST and turns_to_next() <= NOTICE and _announced != degree() + 1:
 		_announced = degree() + 1
@@ -195,10 +196,11 @@ static func plain_name(enemy_name: String) -> String: return enemy_name.trim_pre
 
 # For saves and revisited floors; strength and health are kept there anyway.
 static func pack(enemy) -> Dictionary:
-	return {"heat": enemy.heat, "exp": enemy.exp_reward, "fevered": enemy.fevered, "hunting": enemy.hunting, "hurt": enemy.hurt_by_player, "warden": enemy.warden.duplicate(true), "horde": enemy.horde.duplicate(), "growth": enemy.growth.duplicate(true)}
+	return {"heat": enemy.heat, "exp": enemy.exp_reward, "fevered": enemy.fevered, "hunting": enemy.hunting, "hurt": enemy.hurt_by_player, "warden": enemy.warden.duplicate(true), "horde": enemy.horde.duplicate(), "growth": enemy.growth.duplicate(true), "habit": enemy.habit.duplicate(true), "eased_bow": true}
 
-static func unpack(enemy, state: Dictionary):
+static func unpack(enemy, state: Dictionary, main_node = null):
 	if state.is_empty(): return
+	if main_node and not state.has("eased_bow"): FoeStrength.ease_old_bow(enemy, main_node)
 	enemy.exp_reward = int(state.get("exp", enemy.exp_reward))
 	enemy.heat = int(state.get("heat", 0))
 	enemy.hunting = bool(state.get("hunting", false))
@@ -206,6 +208,7 @@ static func unpack(enemy, state: Dictionary):
 	enemy.warden = state.get("warden", {}).duplicate(true)
 	enemy.horde = state.get("horde", []).duplicate()
 	enemy.growth = state.get("growth", {}).duplicate(true)
+	enemy.habit = state.get("habit", {}).duplicate(true)
 	enemy.fevered = bool(state.get("fevered", false))
 	if enemy.fevered: enemy.enemy_name = FEVER_NAME + plain_name(enemy.enemy_name)
 

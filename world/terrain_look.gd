@@ -108,6 +108,7 @@ static func _kinds_by_tile() -> PackedByteArray:
 	for one in [[34, GRASS], [36, DOOR_SHUT], [37, DOOR_OPEN], [38, DOOR_SHUT], [39, ICE], [40, LAVA], [41, ROAD], [42, ASH],
 			[43, CRYSTAL], [78, DOOR_SHUT], [80, TREE], [81, TREE], [82, ROCK], [90, WOOD_WALL], [MapDefinitions.PLANK_ATLAS, PLANK]]:
 		kinds[one[0]] = one[1]
+	for i in 3: kinds[MapDefinitions.IRON_DOOR_ATLAS + i] = [DOOR_SHUT, DOOR_OPEN, DOOR_SHUT][i]
 	var next = MapDefinitions.WORLD_ATLAS_START
 	for look in WorldMapTiles.LOOKS.size():
 		for variant in WorldMapTiles.LOOKS[look].variants:

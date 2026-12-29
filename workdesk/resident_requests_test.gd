@@ -29,7 +29,9 @@ func idle():
 func options() -> Array: return ui.dialog_menu.options if ui.dialog_menu.visible else []
 
 func talk(npc):
-	main._execute_talk_at(main.tile_map.local_to_map(npc.position))
+	var at = main.tile_map.local_to_map(npc.position)
+	main._visible_tiles[at.x][at.y] = true # one talks to people in sight
+	main._execute_talk_at(at)
 
 func choose(option: String):
 	check("「%s」 can be chosen" % option, options().has(option), str(options()))

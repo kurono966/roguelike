@@ -301,6 +301,10 @@ static func _corner(main, you: Vector2i, angle: float, stakes: Array):
 	return null
 
 static func _between(main, stakes: Array) -> Array:
+	return enclosed(main, stakes).filter(func(cell): return main._is_walkable(cell, true))
+
+# The tiles on the lines between three corners and inside them.
+static func enclosed(main, stakes: Array) -> Array:
 	var cells = {}
 	for i in stakes.size():
 		for cell in main._get_line_points(stakes[i], stakes[(i + 1) % stakes.size()]): cells[cell] = true
@@ -309,7 +313,7 @@ static func _between(main, stakes: Array) -> Array:
 	for x in range(box.position.x, box.end.x):
 		for y in range(box.position.y, box.end.y):
 			if Geometry2D.point_is_inside_triangle(Vector2(x, y), Vector2(stakes[0]), Vector2(stakes[1]), Vector2(stakes[2])): cells[Vector2i(x, y)] = true
-	return cells.keys().filter(func(cell): return main._is_walkable(cell, true))
+	return cells.keys()
 
 static func _draw_in(enemy, main) -> bool:
 	if not enemy.noticed_player: return false

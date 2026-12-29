@@ -16,7 +16,7 @@ func keyboard_can_step(main, from: Vector2i, to: Vector2i, corner_cut: bool) -> 
 	if not corner_cut and from.x != to.x and from.y != to.y:
 		if not _open(main, Vector2i(to.x, from.y)) or not _open(main, Vector2i(from.x, to.y)): return false
 	var cell = main._map_data[to.x][to.y]
-	if cell in [main.CellType.WALL, main.CellType.WOOD_WALL, main.CellType.LAVA, main.CellType.PIT, main.CellType.TREE, main.CellType.ROCK, main.CellType.DOOR_LOCKED, main.CellType.TREE_FRUIT]:
+	if cell in [main.CellType.WALL, main.CellType.WOOD_WALL, main.CellType.LAVA, main.CellType.PIT, main.CellType.TREE, main.CellType.ROCK, main.CellType.DOOR_LOCKED, main.CellType.TREE_FRUIT, main.CellType.FURNITURE]:
 		return false
 	if cell == main.CellType.WATER and not main._frozen_tiles.has(to) and not main.player.can_swim:
 		return false

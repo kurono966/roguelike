@@ -9,7 +9,7 @@ extends RefCounted
 const C = MapDefinitions.CellType
 const TILE = MapDefinitions.TILE_SIZE
 const GROUND = [C.FLOOR, C.GRASS, C.ASH, C.VOLCANIC_ASH, C.CRYSTAL_FLOOR, C.PLANK_FLOOR]
-const BLOCKED = [C.WALL, C.WOOD_WALL, C.DOOR_LOCKED, C.WATER, C.LAVA, C.PIT, C.TREE, C.TREE_FRUIT, C.ROCK]
+const BLOCKED = [C.WALL, C.WOOD_WALL, C.DOOR_LOCKED, C.WATER, C.LAVA, C.PIT, C.TREE, C.TREE_FRUIT, C.ROCK, C.FURNITURE]
 
 # The tile a thing lies on. In older saves dropped things lie a few pixels
 # higher, where their bare position would already count as the tile above.

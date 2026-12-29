@@ -3,6 +3,8 @@ extends RefCounted
 # Stateless status calculations. Player retains its public properties and methods.
 # Read live player/equipment state on every call; do not cache derived values.
 
+const Drowsiness = preload("res://actors/drowsiness.gd")
+
 static func _get_equipment_stats(player) -> Dictionary:
 	if player.equipment_component and player.equipment_component.has_method("get_total_stats"):
 		return player.equipment_component.get_total_stats()
@@ -46,7 +48,7 @@ static func get_raw_hit_rate(player) -> float:
 	var org_bonus = 0.0
 	if player.equipment_component and player.equipment_component.equipment_data:
 		org_bonus = float(player.get_inventory_bonus_state().get("hit_bonus", 0.0))
-	return 0.85 + org_bonus + float(equipment_stats.get("hit_bonus", 0.0))
+	return 0.85 + org_bonus + float(equipment_stats.get("hit_bonus", 0.0)) - Drowsiness.miss(player)
 
 static func get_overflow_penetration_bonus(player) -> float:
 	return maxf(0.0, player.get_raw_hit_rate() - 1.0) * 0.5

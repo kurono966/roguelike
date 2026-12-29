@@ -159,7 +159,7 @@ static func _can_stand(main, player, cell: Vector2i) -> bool:
 
 static func sidestep(player) -> bool:
 	if not has(player, "sidestep") or player.is_paralyzed(): return false
-	if player.has_status_effect("sleep") or player.has_status_effect("rooted"): return false
+	if player.has_status_effect("sleep") or player.asleep != "" or player.has_status_effect("rooted"): return false
 	if randf() >= crossing(player, "sidestep"): return false
 	player.link_state["riposte"] = true
 	_log(player, "見切った！ 相手の体勢が崩れた。次の一撃は必ず会心になる。")

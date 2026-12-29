@@ -35,6 +35,7 @@ func setup(data: Dictionary):
 	position = Vector2(int(entry.x), int(entry.y)) * MapDefinitions.TILE_SIZE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_to_group("world_objects")
+	if Defs.is_fixed(entry.kind): z_index = -1 # under whatever lies before it
 	var def: Dictionary = Defs.DEFS.get(entry.kind, {})
 	if def.has("light"):
 		_light = PointLight2D.new()
@@ -79,7 +80,8 @@ func _draw():
 		draw_rect(Rect2(8, 26, 20, 4), Color(0, 0, 0, 0.42))
 		draw_rect(Rect2(12, 30, 12, 2), Color(0, 0, 0, 0.28))
 	var tex = Defs.get_texture(get_kind(), int(entry.get("variant", 0)), spent, _frame)
-	draw_texture_rect(tex, Rect2(Vector2.ZERO, Vector2(32, 32)), false)
+	var size = Vector2(tex.get_size()) * 2
+	draw_texture_rect(tex, Rect2(Vector2(0, 32 - size.y), size), false)
 
 static func _get_light_texture() -> Texture2D:
 	if _light_texture == null:

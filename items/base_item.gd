@@ -49,6 +49,12 @@ func restore_text() -> String:
 	elif restore_hunger > 0: parts.append("満腹度 +%d" % restore_hunger)
 	return "　".join(parts)
 
+# What is left in a thing that can be used several times, as pips; "" for others.
+func charge_text() -> String:
+	if not effects.has("grains"): return ""
+	var left = int(effects.grains)
+	return "●".repeat(left) + "○".repeat(maxi(0, int(effects.get("full", 0)) - left))
+
 var name: String:
 	get:
 		return display_name

@@ -15,6 +15,8 @@ const PlayerStats = preload("res://actors/player_stats.gd")
 const Frost = preload("res://actors/frost.gd")
 const Evolution = preload("res://actors/enemy/evolution.gd")
 const TerrainScoop = preload("res://world/terrain_scoop.gd")
+const LampMarks = preload("res://actors/lamp_marks.gd")
+const Drowsiness = preload("res://actors/drowsiness.gd")
 
 const GOOD = "good"
 const BAD = "bad"
@@ -29,6 +31,8 @@ const ICONS = {
 	"burn": ["   #   ", "   ##  ", "  ###  ", " ##### ", "## ####", "##  ###", " ##### "],
 	"poison": [" ##### ", "#######", "#  #  #", "#######", " ## ## ", "  ###  ", "  # #  "],
 	"rooted": ["   #   ", "   #   ", "   #   ", "  ###  ", " # # # ", "#  #  #", "#  #  #"],
+	"heavy": ["  ###  ", "  # #  ", " ##### ", " ##### ", "#######", "#######", "#######"],
+	"forgetful": [" ####  ", "##  ## ", "    ## ", "   ##  ", "  ##   ", "       ", "  ##   "],
 	"might": ["       ", "##   ##", "##   ##", "#######", "##   ##", "##   ##", "       "],
 	"starving": [" ##### ", "##   ##", "#     #", "#     #", "##   ##", " ##### ", "       "],
 	"footing": ["       ", " ##   #", "#  # # ", "    #  ", " ##   #", "#  # # ", "    #  "],
@@ -83,6 +87,8 @@ static func of_creature(creature, main = null) -> Array:
 			"floundering": _add(out, id, "もがき", BAD, "動けない", "水に落ちてもがいている。", spoiled, "swim")
 			"blind": _add(out, id, "視界喪失", BAD, "視界1マス", "隣までしか見えていない。", spoiled)
 			"rooted": _add(out, id, "根付き", MIXED, "被害-90%", "その場から動けないが、受けるダメージが約1割になる。", spoiled)
+			LampMarks.WEIGHED: _add(out, id, "重り", BAD, "飛べない・跳べない", "体が重い。空を飛べず、突進も飛びかかりも、飛びのくこともできない。", spoiled, "heavy")
+			LampMarks.FORGETFUL: _add(out, id, "もの忘れ", BAD, "あなたを忘れている", "目の前にいても、あなたに気づかない。攻撃すると思い出すが、その一撃は不意打ちになる。", spoiled, "forgetful")
 			Might.ID: _add(out, id, "怪力", GOOD, "攻+%d" % Might.attack_of(creature), "薬で力がみなぎっている。近接攻撃が強い。", spoiled)
 			"burn": _add(out, id, "炎上", BAD, "%dダメージ" % damage, "毎ターン炎のダメージを受ける。", duration)
 			"poison": _add(out, id, "毒", BAD, "%dダメージ" % damage, "毎ターン毒のダメージを受ける。", duration)
@@ -115,17 +121,31 @@ static func _timed(player, out: Array):
 				if player._check_equipment_effect("fire_immune"): _add(out, id, "炎上", MIXED, "装備で無効", "体に火がついているが、装備が炎を防いでいる。", turns)
 				else: _add(out, id, "炎上", BAD, "毎ターン%dダメージ" % damage, "体に火がついている。水に入ると消える。", turns)
 			"poison": _add(out, id, "毒", BAD, "毎ターン%dダメージ" % damage, "毒が回っている。薬草などで治せる。", turns)
+			"rooted" when data.get("heavy", false): _add(out, id, "重り", BAD, "移動不可", "体が重くて歩けず、テレポートもできない。攻撃や道具は使える。", turns, "heavy")
 			"rooted": _add(out, id, "根付き", MIXED, "移動不可 被害-90%", "その場から動けず、テレポートもできない。代わりに受けるダメージが約1割になり、押されても動かない。", turns)
 			Might.ID: _add(out, id, "怪力", GOOD, "力+%d" % Might.of(player), "薬で力がみなぎっている。押した敵は%dマス飛び、重い敵も動かせる。" % Might.SHOVE_DISTANCE, turns)
 			_: _add(out, id, str(id), BAD, "", "", turns, "footing")
 	if player.decay_sleep_timer > 0:
-		_add(out, "drowsy", "眠気", BAD, "0になると眠る", "崩壊の反動。残りがなくなると10ターン眠ってしまう。", player.decay_sleep_timer)
+		_add(out, "drowsy", "崩壊の反動", BAD, "0になると眠る", "崩壊を使った反動。残りがなくなると10ターン眠ってしまう。", player.decay_sleep_timer)
 
 static func _condition_of_body(player, out: Array):
+	_tiredness(player, out)
 	if player.hunger > 0: return
 	var attack = roundi((1.0 - PlayerStats.STARVING_ATTACK) * 100.0)
 	var defense = roundi((1.0 - PlayerStats.STARVING_DEFENSE) * 100.0)
 	_add(out, "starving", "空腹", BAD, "攻-%d%% 防-%d%%" % [attack, defense], "満腹度が0。攻撃力-%d%%、防御力-%d%%、4ターンごとに%dダメージ。何か食べれば治る。" % [attack, defense, player.HUNGER_DAMAGE_PER_TURN])
+
+static func _tiredness(player, out: Array):
+	if player.asleep != "": return _add(out, "asleep", "睡眠中", MIXED, "眠気が抜けていく", "眠っている。どのキーでも目を覚ます。敵の姿は見えない。近づく敵の気配で目が覚めることもあるが、気づかなければ寝込みを襲われる。寝込みへの一撃は必ず当たる。", -1, "sleep")
+	var band = Drowsiness.band(player)
+	if band == 0: return
+	var slow = "眠気%d。HPとMPの自然回復が半分の速さになる。" % player.drowsiness
+	var miss = roundi(Drowsiness.miss(player) * 100.0)
+	var cure = "眠れば治る（Shift+Q。寝床ならぐっすり眠れる）。"
+	match band:
+		1: _add(out, "sleepy", "眠い", BAD, "回復半分", slow + cure, -1, "sleep")
+		2: _add(out, "sleepy", "とても眠い", BAD, "命中-%d%% 回復半分" % miss, slow + "命中率-%d%%。" % miss + cure, -1, "sleep")
+		3: _add(out, "sleepy", "眠気の限界", BAD, "命中-%d%% 回復半分" % miss, slow + "命中率-%d%%。残りがなくなると、立ったまま%dターン眠ってしまう（敵が見えている間は減らない）。" % [miss, Drowsiness.NODS_FOR] + cure, player.nodding, "sleep")
 
 static func _ground(creature, main, out: Array):
 	if main.InLava.holds(main, creature):

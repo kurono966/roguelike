@@ -19,11 +19,10 @@ const OPEN_COUNTRY = 1.15
 const ICE_WEIGHS = 4.0
 const WATER_WEIGHS = 3.0 # for those who can swim
 
-# Out on the road, with no foe in sight, the body and the night count otherwise:
-# how far off a dungeon lies is luck, and must neither starve anyone nor bring
-# the night on. A land takes about fifty steps.
+# Out on the road, with no foe in sight, the body counts otherwise: how far off a
+# dungeon lies is luck, and must not starve anyone. A land takes about fifty steps.
+# The night deepens with every one of them, as with any other turn.
 const STEPS_A_TURN = 5       # for hunger and for MP
-const STEPS_A_NIGHT_TURN = 50
 
 const BORDER_NEAR = 8        # from here on the land beyond has to be known
 const MOST_TRIES = 8         # in one land
@@ -125,7 +124,9 @@ func tooltip(area: Vector2i) -> String:
 	var steps = roundi(way_to(area).steps * WINDING / 10.0) * 10
 	overhead += main.campaign.hordes.on_the_way(way_to(area).areas.slice(0, -1))
 	var meal = ceili(float(steps) / (STEPS_A_TURN * main.player.HUNGER_EVERY))
-	return overhead + "\n歩いて約%d歩%s\n満腹度 約-%d\nEnter で出発%s" % [steps, main.campaign.open_sky.tooltip(area, steps), meal, "" if meal < main.player.hunger else "\nいまの満腹度では足りない。食べ物を用意しよう。"]
+	var tired = ceili(float(steps) / (STEPS_A_TURN * main.player.Drowsiness.EVERY))
+	return overhead + "\n歩いて約%d歩%s\n満腹度 約-%d　眠気 約+%d\nEnter で出発%s%s" % [steps, main.campaign.open_sky.tooltip(area, steps), meal, tired, "" if meal < main.player.hunger else "\nいまの満腹度では足りない。食べ物を用意しよう。",
+		"" if main.player.drowsiness + tired < main.player.Drowsiness.LIMIT else "\n途中で眠気の限界が来る。どこかで眠ることになる。"]
 
 func name_of(area: Vector2i) -> String:
 	if area == main._starting_village_pos: return "見上げの里"

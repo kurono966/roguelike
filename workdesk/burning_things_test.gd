@@ -7,7 +7,8 @@ const Defs = preload("res://world/world_object_defs.gd")
 const Scoop = preload("res://world/terrain_scoop.gd")
 const CandleEater = preload("res://actors/enemy/candle_eater.gd")
 const THERE = HERE + Vector2i(4, 0)
-const LASTING = ["pebbles", "cactus", "snow_mound", "crystal_shard", "chest", "bones", "campfire", "shrine", "stele", "well", "ore", "frozen_traveler", "wisp"]
+const LASTING = ["star_gate", "pebbles", "cactus", "snow_mound", "crystal_shard", "chest", "bones", "campfire", "shrine", "stele", "well", "ore", "frozen_traveler", "wisp",
+	"hearth", "lamp", "jar", "anvil", "forge", "cauldron", "globe"]
 
 func stage():
 	for friend in get_nodes_in_group("allies"): friend.free()

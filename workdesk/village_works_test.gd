@@ -301,7 +301,7 @@ func run():
 			if not main._map_data[at.x][at.y] in Placement.GROUND: check("finds lie on open ground", false, at)
 	check("finds lie underground", found.bones >= 3 and found.chest >= 1, found)
 	await go(6, 0)
-	check("nothing of the kind in the village below", main.world_objects.objects.is_empty())
+	check("nothing of the kind in the village below, only what furnishes its houses", main.world_objects.objects.all(func(object): return WorldObjectDefs.is_furniture(object.get_kind())))
 	await main._end_player_turn(-1, "wait")
 	check("but a smith", W.in_village() and not smiths().is_empty(), smiths().size())
 	await go(5, 0)

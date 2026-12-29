@@ -7,8 +7,8 @@ extends PanelContainer
 const InputManager = preload("res://autoloads/input_manager.gd")
 const WIDTH = 260
 const ROW_WIDTH = 218.0 # what fits on an indented line of it
-const HINTS = "E / ダブルクリック　装備・外す\n1～3　上の番号のとおりに装備\nM　持って動かす　　R　回す\nT　鞄の中を整える\nEnter / 右クリック　メニュー\n重ねて置くと入れ替わる"
-const CARRY_HINTS = "矢印　動かす（端から隣の枠へ）\nR　回す\nEnter / M　置く\n%s　やめる"
+const HINTS = "E / ダブルクリック　装備・外す\n1～3　上の番号のとおりに装備\nM　持って動かす　　R　回す\nShift＋矢印　装備をまとめてずらす\nT　鞄の中を整える\nEnter / 右クリック　メニュー\n重ねて置くと入れ替わる"
+const CARRY_HINTS = "矢印　動かす（端から隣の枠へ）\nR　回す\nEnter / M　置く\nShift＋矢印　装備をまとめてずらす\n%s　やめる"
 
 var title_label: Label
 var body: RichTextLabel
@@ -58,6 +58,7 @@ func show_item(player, item: BaseItem, source_view, equipped: bool):
 	var lines = ["[font_size=17]%s[/font_size]" % item.name]
 	if not item.is_equippable():
 		lines.append(_dim("使う品"))
+		if item.charge_text() != "": lines.append("残り　" + item.charge_text())
 		if item.restore_text() != "": lines.append(_tinted("回復　" + item.restore_text(), UiPalette.GOOD))
 		if item.description != "": lines.append(item.description)
 		body.text = "\n".join(lines)

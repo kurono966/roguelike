@@ -11,6 +11,8 @@ const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
 const EnemyDatabase = preload("res://actors/enemy/enemy_database.gd")
 const TerrainTactics = preload("res://world/terrain_tactics.gd")
 const ItemDatabase = preload("res://items/item_database.gd")
+const Habits = preload("res://actors/enemy/habits.gd")
+const LampMarks = preload("res://actors/lamp_marks.gd")
 
 # hp and atk come on top of what every title gives; gear is the prefix of what
 # it leaves behind.
@@ -108,6 +110,32 @@ static func bestow(enemy, prefix: String, suffix: String):
 	if prefix == "hard": enemy.defense += 2 + enemy.defense / 3
 	_settle(enemy)
 
+# The title is forgotten, with all it gave and all it would have left behind.
+static func strip(enemy):
+	if not is_titled(enemy): return
+	var rank = _rank(enemy)
+	var hp = HP[rank]
+	var attack = ATTACK[rank]
+	for title in borne(enemy):
+		hp *= title.get("hp", 1.0)
+		attack *= title.get("atk", 1.0)
+	if enemy.titles.raging: attack *= RAGE
+	var health = float(enemy.hp) / maxi(1, enemy.max_hp)
+	enemy.max_hp = maxi(1, roundi(enemy.max_hp / hp))
+	enemy.hp = clampi(ceili(enemy.max_hp * health), 1, enemy.max_hp)
+	enemy.attack_power = maxi(0, mini(enemy.attack_power - 1, roundi(enemy.attack_power / attack)))
+	enemy.exp_reward = maxi(1, roundi(enemy.exp_reward / EXP[rank]))
+	if has(enemy, "hard"):
+		var plain = 0
+		while plain + 2 + plain / 3 < enemy.defense: plain += 1
+		enemy.defense = plain
+	enemy.titles = {}
+	var definition = EnemyDatabase.get_enemy_def(enemy.enemy_id)
+	enemy.enemy_name = str(definition.get("name", plain_name(enemy.enemy_name)))
+	if not definition.is_empty(): enemy.apply_behavior_definition(definition)
+	if enemy.is_node_ready(): enemy._load_enemy_sprite()
+	enemy.queue_redraw()
+
 static func _rank(enemy) -> int: return 1 if enemy.titles.prefix != "" and enemy.titles.suffix != "" else 0
 
 # What is not kept with the foe but follows from its titles.
@@ -150,12 +178,12 @@ static func in_order(actors: Array) -> Array:
 	var out = []
 	for actor in actors:
 		out.append(actor)
-		if has(actor, "swift"): out.append(actor)
+		if has(actor, "swift") or Habits.hurries(actor): out.append(actor)
 	return out
 
 # Only to close in: not when there is somebody within its reach.
 static func steps_again(enemy, target, main) -> bool:
-	if not is_instance_valid(target) or not enemy.noticed_player: return false
+	if not is_instance_valid(target) or not enemy.noticed_player or LampMarks.is_weighed(enemy): return false
 	var gap = (main.tile_map.local_to_map(target.position) - main.tile_map.local_to_map(enemy.position)).abs()
 	return maxi(gap.x, gap.y) > maxi(1, enemy.attack_range)
 

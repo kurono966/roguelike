@@ -16,16 +16,16 @@ const RESTOCK_TURNS = 300
 # the person's own data. "gear": how many pieces of equipment they carry.
 const ROLES = {
 	"merchant": {"line": "「いらっしゃい！ ゆっくり見ていっておくれ。」",
-		"buys": ["gear", "part", "food", "medicine", "scroll"], "purse": [120, 180], "count": [2, 3], "gear": [1, 2],
-		"always": ["scroll_return"], "stock": [["scroll_mapping", "warp_grass", "gummy", "potion"], ["scroll_teleport", "silver_gummy", "potion_root"], ["high_ether", "golden_gummy", "potion_double", "potion_str"]]},
+		"buys": ["gear", "part", "food", "medicine", "scroll", "lamp"], "purse": [120, 180], "count": [2, 3], "gear": [1, 2],
+		"always": ["scroll_return"], "stock": [["scroll_mapping", "warp_grass", "gummy", "potion", "lamp_lure", "lamp_bridge"], ["scroll_teleport", "silver_gummy", "potion_root", "lamp_weight", "lamp_survey"], ["high_ether", "golden_gummy", "potion_double", "potion_str", "lamp_forget"]]},
 	"smith": {"line": "「打ったものも、直したものもある。手に取ってみな。」",
 		"buys": ["gear", "part"], "purse": [90, 140], "count": [0, 0], "gear": [3, 4], "stock": [[], [], []]},
 	"mage": {"line": "「触る前に、ひとこと言っておくれ。」",
-		"buys": ["part", "medicine", "scroll"], "purse": [60, 90], "count": [2, 3], "gear": [0, 0],
-		"stock": [["ether", "scroll_mapping", "scroll_observation", "scroll_return", "fire_staff", "ice_staff", "thunder_staff"], ["scroll_teleport", "potion_root"], ["high_ether", "potion_double"]]},
+		"buys": ["part", "medicine", "scroll", "lamp"], "purse": [60, 90], "count": [2, 3], "gear": [0, 0],
+		"stock": [["ether", "scroll_mapping", "scroll_observation", "scroll_return", "fire_staff", "ice_staff", "thunder_staff", "lamp_survey", "lamp_bridge", "lamp_weight"], ["scroll_teleport", "potion_root", "lamp_forget", "lamp_lure"], ["high_ether", "potion_double"]]},
 	"wandering_mage": {"line": "「研究の余り物でよければ、譲ろう。」",
-		"buys": ["part", "medicine", "scroll"], "purse": [40, 70], "count": [1, 2], "gear": [0, 0],
-		"stock": [["ether", "scroll_mapping", "scroll_observation"], ["scroll_teleport", "fire_staff", "ice_staff", "thunder_staff"], ["high_ether"]]},
+		"buys": ["part", "medicine", "scroll", "lamp"], "purse": [40, 70], "count": [1, 2], "gear": [0, 0],
+		"stock": [["ether", "scroll_mapping", "scroll_observation", "lamp_survey", "lamp_lure"], ["scroll_teleport", "fire_staff", "ice_staff", "thunder_staff", "lamp_forget"], ["high_ether"]]},
 	"innkeeper": {"line": "「旅の支度なら、うちで整えていきな。」",
 		"buys": ["food", "medicine"], "purse": [50, 80], "count": [2, 3], "gear": [0, 0],
 		"stock": [["berry", "gummy", "potion"], ["silver_gummy", "ether"], ["high_potion"]]},
@@ -36,7 +36,7 @@ const ROLES = {
 		"buys": ["food", "medicine"], "purse": [20, 35], "count": [0, 1], "gear": [0, 0],
 		"stock": [["berry", "gummy"], ["ether"], ["silver_gummy"]]},
 	"elder": {"line": "「年寄りの蓄えじゃ。役に立つなら持ってお行き。」",
-		"buys": ["medicine", "scroll"], "purse": [50, 80], "count": [0, 1], "gear": [0, 0],
+		"buys": ["medicine", "scroll", "lamp"], "purse": [50, 80], "count": [0, 1], "gear": [0, 0],
 		"stock": [["scroll_mapping"], ["scroll_observation"], ["high_potion"]]},
 	"guard": {"line": "「備えの品だ。無駄にするなよ。」",
 		"buys": ["gear", "medicine"], "purse": [40, 60], "count": [0, 0], "gear": [0, 1], "stock": [[], [], []]},
@@ -53,6 +53,9 @@ const PRICES = {
 	"scroll_mapping": 25, "scroll_observation": 22, "scroll_teleport": 28, "scroll_return": 60,
 	"warp_grass": 12, "potion_root": 30, "potion_double": 45, "potion_str": 50,
 }
+# A star lamp costs what its glass is worth, and so much for every grain in it.
+const LAMP_PRICE = 15
+const GRAIN_PRICES = {"lamp_forget": 21, "lamp_bridge": 11, "lamp_survey": 12, "lamp_weight": 13, "lamp_lure": 13}
 const STAT_PRICES = {"attack": 9, "defense": 10, "max_hp": 5, "max_mp": 4, "strength": 12, "dexterity": 10, "intelligence": 12}
 const SKILL_PRICE = 30
 const EFFECT_PRICE = 15
@@ -149,11 +152,13 @@ static func kind_of(item: BaseItem) -> String:
 	if base_id(item) in PARTS: return "part"
 	if item.is_equippable(): return "gear"
 	if item.restore_hunger >= 20: return "food"
+	if item.effects.has("lamp"): return "lamp"
 	return "scroll" if item.id.begins_with("scroll_") else "medicine"
 
 # ------------------------------------------------------------------ prices
 
 static func base_price(item: BaseItem) -> int:
+	if item.effects.has("lamp"): return LAMP_PRICE + int(GRAIN_PRICES.get(base_id(item), 12)) * int(item.effects.grains)
 	if not item.is_equippable(): return int(PRICES.get(base_id(item), 10))
 	var price = 8.0
 	for stat in STAT_PRICES: price += item.get(stat) * STAT_PRICES[stat]

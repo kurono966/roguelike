@@ -74,4 +74,4 @@ static func generate(terrain: Array) -> Array:
 
 static func is_land(cell: int) -> bool:
 	const C = MapDefinitions.CellType
-	return cell not in [C.WALL, C.WOOD_WALL, C.DOOR_LOCKED, C.WATER, C.LAVA, C.PIT, C.TREE, C.TREE_FRUIT, C.ROCK]
+	return cell not in [C.WALL, C.WOOD_WALL, C.DOOR_LOCKED, C.WATER, C.LAVA, C.PIT, C.TREE, C.TREE_FRUIT, C.ROCK, C.FURNITURE]

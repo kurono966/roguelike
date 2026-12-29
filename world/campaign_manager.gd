@@ -5,6 +5,7 @@ const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 const SealWardens = preload("res://world/seal_wardens.gd")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
 const NamedStars = preload("res://world/named_stars.gd")
+const StarGate = preload("res://world/star_gate.gd")
 
 const FINAL_BRANCH = 90
 const CORE_FLOOR = 4
@@ -45,10 +46,12 @@ var heat: RefCounted # the furnace heating up as turns go by (FurnaceHeat)
 var wardens: RefCounted # how the keepers of the cores fight (SealWardens)
 var guardian: RefCounted # how the furnace's guardian fights (furnace_guardian.gd)
 var arts: RefCounted # what the player has set to go off later (delayed_arts.gd)
+var lamps: RefCounted # the light of the star lamps, while it lasts (star_lamps.gd)
 var heroes: RefCounted # those who fell in earlier journeys (fallen_heroes.gd)
 var heat_line: HBoxContainer
 var open_sky # the hour of the day and the weather (world/open_sky.gd)
 var hordes # the packs that roam the country (world/hordes.gd)
+var slumber: RefCounted # lying down to sleep (world/slumber.gd)
 var works # what money is for, and where it is found (world/village_works.gd)
 var sky_line: HBoxContainer
 var record: Dictionary = {}
@@ -74,9 +77,11 @@ func setup(owner_main):
 	open_sky = preload("res://world/open_sky.gd").new(self)
 	hordes = preload("res://world/hordes.gd").new(self)
 	works = preload("res://world/village_works.gd").new(self)
+	slumber = preload("res://world/slumber.gd").new(self)
 	wardens = SealWardens.new(self)
 	guardian = preload("res://world/furnace_guardian.gd").new(self)
 	arts = preload("res://world/delayed_arts.gd").new(self)
+	lamps = preload("res://world/star_lamps.gd").new(self)
 	heroes = FallenHeroes.new(self)
 	victory_saver = _save_victory
 	ui = CanvasLayer.new()
@@ -165,6 +170,9 @@ func setup(owner_main):
 	world_overlay = preload("res://world/campaign_overlay.gd").new()
 	world_overlay.campaign = self
 	main.add_child(world_overlay)
+	var lamp_lights = preload("res://world/lamp_lights.gd").new()
+	lamp_lights.campaign = self
+	main.add_child(lamp_lights)
 	sky = preload("res://world/star_sky.gd").new()
 	sky.campaign = self
 	add_child(sky)
@@ -182,7 +190,7 @@ func serialize() -> Dictionary:
 		"furnace_quiet": furnace_quiet, "star_name": star_name, "won": won, "going_on": going_on, "final_entered": final_entered, "pylons": pylons.duplicate(),
 		"warning_cells": warning_cells.duplicate(), "guardian": guardian.pack(),
 		"kills": kills, "elapsed_turns": elapsed_turns, "record": record.duplicate(true),
-		"requests": requests.serialize(), "arts": arts.pack(), "heroes": heroes.pack(), "open_sky": open_sky.pack(), "hordes": hordes.pack(), "works": works.pack()}
+		"requests": requests.serialize(), "arts": arts.pack(), "lamps": lamps.pack(), "heroes": heroes.pack(), "open_sky": open_sky.pack(), "hordes": hordes.pack(), "works": works.pack()}
 	saved.merge(heat.pack_turns())
 	return saved
 
@@ -216,6 +224,7 @@ func restore(data: Dictionary):
 	requests.restore(data.get("requests", {}))
 	heroes.unpack(data.get("heroes", {}))
 	arts.unpack(data.get("arts", []))
+	lamps.unpack(data.get("lamps", {}))
 	open_sky.unpack(data.get("open_sky", {}))
 	hordes.unpack(data.get("hordes", {}))
 	works.unpack(data.get("works", {}))
@@ -342,12 +351,13 @@ func on_area_changed(fresh: bool = false, moved: bool = true):
 	elif moved and not guardian_defeated:
 		var boss = _find_enemy("furnace_guardian")
 		if boss: guardian.recover(boss)
-	if main.current_floor == CORE_FLOOR and DOMAINS.has(main._current_branch) and not cores.has(main._current_branch):
+	if main.current_floor == CORE_FLOOR and cores.has(main._current_branch): StarGate.make_up_for(main)
+	elif main.current_floor == CORE_FLOOR and DOMAINS.has(main._current_branch):
 		var id = "seal_warden_%d" % main._current_branch
 		if not _find_enemy(id):
 			var cell = _farthest_reachable_cell()
 			_spawn(id, cell)
-			_log("この階には%sを守る星守がいる。倒すと、この階に里への帰還路が開く。" % DOMAINS[main._current_branch].core)
+			_log("この階には%sを守る星守がいる。倒すと、その場所に星の門が開き、迷宮の入口か里へ抜けられる。" % DOMAINS[main._current_branch].core)
 	if moved and main.current_floor == VILLAGE_FLOOR and has_way_home(): _log("この村には見上げの里への帰還路がある。星図帳（J）から帰れる。")
 	if main._current_branch == FINAL_BRANCH: guardian.dress()
 	heroes.arrive(fresh, moved)
@@ -408,7 +418,9 @@ func on_enemy_defeated(enemy):
 		if main.current_floor == CORE_FLOOR and main._current_branch == branch and DOMAINS.has(branch) and not cores.has(branch):
 			_log(LAST_WORDS[branch])
 			cores.append(branch)
-			_log("%sを見つけた。道しるべの星 %d/3。この階に里への帰還路が開いた（J）。" % [DOMAINS[branch].core, cores.size()])
+			_log("%sを見つけた。道しるべの星 %d/3。" % [DOMAINS[branch].core, cores.size()])
+			StarGate.open(main, main.tile_map.local_to_map(enemy.position))
+			_log("星守の倒れた場所に、星の門が開いた。Enterでくぐると、迷宮の入口か見上げの里へ出られる。")
 			if final_unlocked(): _log("天底への道が分かった。里の星図帳から出発できる。")
 	elif enemy.enemy_id == "furnace_guardian" and main._current_branch == FINAL_BRANCH:
 		guardian_defeated = true
@@ -563,6 +575,11 @@ func go_home(message: String):
 	_log(message)
 	if furnace_quiet and in_home(): finish_victory()
 
+# Out to the surface, on the stairs that lead into this dungeon.
+func go_to_entrance(message: String):
+	main._change_floor(0, 0, true, false, main.dungeon_entrance(main._current_branch))
+	_log(message)
+
 func finish_victory():
 	if won or not furnace_quiet or not in_home() or main.player.hp <= 0: return
 	won = true
@@ -606,7 +623,7 @@ func begin_again(carried: Dictionary):
 	var hero: Dictionary = carried.player.duplicate(true)
 	# Nobody here knows them, and nothing of the old road still hurts.
 	hero.merge({"position_x": player.position.x, "position_y": player.position.y, "status_effects": {}, "skill_cooldowns": {}, "link_state": {}, "scooped": {},
-		"turn_counter": 0, "notoriety": 0, "deep_wound": 0, "hunger": hero.get("max_hunger", 100), "hp": hero.get("max_hp", 10), "mp": hero.get("max_mp", 5)}, true)
+		"turn_counter": 0, "notoriety": 0, "deep_wound": 0, "hunger": hero.get("max_hunger", 100), "drowsiness": 0, "hp": hero.get("max_hp", 10), "mp": hero.get("max_mp", 5)}, true)
 	main._deserialize_player(player, hero)
 	heat.begin_loop(int(carried.loop))
 	tutorial_complete = true
@@ -756,6 +773,7 @@ func _add_way_home(column) -> Button:
 	var scrolls = 0
 	for item in main.player.equipment_component.bag_data.items: if item.id == "scroll_return": scrolls += 1
 	var lines = ["・帰郷の巻物を読む：どこからでも帰れる（所持 %d）" % scrolls,
+		"・星の門をくぐる：星守を倒した場所に開く。見上げの里か、その迷宮の入口へ出られる",
 		"・帰還路を使う：地下6階の村、星守を倒した地下4階、星に名前をつけたあとの天底だけにある" + ("" if button else "（ここにはない）"),
 		"・歩いて戻る：階段を上り、地上は世界地図（M）で行き先を選んで歩く"]
 	_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)

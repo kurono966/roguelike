@@ -23,7 +23,7 @@ const SPACE = 22 # tiles a land needs at least
 const POCKET = 3 # a hollow this big is opened up, a smaller one filled in
 const COST = {"open": 1, "dug": 3, "filled": 6, "corner": 4}
 
-const SOLID = [C.WALL, C.WOOD_WALL, C.TREE, C.TREE_FRUIT, C.ROCK]
+const SOLID = [C.WALL, C.WOOD_WALL, C.TREE, C.TREE_FRUIT, C.ROCK, C.FURNITURE]
 const DEEP = [C.WATER, C.LAVA, C.PIT]
 const GROUND = [C.FLOOR, C.GRASS, C.ASH, C.VOLCANIC_ASH, C.CRYSTAL_FLOOR, C.PLANK_FLOOR, C.ICE]
 const DOORS = [C.DOOR_CLOSED, C.DOOR_OPEN, C.DOOR_LOCKED]
@@ -408,6 +408,7 @@ func _open_corners():
 func _put(layout: Dictionary, laid: Dictionary, changed: Array[Vector2i]):
 	for cell in free:
 		main.terrain_features.remove(cell)
+		if main.campaign: main.campaign.lamps.bridges.erase(cell) # what bore the light is gone
 		for tiles in [main._burning_grass, main._frozen_tiles, main._liquid_state, main._traps]: tiles.erase(cell)
 		if main._hazards.erase(cell): main._remove_hazard_visual(cell)
 		if layout[cell] in SOLID: for cloud in [main._steam_tiles, main._poison_gas_tiles]: cloud.erase(cell)

@@ -56,12 +56,12 @@ func check_art():
 	var bad = []
 	for key in Defs.ART:
 		var rows: Array = Defs.ART[key]
-		if rows.size() != 16: bad.append("%s rows=%d" % [key, rows.size()])
+		if rows.size() != (22 if key == "star_gate" else 16): bad.append("%s rows=%d" % [key, rows.size()])
 		for row in rows:
 			if (row as String).length() != 16: bad.append("%s width" % key)
 			for ch in (row as String):
-				if ch != "." and ch != "P" and not Defs.PALETTE.has(ch): bad.append("%s char %s" % [key, ch])
-	check("art rows are 16x16 with known colours", bad.is_empty(), str(bad))
+				if ch != "." and ch != "P" and ch != "p" and not Defs.PALETTE.has(ch): bad.append("%s char %s" % [key, ch])
+	check("art rows are 16x16 (the star gate is higher) with known colours", bad.is_empty(), str(bad))
 	var missing = []
 	for kind in Defs.DEFS:
 		if not Defs.ART.has(kind): missing.append(kind)
@@ -75,7 +75,7 @@ func check_art():
 		for p in family.places: used[p[0]] = true
 	var orphan = []
 	for kind in Defs.DEFS:
-		if not used.has(kind): orphan.append(kind)
+		if not used.has(kind) and not Defs.is_furniture(kind) and kind != "star_gate": orphan.append(kind)
 	check("every kind appears in some biome", orphan.is_empty(), str(orphan))
 
 func check_placement():

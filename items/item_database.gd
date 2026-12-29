@@ -26,6 +26,11 @@ const ITEM_RESOURCE_FILES = [
 	"ice_staff.tres",
 	"kuragen_tentacle.tres",
 	"l_armor.tres",
+	"lamp_bridge.tres",
+	"lamp_forget.tres",
+	"lamp_lure.tres",
+	"lamp_survey.tres",
+	"lamp_weight.tres",
 	"leather_armor.tres",
 	"life_ring.tres",
 	"long_sword.tres",
@@ -319,7 +324,7 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": 2,
 		"shape": [Vector2i(0, 0)],
 		"dexterity": 1,
-		"desc": "[耳] 薄く大きな耳。わずかな葉擦れも聞き逃さない。\n特性: 千里眼（草むらに潜む敵が、遠くからでも見える）",
+		"desc": "[耳] 薄く大きな耳。わずかな葉擦れも聞き逃さない。\n特性: 千里眼（草むらに隠れた相手が、遠くからでも見える）",
 		"effects": {"clairvoyance": true}
 	}))
 	
@@ -479,7 +484,11 @@ static func get_random_item(floor_depth: int = 1) -> BaseItem:
 	
 	# Filter based on floor and type
 	var spawnable_items = []
+	var lamps = []
 	for item in items:
+		if item.effects.has("lamp"):
+			lamps.append(item)
+			continue
 		# Exclude monster parts from floor loot
 		if MONSTER_PARTS.has(item.id):
 			continue
@@ -500,6 +509,8 @@ static func get_random_item(floor_depth: int = 1) -> BaseItem:
 		# Slightly increase spawn rate for Gummy family
 		if "gummy" in item.id:
 			weighted_pool.append(item) # Add one more time (2x weight)
+	# The star lamps together turn up as often as two other things.
+	for i in 2: if not lamps.is_empty(): weighted_pool.append(lamps.pick_random())
 			
 	return EquipmentGenerator.enhance_item(weighted_pool.pick_random(), floor_depth)
 
@@ -527,6 +538,16 @@ static func get_beginner_item(floor_depth: int = 1) -> BaseItem:
 			weighted_pool.append(item)
 			
 	return EquipmentGenerator.enhance_item(weighted_pool.pick_random(), floor_depth)
+
+# One of the star lamps (world/star_lamps.gd), used by somebody before: at least
+# one grain is gone, at least one is left.
+static func get_used_lamp() -> BaseItem:
+	var lamps = get_all_items().filter(func(item): return item.effects.has("lamp"))
+	if lamps.is_empty(): return null
+	var lamp: BaseItem = lamps.pick_random()
+	lamp.effects.grains = randi_range(1, int(lamp.effects.full) - 1)
+	lamp.effects.shot = true
+	return lamp
 
 static func get_item_by_id(item_id: String) -> BaseItem:
 	for resource in _get_item_resources():

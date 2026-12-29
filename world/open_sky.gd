@@ -12,6 +12,7 @@ extends RefCounted
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
 const StrikeEffect = preload("res://world/strike_effect.gd")
 const ResidentLore = preload("res://world/resident_lore.gd")
+const Furnishing = preload("res://world/furnishing.gd")
 const W = MapDefinitions.WorldCell
 const C = MapDefinitions.CellType
 const TILE = MapDefinitions.TILE_SIZE
@@ -62,6 +63,7 @@ const WEATHER = {
 const WET_THUNDER = 1.25 # for whoever stands in the rain
 const WET_FIRE = 0.75
 const STARS_GIVE_EVERY = 8 # turns, 1 MP
+const GRAIN_EVERY = 15     # turns, a grain for a star lamp
 
 const COLD = [W.SNOWLAND_EDGE, W.SNOWLAND, W.FROZEN_LAND, W.CONIFER_FOREST]
 const DRY = [W.DESERT, W.DESERT_EDGE, W.DRYLAND, W.WASTELAND, W.ROCKLAND]
@@ -84,7 +86,7 @@ const TELLS = {
 	"fog": "霧が出てきた。こちらからも敵からも、近くしか見えない。",
 	"snow": "雪が降り出した。見通しが悪くなり、水面が少しずつ凍っていく。",
 	"sand": "砂嵐だ。近くしか見えず、火は燃え広がりやすい。",
-	"stars": "空から星屑が降っている。いつもより遠くが見え、MPが少しずつ戻る。",
+	"stars": "空から星屑が降っている。いつもより遠くが見え、MPが少しずつ戻り、使った星灯に粒が入る。",
 }
 const GOES = {"rain": "雨が上がった。", "storm": "嵐が過ぎていった。", "fog": "霧が晴れた。", "snow": "雪がやんだ。", "sand": "砂嵐がおさまった。", "stars": "星屑は降りやんだ。"}
 
@@ -106,14 +108,15 @@ const WOKEN_LINE = "「……ん、こんな夜更けに何だい。」"
 # A bed at the inn.
 const STAY = "朝まで泊まる（%dG）"
 const NAP = "日暮れまで休む（%dG）"
+const BACK = "寝床に戻る（支払いずみ）"
 const INN_PRICES = [12, 20, 30]
 const MORNING = 7.0
-const SLEEP_SLOWS = 10 # turns slept for one the night deepens by
 
 const COLOR = Color(0.72, 0.80, 0.92)
 
 var campaign
 var main
+var paid := {} # {"until", "at", "whole"}: a bed at the inn, up to that turn of the journey
 var held := {} # {"hour", "weather"}: kept as they are, for trials
 var marks: Array = [] # where lightning is about to strike
 var _phase_told := ""
@@ -134,11 +137,12 @@ func _init(owner_campaign):
 static func of(main_node):
 	return main_node.campaign.open_sky if is_instance_valid(main_node) and "campaign" in main_node and main_node.campaign else null
 
-func pack() -> Dictionary: return {"phase": _phase_told, "weather": _weather_told}
+func pack() -> Dictionary: return {"phase": _phase_told, "weather": _weather_told, "paid": paid.duplicate()}
 
 func unpack(data: Dictionary):
 	_phase_told = str(data.get("phase", ""))
 	_weather_told = str(data.get("weather", ""))
+	paid = data.get("paid", {}).duplicate()
 	marks.clear()
 
 # ------------------------------------------------------------------- the hours
@@ -392,7 +396,9 @@ func tick():
 	match weather():
 		"storm": _aim()
 		"snow": _freeze()
-		"stars": if campaign.elapsed_turns % STARS_GIVE_EVERY == 0 and under_sky(_cell(main.player)): _give_mp(1)
+		"stars": if under_sky(_cell(main.player)):
+			if campaign.elapsed_turns % STARS_GIVE_EVERY == 0: _give_mp(1)
+			if campaign.elapsed_turns % GRAIN_EVERY == 0: campaign.lamps.gather()
 	if _spec("wet", false): _wash()
 
 func _cell(who) -> Vector2i: return main.tile_map.local_to_map(who.position)
@@ -407,7 +413,9 @@ func tell() -> bool:
 	main.light_the_sky()
 	if not is_outside(): return false
 	for npc in main.get_tree().get_nodes_in_group("npcs"):
-		if is_instance_valid(npc) and "dozing" in npc: npc.dozing = is_abed(npc)
+		if not is_instance_valid(npc) or not "dozing" in npc: continue
+		npc.dozing = is_abed(npc)
+		if npc.dozing: Furnishing.to_bed(main, npc)
 	var now = phase()
 	var falls = weather()
 	var changed = now != _phase_told or falls != _weather_told
@@ -552,12 +560,18 @@ func inn_price() -> int: return INN_PRICES[campaign.requests._tier()]
 
 func inn_offers(npc) -> Array:
 	if not is_outside() or ResidentLore.role_of(npc) != "innkeeper" or not _is_of_a_house(npc): return []
+	if has_bed(): return [BACK]
 	var offers = [STAY % inn_price()]
 	if phase() in ["morning", "noon"]: offers.append(NAP % ceili(inn_price() / 2.0))
 	return offers
 
-# True when it was one of the inn's offers and a bed was taken.
+# True when it was one of the inn's offers and a bed was taken: Slumber.stay()
+# is to follow.
 func takes_bed(option: String) -> bool:
+	if not main._get_enemies_of_concern().is_empty():
+		_log("敵が近くにいるので眠れない。")
+		return false
+	if option == BACK: return has_bed()
 	var whole = option == STAY % inn_price()
 	if not whole and option != NAP % ceili(inn_price() / 2.0): return false
 	var price = inn_price() if whole else ceili(inn_price() / 2.0)
@@ -565,30 +579,24 @@ func takes_bed(option: String) -> bool:
 		_log("所持金が足りない。（%dG必要）" % price)
 		return false
 	main.player.gold -= price
-	var turns = turns_to(maxf(MORNING, night_until() + 0.5) if whole else night_from())
-	sleep(turns)
-	_log("宿で%sまで眠った。%s傷も深手も癒え、MPも戻った。" % ["朝" if whole else "日暮れ", "" if whole else "ひと休みして、"])
-	if is_instance_valid(main.area_title): main.area_title.announce(PHASES[phase()], main.area_display_name()[0])
+	paid = {"until": campaign.elapsed_turns + turns_to(maxf(MORNING, night_until() + 0.5) if whole else night_from()), "at": VillageLife.village_key(main), "whole": whole}
 	return true
 
-# The hours go by while the player sleeps: the shops lay out new goods, one gets
-# hungry as slowly as on the road, and the night deepens a little.
-func sleep(turns: int):
+# Whether a bed is still the player's here, for what they have paid.
+func has_bed() -> bool: return not paid.is_empty() and campaign.elapsed_turns < int(paid.until) and str(paid.at) == VillageLife.village_key(main)
+
+# They have slept all through what was paid for (Slumber). Returns how to say so.
+func slept_well() -> String:
 	var player = main.player
-	campaign.elapsed_turns += turns
-	main._turn_count += turns
-	for i in turns / SLEEP_SLOWS: campaign.heat.advance()
-	player.hunger = maxi(mini(player.hunger, 5), player.hunger - turns / (player.HUNGER_EVERY * main.travel.STEPS_A_TURN))
+	var whole = bool(paid.get("whole", true))
+	paid = {}
 	player.heal(player.max_hp, true)
 	_give_mp(player.max_mp)
+	player.Drowsiness.ease_off(player, player.drowsiness)
 	player.skill_cooldowns.clear()
 	player._update_skill_ui()
-	for state in ["poison", "burn"]: if player.has_status_effect(state): player.remove_status_effect(state)
-	_phase_told = phase() # it is said in other words
-	tell()
-	main.air_changed()
-	main._calculate_fov()
-	main._draw_map()
+	if is_instance_valid(main.area_title): main.area_title.announce(PHASES[phase()], main.area_display_name()[0])
+	return "宿で%sまで眠った。%s傷も深手も癒え、MPも戻り、眠気もすっかり抜けた。" % ["朝" if whole else "日暮れ", "" if whole else "ひと休みして、"]
 
 # ------------------------------------------------------------- on the world map
 

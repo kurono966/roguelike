@@ -101,6 +101,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if main_node._is_butchering:
 		var asking = get_node_or_null("/root/GameUI")
 		if asking and asking.dialog_menu.visible: return
+		if main_node.campaign and main_node.campaign.slumber.is_asleep() and event is InputEventKey and event.pressed and not event.is_echo(): main_node._is_butchering = false # any key wakes a sleeper
 		if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE, KEY_B]):
 			main_node._is_butchering = false
 		get_viewport().set_input_as_handled()
@@ -245,6 +246,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 			
+		# U again: the next of the star lamps, on the same spot.
+		if event is InputEventKey and event.pressed and not event.is_echo() and event.keycode == KEY_U and tm.targeting_skill is Dictionary and tm.targeting_skill.has("lamp"):
+			main_node.aim_next_lamp()
+			get_viewport().set_input_as_handled()
+			return
+
 		# Keyboard Targeting. Held keys go on moving the cursor when looking around.
 		var target_dir = Vector2i.ZERO
 		var held = tm.targeting_look
@@ -509,7 +516,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		
 		if event.keycode == KEY_Q:
-			if not main_node._is_on_world_map:
+			if event.shift_pressed: main_node.campaign.slumber.lie_down()
+			elif not main_node._is_on_world_map:
 				main_node._start_rest()
 			return
 		
@@ -566,6 +574,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			
 		if event.keycode == KEY_R:
 			main_node._handle_reload()
+			return
+
+		if event.keycode == KEY_U:
+			main_node.aim_next_lamp()
+			get_viewport().set_input_as_handled()
 			return
 
 		# P: shove a neighbour (asks for a direction when there are several).

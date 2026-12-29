@@ -270,7 +270,7 @@ func real_floors():
 	check("there were enough of them", tally.tries > 40, str(tally.tries))
 	var all = {}
 	for land in Remaking.LANDS: for kind in land.solid + land.ground + land.deep: all[kind] = true
-	check("anything may come of it", all.keys().all(func(kind): return kinds.get(kind, 0) > 0) and laid.size() == 3 and all.size() == Remaking.SOLID.size() + Remaking.DEEP.size() + Remaking.GROUND.size(), "%s %s" % [kinds, laid])
+	check("anything may come of it", all.keys().all(func(kind): return kinds.get(kind, 0) > 0) and laid.size() == 3 and all.size() == Remaking.SOLID.size() - 1 + Remaking.DEEP.size() + Remaking.GROUND.size(), "%s %s" % [kinds, laid])
 	check("nearly always something the place never had", tally.alien * 10 >= tally.tries * 9, "%d of %d" % [tally.alien, tally.tries])
 	check("no hole where there is nothing below", tally.abyss == 0, str(tally.abyss))
 	check("no way is ever cut", tally.cut == 0, worst)

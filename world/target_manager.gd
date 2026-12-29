@@ -269,7 +269,9 @@ func _update_visuals():
 	range_label.visible = is_attack_targeting()
 	range_label.position = target_pixel_pos + Vector2(20, -38)
 	range_label.text = "%s  %d / %dマス" % ["射程外" if out_of_range else "射程内", get_target_distance(), targeting_range]
-	if targeting_skill is Dictionary:
+	if targeting_skill is Dictionary and targeting_skill.has("lamp"):
+		range_label.text += "\n%s %s" % [targeting_skill.name, targeting_skill.lamp.charge_text()]
+	elif targeting_skill is Dictionary:
 		var mp_cost = int(targeting_skill.get("mp_cost", 0))
 		var hp_cost = int(targeting_skill.get("hp_cost", 0))
 		var blood = LinkEffects.blood_price(main_node.player, mp_cost, hp_cost)
@@ -301,6 +303,7 @@ func _update_visuals():
 		if why != "": range_label.text += "\n" + why
 	# The tooltip opens right below: further lines go upwards, not under it.
 	range_label.position.y -= maxi(0, range_label.text.count("\n") - 1) * (range_label.get_line_height() + range_label.get_theme_constant("line_spacing"))
+	if art != null and why == "" and targeting_skill.has("lamp") and main_node.campaign.lamps.comes_back(targeting_skill.lamp, keyboard_target_grid): turned = "back"
 	range_label.add_theme_color_override("font_color", Color("ffaca6") if out_of_range or insufficient_resources or why != "" or turned != "" else Color("d0ffdb"))
 	
 	if line_mode:
@@ -329,7 +332,7 @@ func _update_visuals():
 			# If looking, check what's there
 			var target_entity = null
 			for entity in get_tree().get_nodes_in_group("entities"):
-				if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items") and not Mimic.is_hidden(entity):
+				if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items") and main_node._can_player_recognize_entity(entity): # its colour gives nobody away
 					var e_grid = tile_map.local_to_map(entity.position)
 					if e_grid == keyboard_target_grid:
 						target_entity = entity
@@ -364,7 +367,7 @@ func _update_visuals():
 				# Within range: check what kind of entity we are targeting
 				var target_entity = null
 				for entity in get_tree().get_nodes_in_group("entities"):
-					if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items") and not Mimic.is_hidden(entity):
+					if is_instance_valid(entity) and entity != main_node.player and not entity.is_in_group("items") and main_node._can_player_recognize_entity(entity):
 						var e_grid = tile_map.local_to_map(entity.position)
 						if e_grid == keyboard_target_grid:
 							target_entity = entity

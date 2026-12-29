@@ -2,11 +2,13 @@
 extends Node
 
 const Evolution = preload("res://actors/enemy/evolution.gd")
+const StarGate = preload("res://world/star_gate.gd")
 const CellType = MapDefinitions.CellType
 const MINIMAP_TILE_SIZE: int = 3
 const MINIMAP_PADDING: int = 4
 const MINIMAP_MARGIN: int = 12
 const MINIMAP_TOP_OFFSET: int = 72
+const GATE_COLOR := Color(0.75, 0.88, 1.0)
 const NOTHING := Color(0.0, 0.0, 0.0, 0.82) # not seen yet
 
 var _minimap_layer: CanvasLayer
@@ -100,6 +102,8 @@ func _get_minimap_tile_color(cell_type: int, is_visible: bool) -> Color:
 			base = Color(0.48, 0.48, 0.48, 1.0)
 		CellType.PLANK_FLOOR:
 			base = Color(0.50, 0.36, 0.22, 1.0)
+		CellType.FURNITURE:
+			base = Color(0.36, 0.25, 0.15, 1.0)
 		CellType.WATER:
 			base = Color(0.20, 0.35, 0.75, 1.0)
 		CellType.LAVA:
@@ -202,6 +206,7 @@ func update_minimap():
 			_minimap_image.set_pixel(px, py, color)
 
 	_mark_evolved(corner)
+	_mark_gate(corner)
 	if player_at.x >= 0 and player_at.x < map_w and player_at.y >= 0 and player_at.y < map_h:
 		_minimap_image.set_pixel(player_at.x - corner.x, player_at.y - corner.y, Color(1.0, 0.2, 0.2, 1.0))
 		_current_height_label.text = "現在：%s" % ["▼ 低地", "・通常", "▲ 高地"][main_scene.get_movement_height(player_at)]
@@ -215,6 +220,14 @@ func _mark_evolved(corner: Vector2i):
 		for step in [Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 			var at: Vector2i = enemy.growth.at + step - corner
 			if Rect2i(0, 0, MapDefinitions.MAP_WIDTH, MapDefinitions.MAP_HEIGHT).has_point(at): _minimap_image.set_pixelv(at, Evolution.MARK)
+
+# The gate a fallen star warden has left, once seen.
+func _mark_gate(corner: Vector2i):
+	if main_scene._is_on_world_map or not main_scene.world_objects: return
+	var gate = StarGate.on_floor(main_scene)
+	if gate == null or not gate.entry.get("discovered", false): return
+	var at: Vector2i = gate.get_grid() - corner
+	if Rect2i(Vector2i.ZERO, _minimap_image.get_size()).has_point(at): _minimap_image.set_pixelv(at, GATE_COLOR)
 
 # Where the panel lies on the screen; empty while it is not shown.
 func panel_rect() -> Rect2:

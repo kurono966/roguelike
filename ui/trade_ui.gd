@@ -284,6 +284,7 @@ func _describe(item: BaseItem) -> String:
 		if stats.strip_edges() != "": lines.append(stats.strip_edges())
 		var nature = LinkReactions.nature_text(item)
 		if nature != "": lines.append("性質　" + nature)
+	if item.charge_text() != "": lines.append("残り　" + item.charge_text())
 	if item.restore_text() != "": lines.append("回復　" + item.restore_text())
 	lines.append(item.description)
 	return "\n".join(lines)

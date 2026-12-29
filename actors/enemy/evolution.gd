@@ -171,7 +171,32 @@ static func become(enemy, form_id: String, main, how := ""):
 	enemy.defense += clampi(int(form.get("def", 0)) - int(was.get("def", 0)), 0, DEFENSE_GAIN)
 	enemy.exp_reward = roundi(enemy.exp_reward * clampf(float(form.get("exp", 1)) / maxf(1.0, was.get("exp", 1)), EXP_GAIN[0], EXP_GAIN[1]))
 	enemy.growth = {"from": enemy.growth.get("from", []) + [str(enemy.enemy_id)]}
+	_take_form(enemy, form_id, form)
+	if how != "": _announce(enemy, old_name, how, main)
+
+# One stage back: it is again what it was, as much weaker as it had grown.
+static func revert(enemy, main):
+	if not has_evolved(enemy): return
+	var earlier: Array = enemy.growth.from.duplicate()
+	var was_id = str(earlier.pop_back())
+	var was = EnemyDatabase.get_enemy_def(was_id)
+	var form = EnemyDatabase.get_enemy_def(str(enemy.enemy_id))
+	if was.is_empty() or form.is_empty(): return
+	var before = _born_here(was, main)
+	var after = _born_here(form, main)
+	var health = float(enemy.hp) / maxi(1, enemy.max_hp)
+	enemy.max_hp = maxi(1, roundi(enemy.max_hp / clampf(float(after[0]) / before[0], HP_GAIN[0], HP_GAIN[1])))
+	enemy.hp = clampi(ceili(enemy.max_hp * health), 1, enemy.max_hp)
+	enemy.attack_power = maxi(0, mini(enemy.attack_power - 1, roundi(enemy.attack_power / clampf(float(after[1]) / before[1], ATTACK_GAIN[0], ATTACK_GAIN[1]))))
+	enemy.defense = maxi(0, enemy.defense - clampi(int(form.get("def", 0)) - int(was.get("def", 0)), 0, DEFENSE_GAIN))
+	enemy.exp_reward = maxi(1, roundi(enemy.exp_reward / clampf(float(form.get("exp", 1)) / maxf(1.0, was.get("exp", 1)), EXP_GAIN[0], EXP_GAIN[1])))
+	enemy.growth = {"from": earlier} if not earlier.is_empty() else {}
+	_take_form(enemy, was_id, was)
+	if main.minimap_controller: main.minimap_controller.update_minimap()
+
+static func _take_form(enemy, form_id: String, form: Dictionary):
 	enemy.enemy_id = form_id
+	enemy.habit = {}
 	enemy.enemy_name = (FurnaceHeat.FEVER_NAME if enemy.fevered else "") + str(form.name)
 	enemy.base_color = form.get("color", enemy.base_color)
 	enemy.sprite_path = str(form.get("sprite", ""))
@@ -181,7 +206,6 @@ static func become(enemy, form_id: String, main, how := ""):
 	if enemy.is_node_ready(): enemy._load_enemy_sprite()
 	enemy.queue_redraw()
 	_show_bar(enemy)
-	if how != "": _announce(enemy, old_name, how, main)
 
 # HP and attack of a kind as it is met here.
 static func _born_here(kind: Dictionary, main) -> Array:

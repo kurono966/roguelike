@@ -2,6 +2,7 @@ class_name InventoryGridData
 extends RefCounted
 
 signal grid_changed
+signal shifted # everything lies elsewhere, but to each other as before
 
 var size: Vector2i
 var items: Array[BaseItem] = []
@@ -101,6 +102,20 @@ func remove_item(item: BaseItem) -> bool:
 	
 	item.grid_position = Vector2i(-1, -1)
 	grid_changed.emit()
+	return true
+
+# Everything in it as one, so that what touches goes on touching.
+func can_shift(by: Vector2i) -> bool:
+	var room = Rect2i(Vector2i.ZERO, size)
+	return not items.is_empty() and items.all(func(item): return item.shape.all(func(cell): return room.has_point(item.grid_position + cell + by)))
+
+func shift(by: Vector2i) -> bool:
+	if by == Vector2i.ZERO or not can_shift(by): return false
+	_init_grid()
+	for item in items:
+		item.grid_position += by
+		for cell in item.shape: _grid[item.grid_position.x + cell.x][item.grid_position.y + cell.y] = item
+	shifted.emit()
 	return true
 
 func get_item_at(x: int, y: int) -> BaseItem:
