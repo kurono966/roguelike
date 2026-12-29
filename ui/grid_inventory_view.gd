@@ -122,8 +122,7 @@ func set_grid_data(data: InventoryGridData):
 	grid_data = data
 	if grid_data:
 		grid_data.grid_changed.connect(_on_grid_changed)
-		custom_minimum_size = Vector2(grid_data.size.x * cell_size, grid_data.size.y * cell_size)
-		size = custom_minimum_size # Force size update
+		_fit_to_grid()
 		# Force update background size if needed, or rely on anchors
 	
 	queue_redraw()
@@ -660,7 +659,14 @@ func _draw_port_hints():
 			hint_layer.draw_arc(center, radius, start, start + PI, 10, Color(tint, 0.45), 1.2, true)
 			hint_layer.draw_circle(center + Vector2(direction) * radius * 0.45, 1.5, Color(tint, 0.5))
 
+func _fit_to_grid():
+	var room = Vector2(grid_data.size * cell_size)
+	if custom_minimum_size == room: return
+	custom_minimum_size = room
+	size = room
+
 func _on_grid_changed():
+	_fit_to_grid() # the bag can be sewn wider
 	clear_preview()
 	queue_redraw()
 	refresh_view()

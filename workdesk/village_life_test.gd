@@ -38,6 +38,7 @@ func reach(map: Array, start: Vector2i, locked_ok: bool) -> Dictionary:
 func generation_checks():
 	var styles = {}
 	var shortfalls = 0
+	var without_inn = 0
 	var unreachable_owner = 0
 	var unreachable_item = 0
 	var bad_spots = 0
@@ -57,6 +58,7 @@ func generation_checks():
 		total_buildings += buildings.size()
 		if buildings.size() < VillageBuilder.STYLES[style].required.size():
 			shortfalls += 1
+		if not buildings.any(func(b): return b.kind == "inn"): without_inn += 1
 		var start = Vector2i(25, 25)
 		var open = reach(map, start, false)
 		var open_locked = reach(map, start, true)
@@ -69,6 +71,7 @@ func generation_checks():
 	print("styles: ", styles, "  buildings/village: %.1f" % (float(total_buildings) / maps))
 	check("all five village styles occur", styles.size() == 5, str(styles.keys()))
 	check("villages get their required buildings (>=90%)", shortfalls <= maps / 10, "short %d of %d" % [shortfalls, maps])
+	check("hardly any village is without a bed for the night", without_inn <= maps / 20, "%d of %d" % [without_inn, maps])
 	check("owner and item spots are indoor floor", bad_spots == 0, str(bad_spots))
 	check("every owner can be reached from the square", unreachable_owner == 0, str(unreachable_owner))
 	check("every belonging can be reached (locked doors by lockpick)", unreachable_item == 0, str(unreachable_item))

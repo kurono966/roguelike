@@ -110,7 +110,9 @@ static func on_item_taken(main: Node, item) -> String:
 	item.set_meta(STOLEN_AT, village_key(main))
 	item.auto_pickup_ignored = false
 	var owner = find_owner(main, tag)
-	if owner == null or not owner_sees_player(main, owner):
+	var open_sky = main.campaign.open_sky if main.get("campaign") else null
+	var woke = open_sky != null and owner != null and open_sky.is_abed(owner) and open_sky.stirs(owner)
+	if owner == null or not woke and not owner_sees_player(main, owner):
 		_log(main, "%s の %s をこっそり手に入れた。" % [owner_name, item.name], Color(0.7, 0.7, 0.8))
 		return "unseen"
 	var seen = int(owner.get_meta("thefts_seen", 0)) + 1

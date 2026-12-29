@@ -13,7 +13,7 @@ signal component_initialized
 
 func _ready():
 	# Initialize Bag (e.g., 10x4)
-	bag_data = InventoryGridData.new(Vector2i(10, 4))
+	bag_data = InventoryGridData.new(Vector2i(10, 4)) # a merchant can sew it wider (world/village_works.gd)
 	
 	# Initialize Equipment Grid (e.g., 6x6)
 	equipment_data = InventoryGridData.new(Vector2i(6, 6))

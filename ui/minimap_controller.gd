@@ -1,6 +1,7 @@
 ﻿class_name MinimapController
 extends Node
 
+const Evolution = preload("res://actors/enemy/evolution.gd")
 const CellType = MapDefinitions.CellType
 const MINIMAP_TILE_SIZE: int = 3
 const MINIMAP_PADDING: int = 4
@@ -200,11 +201,20 @@ func update_minimap():
 						elif height == ElevationMap.HIGH: color = color.lightened(0.25).lerp(Color(0.75, 0.62, 0.32), 0.2)
 			_minimap_image.set_pixel(px, py, color)
 
+	_mark_evolved(corner)
 	if player_at.x >= 0 and player_at.x < map_w and player_at.y >= 0 and player_at.y < map_h:
 		_minimap_image.set_pixel(player_at.x - corner.x, player_at.y - corner.y, Color(1.0, 0.2, 0.2, 1.0))
 		_current_height_label.text = "現在：%s" % ["▼ 低地", "・通常", "▲ 高地"][main_scene.get_movement_height(player_at)]
 
 	_minimap_texture.update(_minimap_image)
+
+# Where something has evolved out of the player's sight (Evolution).
+func _mark_evolved(corner: Vector2i):
+	if main_scene._is_on_world_map: return
+	for enemy in Evolution.marked(main_scene):
+		for step in [Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var at: Vector2i = enemy.growth.at + step - corner
+			if Rect2i(0, 0, MapDefinitions.MAP_WIDTH, MapDefinitions.MAP_HEIGHT).has_point(at): _minimap_image.set_pixelv(at, Evolution.MARK)
 
 # Where the panel lies on the screen; empty while it is not shown.
 func panel_rect() -> Rect2:

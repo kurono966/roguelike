@@ -2,6 +2,7 @@ class_name CombatManager
 extends Node
 
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const FoeStrength = preload("res://actors/enemy/foe_strength.gd")
 const DeepWound = preload("res://actors/deep_wound.gd")
 const Holding = preload("res://actors/holding.gd")
 const BlowEffect = preload("res://world/blow_effect.gd")
@@ -121,6 +122,8 @@ func handle_attack(attacker, defender):
 	var effective_def = int(float(def) * (1.0 - pen))
 	# Ensure defensive reduction isn't too punishing for player early on
 	var final_damage = maxi(maxi(1, FurnaceHeat.least_damage(attacker)), damage - effective_def)
+	if defender == main_node.player and is_instance_valid(attacker) and "heat" in attacker:
+		final_damage = maxi(final_damage, FoeStrength.through_armour(damage, effective_def, FurnaceHeat.least_share(attacker), FoeStrength.stage(main_node)))
 	if ambush:
 		final_damage = TerrainTactics.ambush_damage(final_damage)
 	# Whatever armour could not keep out goes deep: that heals only with medicine.

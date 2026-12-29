@@ -25,7 +25,7 @@ static func refusal(main, skill: Dictionary, cell: Vector2i) -> String:
 	if player.has_status_effect("rooted"): return "根付いていて使えない！"
 	var here: Vector2i = main.tile_map.local_to_map(player.position)
 	if not main._is_grid_in_bounds(cell): return "そこには使えない。"
-	if here.distance_to(cell) > skill.range: return "射程が足りない！"
+	if MapDefinitions.steps(here, cell) > skill.range: return "射程が足りない！"
 	if not main._visible_tiles[cell.x][cell.y] or not main._has_line_of_sight(here, cell): return "そこは見えない！"
 	var other = other_at(main, cell)
 	if other == null: return "入れ替わる相手がいない。"

@@ -47,7 +47,7 @@ func run():
 		check("its shape puzzles the children, and it still feeds", one.description.begins_with("星を知らない子どもは、これが何の形か知らない。\n") and "お腹が膨れる" in one.description and one.restore_hunger > 0, one.description)
 	for one in [ItemDatabase.get_item_by_id("scroll_mapping"), ItemDatabase._get_fallback_items().filter(func(i): return i.id == "scroll_mapping")[0]]:
 		check("the chart is someone's work, and still shows it all", one.description == "前にここを測った誰かの、丁寧な線が残っている。\nマップ全体を明らかにする。", one.description)
-	check("the art of far sight keeps its name", SkillDatabase.get_skill_by_id("clairvoyance").name == "千里眼")
+	check("the art of far sight keeps its name", load("res://actors/traits.gd").KINDS.clairvoyance.name == "千里眼")
 	check("three looks of sugar", [["gummy", "silver_gummy"], ["gummy", "golden_gummy"], ["silver_gummy", "golden_gummy"]].all(func(two): return ItemLooks.ART[two[0]] != ItemLooks.ART[two[1]]))
 	for told in {"plate_armor": "元兵士", "mage_robe": "星読み", "thief_cloak": "元盗人"}:
 		var trade = {"plate_armor": "元兵士", "mage_robe": "星読み", "thief_cloak": "元盗人"}[told]

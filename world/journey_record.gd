@@ -34,6 +34,7 @@ static func pack(main, saver) -> Dictionary:
 		"rooms": main._rooms.duplicate(),
 		"names": main._area_names.duplicate(),
 		"turn_count": main._turn_count,
+		"goal": main.travel.goal,
 	}
 
 static func unpack(main, data: Dictionary, elapsed: int):
@@ -57,6 +58,8 @@ static func unpack(main, data: Dictionary, elapsed: int):
 	for cell in data.get("names", {}): main._area_names[cell] = str(data.names[cell])
 	# Older saves did not keep the counter; the turns of the journey are never below it.
 	main._turn_count = int(data.get("turn_count", elapsed))
+	main.travel.walking = false
+	main.travel.goal = data.get("goal")
 
 static func _floor(cache: Dictionary, saver) -> Dictionary:
 	var out := {}

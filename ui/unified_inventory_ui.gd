@@ -1,5 +1,6 @@
 extends Control
 
+const Traits = preload("res://actors/traits.gd")
 const GridViewScene = preload("res://ui/grid_inventory_view.tscn")
 const ItemContextMenuScript = preload("res://ui/item_context_menu.gd")
 const ConnectorSummary = preload("res://ui/connector_summary.gd")
@@ -778,8 +779,8 @@ func _stats_text(counts: Dictionary, affinity: Dictionary) -> String:
 	var hp_line = "最大HP %d　最大MP %d　Lv %d" % [player.max_hp, player.max_mp, player.level]
 	if player.initial_hp_bonus > 0: hp_line += "（初期HP+%d）" % player.initial_hp_bonus
 	lines.append(hp_line)
-	if "can_swim" in player and player.can_swim:
-		lines.append("[color=#%s]泳げる[/color]" % dim)
+	var traits = Traits.lent(player).map(func(id): return Traits.KINDS[id].name)
+	if not traits.is_empty(): lines.append("[color=#%s]特性　%s[/color]" % [dim, "・".join(traits)])
 	var reactions = player.equipment_component.get_link_reactions() if player.equipment_component else []
 	if not reactions.is_empty():
 		lines.append("")

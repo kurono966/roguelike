@@ -264,6 +264,8 @@ func process_burning_grass():
 	
 	var to_remove = []
 	var cleared = [] # those of them where the land itself was burned away
+	var put_out = [] # by rain or snow, before it was done with what it burned
+	var open_sky = main.campaign.open_sky if main.campaign else null
 	var new_fires = {} # tile: whether the fire creeps
 	var players_fires = {} # tiles the player's fire reaches
 	
@@ -306,10 +308,13 @@ func process_burning_grass():
 	for pos in main._burning_grass.keys():
 		var fire_data = main._burning_grass[pos]
 		if fire_data.erase("fresh"): continue # lit this very turn
+		if open_sky and not fire_data.get("oil", false) and open_sky.puts_out(pos):
+			put_out.append(pos)
+			continue
 		fire_data.turns_remaining -= 1
 		
 		if fire_data.turns_remaining > 0:
-			var spread_chance = fire_data.spread_chance
+			var spread_chance = open_sky.fire_spreads(fire_data.spread_chance, pos) if open_sky else fire_data.spread_chance
 			var adjacent_tiles = [
 				Vector2i(pos.x + 1, pos.y),
 				Vector2i(pos.x - 1, pos.y),
@@ -343,8 +348,10 @@ func process_burning_grass():
 				cleared.append(pos)
 	
 	# Remove burned out fires
-	for pos in to_remove:
+	for pos in to_remove + put_out:
 		main._burning_grass.erase(pos)
+	if put_out.any(func(pos): return main._visible_tiles[pos.x][pos.y]) and main.has_node("/root/LogUI"):
+		main.get_node("/root/LogUI").add_log("%sが火を消していく。" % open_sky.weather_name().replace("嵐", "雨"), open_sky.COLOR)
 	
 	# Add new fires
 	for pos in new_fires:
@@ -509,7 +516,7 @@ func process_steam():
 	
 	for pos in main._steam_tiles.keys():
 		var data = main._steam_tiles[pos]
-		data.turns_remaining -= 1
+		data.turns_remaining -= 1 + (main.campaign.open_sky.thins_gas(pos) if main.campaign else 0)
 		
 		# Density decreases as steam ages
 		if data.turns_remaining == 4:
@@ -740,7 +747,7 @@ func process_poison_gas():
 	
 	for pos in main._poison_gas_tiles.keys():
 		var data = main._poison_gas_tiles[pos]
-		data.turns_remaining -= 1
+		data.turns_remaining -= 1 + (main.campaign.open_sky.thins_gas(pos) if main.campaign else 0)
 		
 		if data.turns_remaining == 5:
 			data.density = max(1, data.get("density", 2) - 1)

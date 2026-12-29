@@ -284,6 +284,7 @@ func _carried(item_id: String) -> Array:
 func on_enemy_defeated(enemy):
 	if enemy.has_meta("townsfolk"): return
 	_advance("hunt", str(enemy.enemy_id))
+	for id in enemy.growth.get("from", []): _advance("hunt", id) # it is still the one that was asked for
 
 func on_gathered(kind: String):
 	_advance("gather", kind)
@@ -416,6 +417,7 @@ func mark_for(npc) -> Array:
 	var request = active_from(npc)
 	if not request.is_empty():
 		return ["頼まれた品を渡せる" if REQUESTS[request.id].kind == "bring" else "頼まれごとを報告できる", UiPalette.GOOD] if is_ready(request) else ["頼まれごと　%s" % progress_text(request), UiPalette.TEXT_DIM]
+	if campaign.open_sky.is_abed(npc): return ["眠っている", UiPalette.TEXT_DIM]
 	if NpcCrime.greeting_override(main, npc) != "" or offer_from(npc).is_empty(): return []
 	return ["困りごとがあるようだ", UiPalette.ACCENT]
 

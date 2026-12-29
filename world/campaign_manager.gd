@@ -47,6 +47,10 @@ var guardian: RefCounted # how the furnace's guardian fights (furnace_guardian.g
 var arts: RefCounted # what the player has set to go off later (delayed_arts.gd)
 var heroes: RefCounted # those who fell in earlier journeys (fallen_heroes.gd)
 var heat_line: HBoxContainer
+var open_sky # the hour of the day and the weather (world/open_sky.gd)
+var hordes # the packs that roam the country (world/hordes.gd)
+var works # what money is for, and where it is found (world/village_works.gd)
+var sky_line: HBoxContainer
 var record: Dictionary = {}
 var ui: CanvasLayer
 var objective: Label
@@ -67,6 +71,9 @@ func setup(owner_main):
 	main = owner_main
 	requests = ResidentRequests.new(main, self)
 	heat = preload("res://world/furnace_heat.gd").new(self)
+	open_sky = preload("res://world/open_sky.gd").new(self)
+	hordes = preload("res://world/hordes.gd").new(self)
+	works = preload("res://world/village_works.gd").new(self)
 	wardens = SealWardens.new(self)
 	guardian = preload("res://world/furnace_guardian.gd").new(self)
 	arts = preload("res://world/delayed_arts.gd").new(self)
@@ -82,7 +89,7 @@ func setup(owner_main):
 	ui.add_child(goal_lines)
 	var game_ui = main.get_node_or_null("/root/GameUI")
 	if game_ui:
-		var screens = [game_ui.unified_ui, game_ui.help_ui, game_ui.status_ui, game_ui.skill_menu_ui, game_ui.settings_ui, game_ui.trade_ui, game_ui.pause_menu].filter(func(screen): return screen != null)
+		var screens = [game_ui.unified_ui, game_ui.help_ui, game_ui.status_ui, game_ui.skill_menu_ui, game_ui.settings_ui, game_ui.trade_ui, game_ui.workshop_ui, game_ui.pause_menu].filter(func(screen): return screen != null)
 		for screen in screens: screen.visibility_changed.connect(_show_goal_lines.bind(goal_lines, screens))
 		_show_goal_lines(goal_lines, screens)
 	# The goal line, in the HUD's own voice: a small brass heading, the goal
@@ -130,6 +137,24 @@ func setup(owner_main):
 		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 		label.add_theme_constant_override("outline_size", 3)
+	# Beside it the hour, and out on the surface the weather and how far one sees.
+	sky_line = HBoxContainer.new()
+	sky_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sky_line.add_theme_constant_override("separation", 14)
+	goal_lines.add_child(sky_line)
+	var sky_heading = Label.new()
+	UiPalette.style_heading(sky_heading, "SKY", 12)
+	sky_line.add_child(sky_heading)
+	for size in [15, 13]:
+		var part = Label.new()
+		part.add_theme_font_size_override("font_size", size)
+		part.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
+		sky_line.add_child(part)
+	for label in sky_line.get_children():
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		label.add_theme_constant_override("outline_size", 3)
 	# Favours in hand sit under the goal, quieter still; hidden when there are none.
 	request_line = HBoxContainer.new()
 	request_line.position = Vector2(300, 70)
@@ -157,7 +182,7 @@ func serialize() -> Dictionary:
 		"furnace_quiet": furnace_quiet, "star_name": star_name, "won": won, "going_on": going_on, "final_entered": final_entered, "pylons": pylons.duplicate(),
 		"warning_cells": warning_cells.duplicate(), "guardian": guardian.pack(),
 		"kills": kills, "elapsed_turns": elapsed_turns, "record": record.duplicate(true),
-		"requests": requests.serialize(), "arts": arts.pack(), "heroes": heroes.pack()}
+		"requests": requests.serialize(), "arts": arts.pack(), "heroes": heroes.pack(), "open_sky": open_sky.pack(), "hordes": hordes.pack(), "works": works.pack()}
 	saved.merge(heat.pack_turns())
 	return saved
 
@@ -191,6 +216,9 @@ func restore(data: Dictionary):
 	requests.restore(data.get("requests", {}))
 	heroes.unpack(data.get("heroes", {}))
 	arts.unpack(data.get("arts", []))
+	open_sky.unpack(data.get("open_sky", {}))
+	hordes.unpack(data.get("hordes", {}))
+	works.unpack(data.get("works", {}))
 	refresh_objective()
 
 # The journey is over and waits for what comes next: go on here, or set out again.
@@ -228,6 +256,16 @@ func refresh_heat():
 	now.text = "夜の深さ %d" % degree
 	now.add_theme_color_override("font_color", UiPalette.TEXT_DIM.lerp(heat.FEVER_COLOR, minf(1.0, degree / 5.0)))
 	next.text = "これ以上は深まらない" if degree >= heat.HIGHEST else "次まで %d" % heat.turns_to_next()
+	refresh_sky()
+
+func refresh_sky():
+	if is_instance_valid(sky): sky.dim()
+	if not is_instance_valid(sky_line): return
+	sky_line.position = Vector2(596 if heat_line.visible else 300, 46)
+	sky_line.get_child(1).text = open_sky.hour_text()
+	var out_there = open_sky.is_outside()
+	sky_line.get_child(2).visible = out_there
+	if out_there: sky_line.get_child(2).text = "%s · 視界 %d" % [open_sky.weather_name(), open_sky.sight()]
 
 # Called a few times a second; rebuilds the line only when it reads differently.
 func refresh_requests():
@@ -719,7 +757,7 @@ func _add_way_home(column) -> Button:
 	for item in main.player.equipment_component.bag_data.items: if item.id == "scroll_return": scrolls += 1
 	var lines = ["・帰郷の巻物を読む：どこからでも帰れる（所持 %d）" % scrolls,
 		"・帰還路を使う：地下6階の村、星守を倒した地下4階、星に名前をつけたあとの天底だけにある" + ("" if button else "（ここにはない）"),
-		"・歩いて戻る：階段を上り、地上は世界地図（M）を歩く"]
+		"・歩いて戻る：階段を上り、地上は世界地図（M）で行き先を選んで歩く"]
 	_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)
 	return button
 
@@ -737,7 +775,7 @@ func _add_heat(column):
 	for step in heat.RULES:
 		if step <= degree: lines.append("・%s" % heat.RULES[step])
 	if heat.RULES.has(degree + 1): lines.append("次の段階：%s" % heat.RULES[degree + 1])
-	lines.append("%dターンごとに深まり、星に名前をつけるまで戻らない。世界地図の1歩は1ターンと数える。始まりの迷宮と里には届かない。" % heat.STEP)
+	lines.append("%dターンごとに深まり、星に名前をつけるまで戻らない。地上を歩くあいだは、敵が見えなければ50歩で1ターンと数える。始まりの迷宮と里には届かない。" % heat.STEP)
 	_add_text(column, "\n".join(lines), 14, UiPalette.TEXT_DIM)
 
 # Favours in hand, with who to go back to; or where to find some.

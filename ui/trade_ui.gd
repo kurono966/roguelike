@@ -145,24 +145,29 @@ func close():
 
 func refresh():
 	rows = [_goods_rows(), _bag_rows()]
+	_show_standing()
+	headings[BUY].text = "%sの品　　所持金 %dG" % [npc.enemy_name, npc.trade_state.get("purse", 0)]
+	headings[SELL].text = "あなたの鞄　　所持金 %dG" % main.player.gold
+	for i in 2: _fill(i, "売れる品はもうない" if i == BUY else "鞄は空だ")
+	_choose(side, index[side])
+
+func _show_standing():
 	var standing = VillageTrade.standing(main, npc)
 	standing_label.text = standing.text
 	standing_label.add_theme_color_override("font_color", UiPalette.GOOD if standing.good else UiPalette.BAD)
-	headings[BUY].text = "%sの品　　所持金 %dG" % [npc.enemy_name, npc.trade_state.get("purse", 0)]
-	headings[SELL].text = "あなたの鞄　　所持金 %dG" % main.player.gold
-	for i in 2:
-		for child in lists[i].get_children():
-			lists[i].remove_child(child)
-			child.queue_free()
-		if rows[i].is_empty():
-			var empty = Label.new()
-			empty.text = "売れる品はもうない" if i == BUY else "鞄は空だ"
-			empty.add_theme_color_override("font_color", UiPalette.TEXT_FAINT)
-			empty.add_theme_font_size_override("font_size", 15)
-			lists[i].add_child(empty)
-		for n in rows[i].size(): lists[i].add_child(_make_row(i, n))
-		index[i] = clampi(index[i], 0, maxi(0, rows[i].size() - 1))
-	_choose(side, index[side])
+
+func _fill(which: int, when_empty: String):
+	for child in lists[which].get_children():
+		lists[which].remove_child(child)
+		child.queue_free()
+	if rows[which].is_empty():
+		var empty = Label.new()
+		empty.text = when_empty
+		empty.add_theme_color_override("font_color", UiPalette.TEXT_FAINT)
+		empty.add_theme_font_size_override("font_size", 15)
+		lists[which].add_child(empty)
+	for n in rows[which].size(): lists[which].add_child(_make_row(which, n))
+	index[which] = clampi(index[which], 0, maxi(0, rows[which].size() - 1))
 
 func _goods_rows() -> Array:
 	var result = []
@@ -190,20 +195,19 @@ func _make_row(which: int, n: int) -> Button:
 	var button = Button.new()
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size.y = ROW_HEIGHT
-	button.mouse_entered.connect(_choose.bind(which, n))
+	button.mouse_entered.connect(_hover.bind(which, n))
 	button.pressed.connect(func():
 		_choose(which, n)
 		deal())
 	var tint = UiPalette.TEXT_FAINT if row.refusal != "" else UiPalette.TEXT
 	var caption = Label.new()
-	caption.text = row.item.name + (" ×%d" % row.count if row.count > 1 else "")
+	caption.text = _caption(row)
 	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	caption.set_anchors_preset(Control.PRESET_FULL_RECT)
 	caption.offset_left = 14
 	caption.offset_right = -84
 	var price = Label.new()
-	# What nobody here would take has no price to speak of.
-	price.text = "―" if which == SELL and not _has_offer(row) else "%dG" % row.price
+	price.text = _price_tag(which, row)
 	price.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	price.offset_left = -80
 	price.offset_right = -14
@@ -216,6 +220,15 @@ func _make_row(which: int, n: int) -> Button:
 		button.add_child(label)
 	_style_row(button, false)
 	return button
+
+func _caption(row: Dictionary) -> String: return row.item.name + (" ×%d" % row.count if row.count > 1 else "")
+
+# What nobody here would take has no price to speak of.
+func _price_tag(which: int, row: Dictionary) -> String: return "―" if which == SELL and not _has_offer(row) else "%dG" % row.price
+
+func _hover(which: int, n: int): _choose(which, n)
+
+func _can_enter(which: int) -> bool: return not rows[which].is_empty()
 
 func _has_offer(row: Dictionary) -> bool:
 	return row.refusal == "" or row.refusal == VillageTrade.POOR
@@ -236,9 +249,7 @@ func current() -> Dictionary:
 func _choose(which: int, n: int):
 	side = which
 	index[which] = n
-	for i in 2:
-		headings[i].add_theme_color_override("font_color", UiPalette.ACCENT if i == side else UiPalette.TEXT_DIM)
-		for k in rows[i].size(): _style_row(lists[i].get_child(k), i == side and k == index[i])
+	_mark_rows()
 	var row = current()
 	art.queue_redraw()
 	item_name.text = row.item.name if not row.is_empty() else ""
@@ -253,6 +264,11 @@ func _choose(which: int, n: int):
 	elif not row.entry.is_empty() and row.entry.world_item: note.text = "家に置いてある品"
 	note.add_theme_color_override("font_color", UiPalette.BAD if row.refusal != "" else UiPalette.TEXT_DIM)
 	_reveal(which, n)
+
+func _mark_rows():
+	for i in 2:
+		headings[i].add_theme_color_override("font_color", UiPalette.ACCENT if i == side else UiPalette.TEXT_DIM)
+		for k in rows[i].size(): _style_row(lists[i].get_child(k), i == side and k == index[i])
 
 # New rows only have their place once the list has been laid out.
 func _reveal(which: int, n: int):
@@ -277,11 +293,13 @@ func _draw_art():
 	if row.is_empty(): return
 	var item: BaseItem = row.item
 	var extent = Vector2(item.get_width(), item.get_height())
-	var cell = minf(ART_CELL, minf(art.size.x / extent.x, art.size.y / extent.y))
+	var cell = _art_cell(extent)
 	art.draw_set_transform(((art.size - extent * cell) / 2.0).round())
 	ItemArt.draw_body(art, item, cell)
 	if not item.connectors.is_empty(): ItemArt.draw_ports(art, item, cell)
 	art.draw_set_transform(Vector2.ZERO)
+
+func _art_cell(extent: Vector2) -> float: return minf(ART_CELL, minf(art.size.x / extent.x, art.size.y / extent.y))
 
 # ------------------------------------------------------------------ dealing
 
@@ -312,7 +330,7 @@ func _input(event):
 		elif event.is_action_pressed("ui_right"): step = Vector2i.RIGHT
 	if step.x != 0:
 		var other = BUY if step.x < 0 else SELL
-		if other != side and not rows[other].is_empty(): _choose(other, index[other])
+		if other != side and _can_enter(other): _choose(other, index[other])
 	elif step.y != 0 and not rows[side].is_empty():
 		_choose(side, posmod(index[side] + step.y, rows[side].size()))
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not event.echo:

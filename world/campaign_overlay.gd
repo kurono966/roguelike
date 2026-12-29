@@ -18,7 +18,9 @@ func _ready():
 	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	material = unshaded
 
-func _process(_delta): queue_redraw()
+func _process(_delta):
+	if campaign.main._is_on_world_map: campaign.hordes.prepare_looks()
+	queue_redraw()
 
 func _draw():
 	if campaign.main._is_on_world_map:
@@ -41,7 +43,12 @@ func _draw():
 			if _visible(cell): _number(cell, later[cell])
 	for cell in campaign.guardian.shelter(): _shelter(Vector2(cell) * 32)
 	_draw_wardens()
+	campaign.hordes.draw_leaders(self)
 	_draw_trials()
+	for cell in campaign.open_sky.marks: # lightning to come
+		if not _visible(cell): continue
+		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Color(1, 0.25, 0.12, 0.36))
+		draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Color("fff0b3"), false, 2)
 	_draw_arts()
 	if campaign.main._current_branch != campaign.FINAL_BRANCH: return
 	if not campaign.guardian_defeated: _marker(campaign.FURNACE, "◎", "星の光", STARLIGHT)
@@ -144,6 +151,7 @@ func _draw_trials():
 			if not _visible(cell): continue
 			draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), Color(1, 0.25, 0.12, 0.36))
 			draw_rect(Rect2(Vector2(cell) * 32 + Vector2(1, 1), Vector2(30, 30)), TrialMonsters.COLOR, false, 2)
+		TrialMonsters.StarBeasts.draw(self, enemy, main)
 		if not enemy.visible or not _visible(main.tile_map.local_to_map(enemy.position)): continue
 		if enemy.enemy_id == TrialMonsters.SHIELD:
 			for other in TrialMonsters.covered_by(main, enemy): draw_line(enemy.position + Vector2(16, 16), other.position + Vector2(16, 16), Color(TrialMonsters.KINDS[TrialMonsters.SHIELD].color, 0.6), 2)
@@ -183,6 +191,9 @@ func _draw_arts():
 
 # On the world map every dungeon entrance carries its name.
 func _draw_world_names():
+	campaign.open_sky.draw_over_map(self)
+	campaign.hordes.draw_over_map(self)
+	campaign.main.travel.draw(self)
 	_world_name(campaign.main._starting_village_pos, "見上げの里", DungeonSites.COLORS[10])
 	for branch in campaign.main._dungeon_sites:
 		var text = MapDefinitions.dungeon_name(branch) + (" ★" if campaign.cores.has(branch) else "")

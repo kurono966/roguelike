@@ -19,6 +19,10 @@ const HP := 9.0
 const HP_PER_STAGE := 3.0
 const ATTACK := 2.0
 const ATTACK_PER_STAGE := 0.4
+# From this stage on blows grow faster: some of the domains hold little but small
+# fry, and they may well be the last one gets to.
+const LATE := 5.0
+const ATTACK_LATE := 0.25
 # The beginner dungeon starts from nothing and rises gently, floor by floor.
 const BEGINNER_HP := 5.0
 const BEGINNER_ATTACK := 1.0
@@ -36,6 +40,14 @@ const LEAST := 0.25
 const BY_CRAFT := 0.35
 const HP_BY_CRAFT := 0.6
 
+# Armour takes its full worth off a blow up to this share of it. More of it always
+# takes off more, but at a slower pace, so that a blow does not drop to next to
+# nothing the moment armour catches up with it (nor stop at the same number for
+# everyone). It comes on gradually and is there in full from stage SETTLED on.
+const FULL_WORTH := 0.4
+const BEYOND := 0.7
+const SETTLED := 8.0
+
 const APART := ["furnace_guardian", "warden_sprout", "ash_heap"]
 
 static var on := true # tests of other things turn it off to count with plain numbers
@@ -51,7 +63,7 @@ static func gain(main, hp: int, attack: int, penetration := 0.0, has_craft := fa
 	if main == null: return [0, 0]
 	var at = stage(main)
 	var more_hp = HP + HP_PER_STAGE * at
-	var more_attack = ATTACK + ATTACK_PER_STAGE * at
+	var more_attack = ATTACK + ATTACK_PER_STAGE * at + ATTACK_LATE * maxf(0.0, at - LATE)
 	if at <= 0.0:
 		var floors = main.current_floor - 1 if main._current_branch == BEGINNER_BRANCH else 0
 		more_hp = BEGINNER_HP * maxi(0, floors)
@@ -64,6 +76,15 @@ static func gain(main, hp: int, attack: int, penetration := 0.0, has_craft := fa
 
 static func _ease(value: float, from: float, over: float) -> float:
 	return clampf(1.0 - (value - from) / over, LEAST, 1.0)
+
+# What is left of a blow of theirs to the player, `share` being what no armour stops.
+static func through_armour(blow: int, armour: int, share: float, at: float) -> int:
+	var plain = maxi(maxi(1, ceili(blow * share - 0.001)), blow - armour)
+	if not on or blow <= 0 or at <= 0.0: return plain
+	var worth = float(armour) / blow
+	if worth <= FULL_WORTH: return plain
+	var eased = blow * (1.0 - FULL_WORTH) / (1.0 + (worth - FULL_WORTH) * BEYOND)
+	return maxi(plain, roundi(lerpf(plain, eased, minf(1.0, at / SETTLED))))
 
 static func give(enemy, main):
 	if not on or enemy.attack_power <= 0 or enemy.enemy_id in APART or enemy.enemy_id.begins_with("seal_warden_"): return

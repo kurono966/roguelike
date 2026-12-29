@@ -23,6 +23,15 @@ func _init_grid():
 		for y in range(size.y):
 			_grid[x][y] = null
 
+# More room on the right; what lies in it stays where it is.
+func widen(columns: int):
+	size.x += columns
+	for i in columns:
+		var column = []
+		column.resize(size.y)
+		_grid.append(column)
+	grid_changed.emit()
+
 func clear():
 	items.clear()
 	_init_grid()

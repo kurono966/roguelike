@@ -12,6 +12,7 @@ extends Control
 @onready var int_value_label = $Panel/VBoxContainer/DetailedContainer/StatGrid/IntValue
 @onready var hp_value_label = $Panel/VBoxContainer/DetailedContainer/StatGrid/HpValue
 
+const Traits = preload("res://actors/traits.gd")
 const CUSTOM_MIN_STAT = 1
 const CUSTOM_MAX_STAT = 6
 const CUSTOM_STARTING_POINTS = 6
@@ -74,7 +75,7 @@ func _update_ui():
 		txt_custom += "最大HP: %d\n" % (10 + custom_hp_bonus + int(custom_str / 3))
 		txt_custom += "最大MP: %d\n" % (5 + custom_int * 2)
 		if swim_check.button_pressed:
-			txt_custom += "[color=#8fa3b8]能力: 泳ぎ[/color]\n"
+			txt_custom += "特性: %s\n" % Traits.line("can_swim")
 		txt_custom += "\n成長: レベルアップごとに選ぶ\n"
 		txt_custom += "スキル: %s\n" % _get_selected_skill_label()
 		txt_custom += "\n%s" % _get_build_summary()
@@ -95,18 +96,10 @@ func _update_ui():
 		txt += "HP補正: 0\n"
 		
 	if gs.initial_can_swim:
-		txt += "[color=#8fa3b8]能力: 泳ぎ[/color]\n"
+		txt += "特性: %s\n" % Traits.line("can_swim")
 		
-	if gs.player_class == 0:
-		txt += "[color=#8fa3b8]特性: 適応力（敵が視界内にいる時、異なる行動でMP+1）[/color]\n"
-	if gs.player_class == 2: # Rogue
-		txt += "[color=#8cab8c]能力: 草眼[/color]\n"
-	
-	if gs.player_class == 3: # Mage
-		txt += "[color=#c2a37a]特性: 炎耐性 (炎ダメージ半減)[/color]\n"
-	elif gs.player_class == 1: # Warrior
-		txt += "[color=#c2a37a]特性: 闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)[/color]\n"
-		
+	for id in Traits.of_class(gs.player_class): txt += "特性: %s\n" % Traits.line(id)
+
 	if gs.player_class == 99:
 		txt += "[color=#a58fb0]特別: 全スキルと最大能力[/color]\n"
 		

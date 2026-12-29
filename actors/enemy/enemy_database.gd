@@ -169,6 +169,8 @@ static func _get_enemy_map() -> Dictionary:
 		base_map["seal_warden_%d" % branch] = {"name": "%sの星守" % domains[branch], "hp": 48, "atk": 7, "def": 3, "exp": 24, "color": DungeonSites.COLORS[branch]}
 	# On trial, in the tower only (TrialMonsters).
 	base_map.merge(TrialMonsters.KINDS.duplicate(true))
+	# Met only where something has evolved (Evolution).
+	base_map.merge(load("res://actors/enemy/evolution.gd").FORMS.duplicate(true))
 	# Planted by the forest's keeper; harmless until it has grown (SealWardens).
 	base_map["warden_sprout"] = {"name": "星守の若芽", "hp": 10, "atk": 0, "def": 0, "exp": 0, "ai": 3, "weak": ["fire"], "color": Color("8fd68a")}
 	# One who fell in an earlier journey, raised again; its strength comes with it (FallenHeroes).

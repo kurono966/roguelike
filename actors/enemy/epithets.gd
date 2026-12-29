@@ -37,6 +37,7 @@ const ON_HIT = {
 	"venom": {"poison": {"chance": 0.35, "duration": 4, "damage": 1}},
 	"thunder": {"paralyze": {"chance": 0.2, "duration": 1}},
 }
+const BLOOD_DRINKERS = ["blood_bat"] # by nature (Evolution.FORMS)
 const BY_TOUCH = ["flame", "venom", "thunder", "leech", "mana"] # mean nothing to one that shoots
 
 static var chance := 0.025 # about two on every five floors; tests of other things set it to 0
@@ -86,7 +87,7 @@ static func _draw(pool: Dictionary, enemy) -> String:
 static func fits(enemy, title: String) -> bool:
 	if enemy.enemy_id in NOT_FOR or TerrainTactics.is_key_enemy(enemy) or TrialMonsters.is_one(enemy): return false
 	if title == "swift" and int(enemy.ai_type) in STAYING: return false
-	if title in BY_TOUCH and enemy.attack_range > 1: return false
+	if title in BY_TOUCH and enemy.attack_range > 1 or title == "leech" and enemy.enemy_id in BLOOD_DRINKERS: return false
 	if title == "flame" and "ice" in enemy.resistances: return false
 	if title == "thunder" and "electric" in enemy.weaknesses: return false
 	return not ON_HIT.has(title) or not enemy.on_hit_effects.has(ON_HIT[title].keys()[0])
@@ -189,7 +190,7 @@ static func dodge(enemy) -> float: return DODGE if has(enemy, "misty") else 0.0
 
 # It has struck the player with its own hands.
 static func on_blow(main, enemy, player, dealt: int):
-	if has(enemy, "leech") and enemy.hp > 0 and enemy.hp < enemy.max_hp:
+	if (has(enemy, "leech") or enemy.enemy_id in BLOOD_DRINKERS) and enemy.hp > 0 and enemy.hp < enemy.max_hp:
 		enemy.heal(maxi(1, dealt / 2))
 		_log(main, "%s は血を吸って傷を癒した。" % enemy.enemy_name, SUFFIXES.leech.color)
 	if has(enemy, "mana") and player.mp > 0:

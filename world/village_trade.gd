@@ -114,10 +114,10 @@ static func open_shop(main, npc):
 		var gear = main.world_objects._random_gear(1 + tier * 2) if main.world_objects else null
 		if gear and gear.is_equippable(): npc.add_inventory_item(gear)
 	for item in npc.inventory_items: item.ensure_connectors()
-	npc.trade_state = {
+	npc.trade_state.merge({ # what they can teach (world/village_works.gd) stays the same
 		"purse": roundi(randi_range(role.purse[0], role.purse[1]) * (1.0 + PURSE_PER_TIER * tier)),
 		"renew_at": _now(main) + RESTOCK_TURNS,
-	}
+	}, true)
 
 # Everything they would part with now: [{item, world_item}], where world_item is
 # the thing on the floor of their home, or null for goods they carry.

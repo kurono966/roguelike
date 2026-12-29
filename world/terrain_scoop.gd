@@ -232,7 +232,7 @@ static func refusal(main, skill: Dictionary, cell: Vector2i) -> String:
 		return "" if not things_at(main, cell).is_empty() else _why_nothing(main, cell)
 	if held(main.player) != skill.throws: return "手には何もない。"
 	if cell == here: return "自分の足元には投げられない。"
-	if here.distance_to(cell) > skill.range: return "射程が足りない！"
+	if MapDefinitions.steps(here, cell) > skill.range: return "射程が足りない！"
 	if not main._visible_tiles[cell.x][cell.y] or not main._has_line_of_sight(here, cell): return "そこは見えない！"
 	if _takes(main, main.player.scooped, cell): return ""
 	var its_name = name_of(main.player.scooped)

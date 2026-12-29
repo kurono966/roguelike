@@ -319,9 +319,8 @@ static func _get_fallback_items() -> Array[BaseItem]:
 		"type": 2,
 		"shape": [Vector2i(0, 0)],
 		"dexterity": 1,
-		"desc": "[耳] 薄く大きな耳。わずかな葉擦れも聞き逃さない。\n付与スキル: 千里眼",
-		"effects": {},
-		"granted_skills": ["clairvoyance"]
+		"desc": "[耳] 薄く大きな耳。わずかな葉擦れも聞き逃さない。\n特性: 千里眼（草むらに潜む敵が、遠くからでも見える）",
+		"effects": {"clairvoyance": true}
 	}))
 	
 	# Ember Lizard Sac (Fireball)

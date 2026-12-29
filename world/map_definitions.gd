@@ -68,6 +68,13 @@ const DUNGEON_NAMES = {
 	90: "天底",
 }
 
+# How far one tile is from another, for whatever the player aims: counted in steps
+# from tile to tile, a slanting one being a step like any other. A range of 5 is
+# five of them, in every direction.
+static func steps(from: Vector2i, to: Vector2i) -> int:
+	var gap = (to - from).abs()
+	return maxi(gap.x, gap.y)
+
 static func dungeon_name(branch: int) -> String:
 	return DUNGEON_NAMES.get(branch, "未知の迷宮")
 

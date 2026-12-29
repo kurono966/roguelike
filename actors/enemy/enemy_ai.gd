@@ -106,6 +106,20 @@ static func get_flee_direction(enemy: CharacterBody2D, player_grid_pos: Vector2i
 		return flee_dirs.pick_random()
 	return Vector2.ZERO
 
+const DREAD = 6.0 # tiles: so near it runs even from someone hidden in the grass
+
+# For one in terror: every step that leads away, the longest way first. Where one
+# is barred the next will do.
+static func ways_out(enemy: CharacterBody2D, danger: Vector2i) -> Array:
+	var here = Vector2i(enemy.position / TILE_SIZE)
+	var ways = []
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var gain = Vector2(here + Vector2i(dx, dy)).distance_to(danger) - Vector2(here).distance_to(danger)
+			if gain > 0.0: ways.append([gain + randf() * 0.01, Vector2(dx, dy)])
+	ways.sort_custom(func(a, b): return a[0] > b[0])
+	return ways.map(func(way): return way[1])
+
 static func _find_nearby_grass(origin: Vector2i, map_data: Array, radius: int = 7):
 	var best_pos = null
 	var best_dist = INF

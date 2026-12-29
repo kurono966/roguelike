@@ -10,6 +10,7 @@ const EnemyDatabase = preload("res://actors/enemy/enemy_database.gd")
 const Placement = preload("res://world/placement.gd")
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
+const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
 
 # Enemy spawning
 const MAX_ENEMIES_PER_ROOM = 2
@@ -57,19 +58,30 @@ func spawn_enemies_for_floor(floor: int, branch: int, rooms: Array):
 		for i in range(enemies_in_room):
 			if randf() < CROWD.get(branch, 1.0):
 				_spawn_enemy_in_room(room)
+	if branch == MapDefinitions.TOWER: _spawn_newcomers(rooms)
 
-func _spawn_enemy_in_room(room: Rect2i):
-	if current_floor == 6: return
+# Whatever is on trial on this floor of the tower is there to be met.
+func _spawn_newcomers(rooms: Array):
+	if rooms.is_empty(): return
+	var here = main_node.get_tree().get_nodes_in_group("enemies").filter(func(e): return not e.is_queued_for_deletion()).map(func(e): return e.get("enemy_id"))
+	for id in TrialMonsters.newcomers(current_floor):
+		if id in here: continue
+		for draw in DRAWS:
+			if _spawn_enemy_in_room(rooms[randi_range(mini(1, rooms.size() - 1), rooms.size() - 1)], EnemyDatabase.get_enemy_def(id)): break
+
+# True when somebody came of it. `kind`: that one, else whatever lives here.
+func _spawn_enemy_in_room(room: Rect2i, kind := {}) -> bool:
+	if current_floor == 6: return false
 	var enemy_data = {}
 	var spawn_pos = Vector2i.ZERO
 	for draw in DRAWS:
-		enemy_data = _get_random_enemy_data()
+		enemy_data = kind if not kind.is_empty() else _get_random_enemy_data()
 		if enemy_data.is_empty():
-			return
+			return false
 		spawn_pos = _get_random_position_in_room(room, enemy_data)
 		if spawn_pos != Vector2i.ZERO: break
 	if spawn_pos == Vector2i.ZERO:
-		return
+		return false
 	
 	var enemy = EnemyScene.instantiate()
 	enemy.position = Vector2(spawn_pos) * TILE_SIZE
@@ -83,6 +95,7 @@ func _spawn_enemy_in_room(room: Rect2i):
 	enemy.add_to_group("entities")
 	
 	main_node.add_child(enemy)
+	return true
 
 func _get_random_enemy_data() -> Dictionary:
 	var depth = FurnaceHeat.depth_of(main_node)
@@ -120,17 +133,17 @@ func _get_random_position_in_room(room: Rect2i, enemy_data: Dictionary = {}) -> 
 # else somewhere along the ways. They are never just there all of a sudden: not
 # within sight of where the player enters.
 const FOLK = 3
-const OUT_OF_SIGHT = 10
 
 func _spawn_country_folk():
 	var rooms: Array = main_node._rooms
 	if rooms.is_empty(): return
 	var seen_from: Vector2i = main_node.tile_map.local_to_map(main_node.player.position) if is_instance_valid(main_node.player) else Vector2i(-99, -99)
 	var taken = Placement._taken(main_node)
+	var out_of_sight = main_node.campaign.open_sky.unseen_from()
 	for i in FOLK:
 		var around: Rect2i = rooms[randi_range(1, rooms.size() - 1)].grow(2) if rooms.size() > 1 else rooms[0].grow(12)
 		var cells = Placement._cells(main_node, around).filter(func(at): return main_node._map_data[at.x][at.y] in Placement.GROUND \
-			and not taken.has(at) and Vector2(at).distance_to(Vector2(seen_from)) >= OUT_OF_SIGHT)
+			and not taken.has(at) and Vector2(at).distance_to(Vector2(seen_from)) >= out_of_sight)
 		if cells.is_empty(): continue
 		var pos: Vector2i = cells.pick_random()
 		taken[pos] = true

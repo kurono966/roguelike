@@ -46,6 +46,37 @@ static func enhance_item(base_item: BaseItem, level: int = 1, least: int = Rarit
 	item.rarity = maxi(least, _roll_rarity(rng))
 	item.id = "%s_generated_%d" % [base_item.id, rng.randi()]
 
+	_dress(item, base_item, rng, level, prefix)
+	item.value = max(item.value, 10) * (item.rarity + 1)
+	_generate_connectors(item, rng)
+	_rebuild_name_and_description(item, base_item.name)
+	item.grid_position = Vector2i(-1, -1)
+	return item
+
+# The same piece struck anew: kind, rarity, level, shape and ports stay, what it
+# is said to be is drawn again. A plain one becomes fine. One seed, one outcome.
+static func reforged(piece: BaseItem, base_item: BaseItem, seed_value: int) -> BaseItem:
+	var rng = RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var item = base_item.duplicate(true) as BaseItem
+	item.generated_level = maxi(1, piece.generated_level)
+	item.rarity = maxi(Rarity.UNCOMMON, piece.rarity)
+	item.id = "%s_generated_%d" % [base_item.id, rng.randi()]
+	_dress(item, base_item, rng, item.generated_level)
+	item.value = max(item.value, 10) * (item.rarity + 1)
+	item.shape = piece.shape.duplicate()
+	item.connectors = piece.connectors.duplicate(true)
+	item.connectors_initialized = true
+	_rebuild_name_and_description(item, base_item.name)
+	return item
+
+# The piece itself turns into how it was to come out, and stays where it is.
+static func take_over(piece: BaseItem, made: BaseItem):
+	for property in ["id", "name", "description", "attack", "defense", "max_hp", "max_mp", "strength", "dexterity", "intelligence",
+			"value", "rarity", "prefix_name", "suffix_name", "generated_level"]: piece.set(property, made.get(property))
+	piece.effects = made.effects.duplicate(true)
+
+static func _dress(item: BaseItem, base_item: BaseItem, rng: RandomNumberGenerator, level: int, prefix: String = ""):
 	var affix_count = item.rarity
 	var wanted = PREFIXES.filter(func(affix): return affix.name == prefix)
 	if wanted.is_empty(): wanted = PREFIXES
@@ -64,11 +95,6 @@ static func enhance_item(base_item: BaseItem, level: int = 1, least: int = Rarit
 	item.defense = int(round(item.defense * quality_scale))
 	# A mage's gear is made for the mind, as a blade is for the arm.
 	if base_item.intelligence > 0: item.intelligence = int(round(item.intelligence * quality_scale))
-	item.value = max(item.value, 10) * (item.rarity + 1)
-	_generate_connectors(item, rng)
-	_rebuild_name_and_description(item, base_item.name)
-	item.grid_position = Vector2i(-1, -1)
-	return item
 
 static func _generate_connectors(item: BaseItem, rng: RandomNumberGenerator):
 	item.connectors.clear()

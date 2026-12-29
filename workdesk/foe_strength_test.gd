@@ -101,6 +101,51 @@ func run():
 	Strength.on = true
 	bare.free(); goblin.free()
 
+	# --- what armour keeps out
+	var share = 0.25
+	var at_first = true; var never_less = true; var falls = true; var light = true; var in_between = 0
+	for blow in range(1, 41):
+		for heat in [0, 3, 6]:
+			share = 0.25 + 0.01 * heat
+			var before = 0
+			for armour in range(0, 61):
+				var old = maxi(maxi(1, ceili(blow * share - 0.001)), blow - armour)
+				var late = Strength.through_armour(blow, armour, share, 10.0)
+				at_first = at_first and Strength.through_armour(blow, armour, share, 0.0) == old and absi(Strength.through_armour(blow, armour, share, 1.0) - old) <= 1
+				never_less = never_less and late >= old and late <= blow
+				if armour > 0: falls = falls and late <= before
+				if armour <= int(blow * 0.4): light = light and late == old
+				if blow == 24 and heat == 3 and armour in [18, 22, 35]: in_between = in_between * 100 + late
+				before = late
+	check("the first floors stay as they were", at_first)
+	check("late in the journey a blow is never less than before, nor more than it is", never_less)
+	check("more armour never lets more by", falls)
+	check("thin armour is worth all of itself", light)
+	check("thick armour goes on helping (24 against 18, 22 and 35)", Strength.through_armour(24, 18, 0.28, 10.0) > Strength.through_armour(24, 22, 0.28, 10.0) and Strength.through_armour(24, 22, 0.28, 10.0) > Strength.through_armour(24, 35, 0.28, 10.0), str(in_between))
+	check("but a blow it equals is not brushed off", Strength.through_armour(22, 22, 0.28, 10.0) >= 9 and Strength.through_armour(22, 22, 0.28, 0.0) == 7)
+	at(2, 4, 0); var soon = Strength.gain(main, 10, 3)[1]
+	at(2, 4, 3); var in_the_end = Strength.gain(main, 10, 3)
+	check("small fry hits harder in the last domain than by depth alone", in_the_end[1] - soon > roundi(Strength.ATTACK_PER_STAGE * 6), "%s after %s" % [in_the_end, soon])
+
+	# in a real fight, on the player and on nobody else
+	main._current_branch = 0; main.current_floor = 4; main.campaign.cores.assign([0, 2, 3])
+	var player = main.player
+	player.max_hp = 1000; player.dexterity = 44; player.link_state.clear()
+	var armour_now: int = player.defense_power
+	var here: Vector2i = main.tile_map.local_to_map(player.position)
+	for e in get_nodes_in_group("enemies"): if not e.is_queued_for_deletion(): e.free()
+	var striker = main.campaign._spawn("goblin", here + Vector2i(1, 0))
+	striker.attack_power = 24; striker.penetration_rate = 0.0; striker.hit_rate = 1.0; striker.heat = 0; striker.on_hit_effects = {}
+	player.hp = 1000; player.deep_wound = 0
+	await main._handle_attack(striker, player)
+	var expected = Strength.through_armour(24, armour_now, 0.25, Strength.stage(main))
+	check("that is what lands", 1000 - player.hp == expected and expected > 6, "%d of %d, armour %d" % [1000 - player.hp, expected, armour_now])
+	check("no more of it goes deep than a quarter", player.deep_wound == 6, str(player.deep_wound))
+	var friend = main.campaign._spawn("goblin", here + Vector2i(2, 0))
+	friend.max_hp = 500; friend.hp = 500; friend.defense = armour_now
+	await main._handle_attack(striker, friend)
+	check("others are struck as before", 500 - friend.hp == 6 or 500 - friend.hp == 24 - armour_now, str(500 - friend.hp))
+
 	# --- the keepers of the seals
 	var hp = 0
 	for cores in 4:

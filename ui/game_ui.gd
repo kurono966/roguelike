@@ -13,12 +13,13 @@ var status_ui
 var entity_list_ui
 var settings_ui
 var trade_ui
+var workshop_ui # the smith's bench and lessons, on the trade screen's frame
 var is_visible = false # Inventory visibility
 var is_skill_visible = false
 var is_status_visible = false
 var is_settings_visible = false
 var is_trade_visible: bool:
-	get: return trade_ui != null and trade_ui.visible
+	get: return (trade_ui != null and trade_ui.visible) or (workshop_ui != null and workshop_ui.visible)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -60,6 +61,8 @@ func _ready() -> void:
 	
 	trade_ui = preload("res://ui/trade_ui.gd").new()
 	add_child(trade_ui)
+	workshop_ui = preload("res://ui/workshop_ui.gd").new()
+	add_child(workshop_ui)
 	
 	print("GameUI loaded successfully")
 	
@@ -261,6 +264,9 @@ func toggle_settings():
 
 func open_trade(main, npc):
 	trade_ui.open(main, npc)
+
+func open_workshop(main, npc):
+	workshop_ui.open(main, npc)
 
 func show_dialog_menu(title: String, options: Array):
 	dialog_menu.show_dialog(title, options)

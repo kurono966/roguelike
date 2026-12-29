@@ -13,6 +13,7 @@ const SIDE_MIN_WIDTH := 200.0
 var _queue: Array[Dictionary] = []
 var _busy := false
 var _chime: AudioStreamWAV
+var _growl: AudioStreamWAV
 var _player: Node
 
 
@@ -23,9 +24,9 @@ func _ready():
 
 ## player: used to wait for the level-up jingle so the two sounds never overlap.
 ## eyebrow and hint are the small lines above and below (link reactions use their own).
-func announce(skill_name: String, description: String, player: Node = null, eyebrow: String = "SKILL ACQUIRED　—　スキル習得", hint: String = "K でスキルメニュー") -> void:
+func announce(skill_name: String, description: String, player: Node = null, eyebrow: String = "SKILL ACQUIRED　—　スキル習得", hint: String = "K でスキルメニュー", sound: String = "chime") -> void:
 	_player = player
-	_queue.append({"name": skill_name, "desc": description, "eyebrow": eyebrow, "hint": hint})
+	_queue.append({"name": skill_name, "desc": description, "eyebrow": eyebrow, "hint": hint, "sound": sound})
 	if not _busy:
 		_show_next()
 
@@ -38,7 +39,8 @@ func _show_next() -> void:
 	var entry: Dictionary = _queue.pop_front()
 	if is_instance_valid(_player) and _player.has_method("is_level_up_sound_playing") and _player.is_level_up_sound_playing():
 		await _player.level_up_audio_finished
-	_play_chime()
+	if entry.sound == "growl": _play(_growl_sound())
+	else: _play_chime()
 
 	var side := _space_beside_inventory()
 	var card := _build_card(entry, side.size.x)
@@ -143,8 +145,12 @@ func _build_card(entry: Dictionary, width := 0.0) -> PanelContainer:
 func _play_chime() -> void:
 	if _chime == null:
 		_chime = _make_chime()
+	_play(_chime)
+
+
+func _play(sound: AudioStream) -> void:
 	var audio := AudioStreamPlayer.new()
-	audio.stream = _chime
+	audio.stream = sound
 	audio.volume_db = -4.0
 	if AudioServer.get_bus_index("SFX") >= 0:
 		audio.bus = "SFX"
@@ -154,12 +160,23 @@ func _play_chime() -> void:
 	audio.play()
 
 
+## Something grows somewhere: two low notes sinking by a half step. Not loud.
+func _growl_sound() -> AudioStreamWAV:
+	if _growl == null:
+		_growl = _ring([[0.0, 155.56], [0.30, 146.83], [0.30, 220.0]], 2.4, 0.22)
+	return _growl
+
+
 ## Soft bell: a rising fifth then the octave (G5, D6, G6), sine + a quiet
 ## overtone, each note ringing out under the next. Gentle, not a fanfare.
 func _make_chime() -> AudioStreamWAV:
+	return _ring([[0.0, 783.99], [0.11, 1174.66], [0.24, 1567.98]], 3.2, 0.16)
+
+
+## notes: [when, frequency]; fade: how fast each dies away.
+func _ring(notes: Array, fade: float, level: float) -> AudioStreamWAV:
 	var rate := 44100
 	var duration := 1.4
-	var notes := [[0.0, 783.99], [0.11, 1174.66], [0.24, 1567.98]]
 	var count := int(rate * duration)
 	var data := PackedByteArray()
 	data.resize(count * 2)
@@ -171,10 +188,10 @@ func _make_chime() -> AudioStreamWAV:
 			if dt < 0.0:
 				continue
 			var attack := minf(dt / 0.006, 1.0)
-			var env := attack * exp(-dt * 3.2)
+			var env := attack * exp(-dt * fade)
 			var f: float = n[1]
 			s += env * (sin(TAU * f * dt) + 0.25 * sin(TAU * f * 2.0 * dt) * exp(-dt * 6.0))
-		s *= 0.16
+		s *= level
 		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS

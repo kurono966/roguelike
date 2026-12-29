@@ -10,6 +10,7 @@ const TurnbackStatue = preload("res://actors/enemy/turnback_statue.gd")
 const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
 const SealWardens = preload("res://world/seal_wardens.gd")
+const Evolution = preload("res://actors/enemy/evolution.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
 const CellType = MapDefinitions.CellType
 const Credit = preload("res://world/credit.gd")
@@ -32,11 +33,13 @@ func end_player_turn(action_id: String = ""):
 	var committed_action = action_id if action_id != "" else pending_action
 	var sees_enemy = false
 	if not main_node._is_on_world_map:
-		for enemy in main_node._get_visible_enemies():
+		for enemy in main_node._get_enemies_of_concern():
 			if enemy.hp > 0 and main_node._is_hostile(player, enemy):
 				sees_enemy = true
 				break
 	player.record_action(committed_action, sees_enemy)
+	# A step over open country, with nothing to fear: see Travel.
+	var on_the_road = committed_action == "move" and main_node.current_floor == 0 and not sees_enemy
 	# Check for bonus action (e.g. Speed Bonus)
 	if player and ("bonus_action_available" in player and player.bonus_action_available):
 		player.bonus_action_available = false
@@ -56,7 +59,7 @@ func end_player_turn(action_id: String = ""):
 	main_node.InLava.has_a_turn(player)
 
 	if player and player.has_method("on_turn_end"):
-		player.on_turn_end()
+		player.on_turn_end(on_the_road)
 	
 	Credit.begin_world_turn(main_node)
 	main_node._current_game_state = main_node.TurnPhase.ENEMY_TURN
@@ -64,9 +67,9 @@ func end_player_turn(action_id: String = ""):
 	var arrival_every = main_node.SPAWN_INTERVAL
 	if main_node.campaign:
 		main_node.campaign.elapsed_turns += 1
-		main_node.campaign.heat.advance()
+		if not on_the_road or player.road_steps % main_node.travel.STEPS_A_NIGHT_TURN == 0: main_node.campaign.heat.advance()
 		main_node.campaign.heroes.advance()
-		arrival_every = main_node.campaign.heat.arrival_every()
+		arrival_every = main_node.campaign.open_sky.arrivals(main_node.campaign.heat.arrival_every())
 	
 	# Periodic Enemy Spawning
 	if main_node._turn_count % arrival_every == 0:
@@ -199,6 +202,7 @@ func process_enemy_turns():
 			var waded = await main_node.InLava.wade(main_node, enemy)
 			if floor_epoch != main_node._floor_epoch: return
 			if waded: continue
+		if enemy.is_npc and main_node.campaign and main_node.campaign.open_sky.is_abed(enemy): continue
 		# Seeing you (or losing you for long enough) decides who can be ambushed.
 		TerrainTactics.update_awareness(enemy, can_actor_see(enemy, player))
 		# Drawn here by the furnace's heat: it comes to where you are until it has seen you.
@@ -235,6 +239,9 @@ func process_enemy_turns():
 			if corpse_action: continue
 		if _try_eat_grass(enemy):
 			continue
+		var went_for_the_dead = await Evolution.act(enemy, main_node)
+		if floor_epoch != main_node._floor_epoch: return
+		if went_for_the_dead: continue
 		
 		# --- Target Selection ---
 		var target_node = _get_closest_hostile(enemy)
@@ -315,11 +322,20 @@ func process_enemy_turns():
 		if move_target != null: move_target = main_node.InLava.shore_of(main_node, enemy, Vector2i(move_target))
 				
 		var flee_target = ai_decision.flee_target
+		if is_terrified:
+			move_target = null # nor back to where it saw the player last
+			flee_target = flee_target or dist_to_target <= EnemyAI.DREAD
 		
 		# Move/Wander if still valid and not acted
 		if is_instance_valid(enemy):
 			# Flee Logic
-			if not acted and flee_target:
+			if not acted and flee_target and is_terrified:
+				for way in EnemyAI.ways_out(enemy, ai_target_input):
+					moved = await main_node._try_move_character(enemy, way)
+					if floor_epoch != main_node._floor_epoch: return
+					if moved: break
+				moved = true # with its back to the wall it stays there
+			elif not acted and flee_target:
 				var flee_dir = EnemyAI.get_flee_direction(enemy, ai_target_input, main_node._map_data, main_node)
 				if flee_dir != Vector2.ZERO:
 					if enemy.skill_id == "flame_scatter":
@@ -499,7 +515,12 @@ func process_enemy_turns():
 		if floor_epoch != main_node._floor_epoch: return
 	main_node.InLava.tick(main_node)
 	if floor_epoch != main_node._floor_epoch: return
+	if main_node.campaign: main_node.campaign.open_sky.tick()
+	if floor_epoch != main_node._floor_epoch: return
+	if main_node.campaign: main_node.campaign.hordes.tick()
+	if main_node.campaign: main_node.campaign.works.tick()
 	Epithets.announce(main_node)
+	Evolution.tick(main_node)
 	HeldCreature.tick(main_node)
 
 	await start_player_turn()
@@ -539,7 +560,10 @@ func can_actor_see(actor: Node2D, target: Node2D) -> bool:
 	var origin = tile_map.local_to_map(actor.position)
 	var destination = tile_map.local_to_map(target.position)
 	var distance = Vector2(origin).distance_to(Vector2(destination))
-	var vision_range = 1.0 if actor.has_method("is_blinded") and actor.is_blinded() else 10.0
+	var open_sky = main_node.campaign.open_sky if main_node.campaign else null
+	if open_sky and open_sky.is_abed(actor): return false
+	var vision_range = 1.0 if actor.has_method("is_blinded") and actor.is_blinded() else open_sky.foe_sight(actor, destination) if open_sky else 10.0
+	if Evolution.is_eating(actor): vision_range = minf(vision_range, Evolution.ABSORBED)
 	if distance > vision_range or not main_node._has_line_of_sight(origin, destination): return false
 	# Keep existing player grass concealment for hostile observers.
 	if target == player and main_node._map_data[destination.x][destination.y] == CellType.GRASS and distance > 1.5:

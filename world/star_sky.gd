@@ -24,6 +24,10 @@ func _ready():
 	visible = false
 	get_viewport().size_changed.connect(refresh)
 
+# Pale by day and behind clouds, but never quite gone.
+func dim():
+	if _sky and campaign.open_sky: _sky.modulate.a = lerpf(1.0, 0.45, campaign.open_sky.daylight()) * (1.0 if campaign.open_sky.weather() in ["", "clear", "stars"] else 0.5)
+
 func is_due() -> bool: return campaign.in_home() and campaign.goal_lines.visible
 
 func refresh():

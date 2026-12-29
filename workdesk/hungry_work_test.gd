@@ -27,6 +27,7 @@ func key(code: int):
 # Lays a body down and sets the player to it. `reply` is called whenever the
 # question is up. Returns the turns it took and the HP it cost.
 func work(hunger: int, hp: int, reply: Callable, strength := 1) -> Dictionary:
+	main._turn_count = 1 # nobody comes along meanwhile: a wound would end the work
 	for enemy in get_nodes_in_group("enemies"): enemy.free()
 	for corpse in main.corpse_manager.corpses.duplicate(): main.corpse_manager.remove_corpse(corpse)
 	player.position = Vector2(HERE) * 32

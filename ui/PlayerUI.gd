@@ -4,6 +4,7 @@ const UIAnimations = preload("res://ui/ui_animations.gd")
 const DeepWound = preload("res://actors/deep_wound.gd")
 const StrokeGauge = preload("res://ui/stroke_gauge.gd")
 const TerrainScoop = preload("res://world/terrain_scoop.gd")
+const StarBeasts = preload("res://actors/enemy/star_beasts.gd")
 
 # Status UI references
 var status_panel: PanelContainer
@@ -540,6 +541,8 @@ func update_skill_bar(skills: Array, cooldowns: Dictionary):
 	if not skill_bar_container: return
 	var slots = skill_bar_container.get_children()
 	if slots.size() != MAX_SKILL_SLOTS: return
+	var hero = get_tree().get_first_node_in_group("player")
+	var eaten = StarBeasts.eaten_names(hero.get_parent()) if hero else [] # by a monster: their names are gone
 		
 	for i in range(MAX_SKILL_SLOTS):
 		if i >= slots.size(): break
@@ -572,6 +575,9 @@ func update_skill_bar(skills: Array, cooldowns: Dictionary):
 			else:
 				cd_overlay.visible = false
 			slot.tooltip_text = "%s\n%d キーかクリックで使う\nドラッグで別のマスと入れ替え" % [skill_data.get("name", skill_id), i + 1]
+			if skill_id in eaten:
+				name_label.text = "＿＿"
+				slot.tooltip_text = "名喰いに名を食べられた技。倒せば戻る。"
 		else:
 			name_label.text = ""
 			cd_overlay.visible = false

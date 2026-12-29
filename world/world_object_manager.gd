@@ -98,7 +98,7 @@ func _show_remembered():
 		obj.visible = out_there and obj.entry.get("discovered", false)
 		obj.set_remembered(true)
 
-# They grow and stand on the surface, but one can be carried down (TerrainScoop).
+# They stand on the surface and, a few of them, underground (VillageWorks.lay_finds).
 func _on_foot() -> bool:
 	return not main._is_on_world_map
 
@@ -118,6 +118,7 @@ func discover(obj) -> bool:
 	obj.entry["discovered"] = true
 	if obj.get_kind() in NOTABLE and not is_spent(obj):
 		_log("%sを見つけた。（Enterで%s）" % [obj.get_display_name(), Defs.DEFS[obj.get_kind()].verb], Color(0.85, 0.78, 0.55))
+		if main.travel: main.travel.come_upon(obj.get_display_name())
 	return true
 
 func is_spent(obj) -> bool:
@@ -209,6 +210,7 @@ func interact(obj) -> bool:
 	main._cancel_active_auto_movement()
 	_apply(obj)
 	if main.campaign: main.campaign.requests.on_gathered(kind)
+	if main.campaign: main.campaign.works.tell()
 	match def.mode:
 		"once":
 			obj.entry["used"] = true
@@ -263,11 +265,12 @@ func _apply(obj):
 			_give(ItemDatabase.get_random_item(depth))
 		"bones":
 			var roll = rng.randf()
-			if roll < 0.4:
+			var purse = 0.65 if main.current_floor > 0 else 0.4 # nobody comes by down there to take it
+			if roll < purse:
 				var gold = rng.randi_range(2, 8) * depth
 				player.gold += gold
 				_log("亡骸の財布に金貨%d枚が残っていた。" % gold, Color.GOLD)
-			elif roll < 0.7:
+			elif roll < purse + (0.2 if main.current_floor > 0 else 0.3):
 				_log("亡骸の荷物から使えそうな物を見つけた。", Color(0.8, 0.8, 0.7))
 				_give(ItemDatabase.get_item_by_id(BONES_LOOT[rng.randi_range(0, BONES_LOOT.size() - 1)]))
 			else:
@@ -346,6 +349,7 @@ static func _direction_text(from: Vector2i, to: Vector2i) -> String:
 
 # Farther from the starting village, richer finds.
 func _loot_depth() -> int:
+	if main.current_floor > 0: return clampi(1 + main.current_floor / 2, 1, 5)
 	var distance = Vector2(main._world_player_pos).distance_to(Vector2(main._starting_village_pos))
 	return clampi(1 + int(distance / 6.0), 1, 4)
 

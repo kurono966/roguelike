@@ -13,6 +13,7 @@ extends RefCounted
 
 const PlayerStats = preload("res://actors/player_stats.gd")
 const Frost = preload("res://actors/frost.gd")
+const Evolution = preload("res://actors/enemy/evolution.gd")
 const TerrainScoop = preload("res://world/terrain_scoop.gd")
 
 const GOOD = "good"
@@ -38,6 +39,7 @@ const ICONS = {
 	"shadow": ["  ###  ", "  ###  ", "   #   ", " ##### ", "# ### #", "  # #  ", "  # #  "],
 	"crystal": ["   #   ", "  ###  ", " ##### ", "#######", " ##### ", "  ###  ", "   #   "],
 	"link": ["###    ", "# #    ", "# ###  ", "### ###", "  ### #", "    # #", "    ###"],
+	"eating": ["#######", "# # # #", "       ", "       ", " # # # ", "#######", " ##### "],
 	"swim": ["   #   ", "   #   ", "  ###  ", " ##### ", "#######", "#######", " ##### "],
 }
 
@@ -87,6 +89,9 @@ static func of_creature(creature, main = null) -> Array:
 	if main != null and "_is_on_world_map" in main and not main._is_on_world_map: _ground(creature, main, out)
 	if "flame_charge" in creature and creature.enemy_id == "candle_eater" and creature.flame_charge > 0:
 		_add(out, "flame_charge", "蓄火", GOOD, "攻+%d" % (creature.flame_charge * 2), "飲み込んだ火の数だけ攻撃力が上がっている。", -1, "burn")
+	if Evolution.is_eating(creature):
+		var form = EnemyDatabase.get_enemy_def(Evolution.next_by_eating(creature)).get("name", "")
+		_add(out, "eating", "食事中", GOOD, "%sに進化" % form, "死体を食べている。食べ終わると%sに進化する。近くまで気づかれにくく、攻撃すれば手を止める。" % form, Evolution.turns_left(creature))
 	if "titles" in creature and creature.titles.get("raging", false):
 		_add(out, "raging", "激昂", GOOD, "攻1.5倍", "傷ついて荒れ狂っている。", -1, "might")
 	if creature.enemy_id == "turnback_statue" and creature.noticed_player:

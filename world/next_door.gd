@@ -56,6 +56,10 @@ func _hidden_in_grass(at: Vector2i, step: Vector2i) -> bool:
 	var gap = (at - main.tile_map.local_to_map(main.player.position)).abs()
 	return maxi(gap.x, gap.y) > 1
 
+# What was kept of that land is no longer what it was.
+func forget(area: Vector2i):
+	if _areas.has(area - _from): _drop(area - _from)
+
 func _clear():
 	for step in _areas.keys(): _drop(step)
 

@@ -14,7 +14,7 @@ const PARTS = {
 }
 const NEW = {
 	"mantis_sickle": {"name": "大カマキリの鎌", "stats": {"attack": 3}, "effects": {"penetration_bonus": 0.15}, "skills": [], "size": [2, 3, 4]},
-	"bat_ear": {"name": "大コウモリの耳", "stats": {"dexterity": 1}, "effects": {}, "skills": ["clairvoyance"], "size": [1, 1, 1]},
+	"bat_ear": {"name": "大コウモリの耳", "stats": {"dexterity": 1}, "effects": {"clairvoyance": true}, "skills": [], "size": [1, 1, 1]},
 	"ember_sac": {"name": "火の粉トカゲの火袋", "stats": {"intelligence": 1}, "effects": {}, "skills": ["fireball"], "size": [1, 2, 2]},
 	"kuragen_tentacle": {"name": "クラゲンの触腕", "stats": {"dexterity": 1}, "effects": {"can_swim": true}, "skills": ["water_gun"], "size": [2, 1, 2]},
 }
@@ -114,6 +114,9 @@ func check_data():
 	for id in PARTS: if EnemyDatabase.get_enemy_def(id).get("butcher_part", "") != PARTS[id]: wrong.append(id)
 	check("each of the eleven has its part", wrong.is_empty(), str(wrong))
 	var others = EnemyDatabase._get_enemy_map().keys().filter(func(id): return not PARTS.has(id) and EnemyDatabase.get_enemy_def(id).has("butcher_part"))
+	# What one of them has evolved into is still cut up for the same part.
+	var line = load("res://actors/enemy/evolution.gd").BY_EATING
+	others = others.filter(func(id): return not PARTS.get(line.find_key(id), "none") == EnemyDatabase.get_enemy_def(id).butcher_part)
 	check("and nobody else has one", others.is_empty(), str(others))
 
 	# Exported builds only have the table in the script, so the two must agree.
@@ -269,10 +272,18 @@ func check_ear():
 	wear(["bat_ear"])
 	main._update_entity_visibility()
 	check("the ear finds what hides in the grass", hidden and lurker.visible and main.visibility_manager.is_entity_visible_to_player(lurker), "%s %s" % [hidden, lurker.visible])
-	logs.log_history.clear()
-	var state = main._current_game_state
-	player.use_skill("clairvoyance")
-	check("using it only says that it always works", said("いつも働いている") and main._current_game_state == state)
+	# A trait like swimming, not a skill: no key, no place in the list.
+	var Traits = load("res://actors/traits.gd")
+	check("it is a trait and no skill", player.has_clairvoyance and not "clairvoyance" in player.known_skills and not "clairvoyance" in player.shortcuts and SkillDatabase.get_skill_by_id("clairvoyance").is_empty())
+	check("it stands among the traits", Traits.lent(player) == ["clairvoyance"], str(Traits.lent(player)))
+	check("and in the comparison of gear", "千里眼" in " ".join(GearSwap.facts(ItemDatabase.get_item_by_id("bat_ear"))) and not "技「" in " ".join(GearSwap.facts(ItemDatabase.get_item_by_id("bat_ear"))))
+	# An ear from an older save.
+	var saver = root.get_node("SaveManager")
+	var kept = saver._serialize_item(ItemDatabase.get_item_by_id("bat_ear"))
+	kept.merge({"effects": {}, "granted_skills": ["clairvoyance"], "description": "[耳] 薄く大きな耳。\n付与スキル: 千里眼"}, true)
+	var old_ear = main._deserialize_item(kept)
+	check("an ear from an older save is the same", old_ear.effects.get("clairvoyance", false) and old_ear.granted_skills.is_empty() and old_ear.description.count("特性: 千里眼") == 1 and not "付与スキル" in old_ear.description, str([old_ear.effects, old_ear.granted_skills, old_ear.description]))
+	check("and stays so when saved again", main._deserialize_item(saver._serialize_item(old_ear)).description == old_ear.description)
 	wear([])
 	main._update_entity_visibility()
 	check("without it they are lost again", not lurker.visible)

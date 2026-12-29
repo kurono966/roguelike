@@ -43,7 +43,7 @@ func refusal(skill: Dictionary, cell: Vector2i) -> String:
 	if skill.id == RECALL: return "根付いていて使えない！" if main.player.has_status_effect("rooted") else ""
 	var here: Vector2i = _player_cell()
 	if not main._is_grid_in_bounds(cell): return "そこには使えない。"
-	if here.distance_to(cell) > skill.range: return "射程が足りない！"
+	if MapDefinitions.steps(here, cell) > skill.range: return "射程が足りない！"
 	if not main._visible_tiles[cell.x][cell.y] or not main._has_line_of_sight(here, cell): return "そこは見えない！"
 	if main._map_data[cell.x][cell.y] in TerrainTactics.SOLID: return "そこには使えない。"
 	return ""

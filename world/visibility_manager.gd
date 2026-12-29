@@ -18,7 +18,7 @@ const CellType = MapDefinitions.CellType
 const MAP_WIDTH = MapDefinitions.MAP_WIDTH
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT
 const TILE_SIZE = MapDefinitions.TILE_SIZE
-const FOV_RADIUS = 8
+const FOV_RADIUS = 8 # below ground; out on the surface the hour and the weather decide (OpenSky)
 const STEAM_FOV_RADIUS = 3
 var current_fov_radius = FOV_RADIUS
 
@@ -39,7 +39,9 @@ func calculate_fov(is_preview: bool = false):
 	if not is_instance_valid(player):
 		return
 	var player_grid_pos = tile_map.local_to_map(player.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0))
-	current_fov_radius = STEAM_FOV_RADIUS if steam_tiles.has(player_grid_pos) else FOV_RADIUS
+	var open_sky = main_node.campaign.open_sky if "campaign" in main_node and main_node.campaign else null
+	var reach = open_sky.sight() if open_sky else FOV_RADIUS
+	current_fov_radius = mini(STEAM_FOV_RADIUS, reach) if steam_tiles.has(player_grid_pos) else reach
 	
 	# Reset visibility
 	for x in range(MAP_WIDTH):
@@ -78,6 +80,14 @@ func calculate_fov(is_preview: bool = false):
 				visible_tiles[x][y] = true
 				explored_tiles[x][y] = true
 
+	# At night a fire or a lamp shows from afar what stands round it.
+	if open_sky and not steam_tiles.has(player_grid_pos):
+		for cell in open_sky.look_for_lights(player_grid_pos):
+			if visible_tiles[cell.x][cell.y] or player_grid_pos.distance_to(cell) > open_sky.FAR: continue
+			if main_node._has_line_of_sight(player_grid_pos, cell):
+				visible_tiles[cell.x][cell.y] = true
+				explored_tiles[cell.x][cell.y] = true
+
 	update_entity_visibility()
 
 func _is_in_bounds(pos: Vector2i) -> bool:
@@ -108,14 +118,14 @@ func is_entity_visible_to_player(entity: Node2D) -> bool:
 	if grid_pos.x >= 0 and grid_pos.x < MAP_WIDTH and grid_pos.y >= 0 and grid_pos.y < MAP_HEIGHT:
 		var is_visible = visible_tiles[grid_pos.x][grid_pos.y]
 		
-		# 草むらのステルス判定: 隣接していない、かつ「千里眼」スキルがない場合は敵を非表示にする
-		if is_visible and map_data[grid_pos.x][grid_pos.y] == CellType.GRASS:
+		# 草むらのステルス判定: 隣接していない、かつ「千里眼」の特性がない場合は敵を非表示にする
+		# (a pack is too many to lie hidden, see Hordes)
+		if is_visible and map_data[grid_pos.x][grid_pos.y] == CellType.GRASS and not ("horde" in entity and not entity.horde.is_empty()):
 			if entity.is_in_group("enemies"):
 				var player_grid_pos = tile_map.local_to_map(player.position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0))
 				var dist_x = abs(grid_pos.x - player_grid_pos.x)
 				var dist_y = abs(grid_pos.y - player_grid_pos.y)
 				
-				var has_special_skill = ("known_skills" in player and player.known_skills.has("clairvoyance"))
 				
 				# 草むらの認識距離判定
 				var max_recognition_dist = 1
@@ -124,7 +134,7 @@ func is_entity_visible_to_player(entity: Node2D) -> bool:
 					max_recognition_dist = 3
 				
 				if dist_x > max_recognition_dist or dist_y > max_recognition_dist:
-					if not has_special_skill:
+					if not player.has_clairvoyance:
 						is_visible = false
 		return is_visible
 	return false

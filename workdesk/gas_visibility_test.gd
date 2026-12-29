@@ -13,27 +13,33 @@ func _initialize():
 func active_gases() -> Array:
 	return get_nodes_in_group("gas_overlays").filter(func(node): return not node.is_queued_for_deletion())
 
-# Which sides of its tile the rim runs along; "+" is a mere corner.
+# Which sides of its tile the rim runs along; "+" is a mere corner, small letters
+# are the sides where it is dotted.
 func rims(main, at: Vector2i) -> String:
 	main._draw_map()
 	for overlay in active_gases():
-		if not overlay.has_meta("rims") or Vector2i(overlay.position / 32) != at: continue
+		if Vector2i(overlay.position / 32) != at: continue
+		var rim_node = overlay.get_node_or_null("Rim")
+		check((rim_node != null) == not (overlay.get_meta("rims") + overlay.get_meta("dotted")).is_empty(), "What is rimmed has a rim to blink")
+		if rim_node: check("TIME" in rim_node.material.shader.code and overlay.material != rim_node.material, "The rim blinks by the clock, the haze stays")
 		var sides = ""
 		for rim in overlay.get_meta("rims"):
 			if rim.size.x == rim.size.y: sides += "+"
 			elif rim.size.x == 32: sides += "N" if rim.position.y == 0 else "S"
 			else: sides += "W" if rim.position.x == 0 else "E"
 			check(Rect2(0, 0, 32, 32).encloses(rim), "The rim must stay on the tile that has the gas")
+		for rim in overlay.get_meta("dotted"):
+			if rim.size.x == 32: sides += "n" if rim.position.y == 0 else "s"
+			else: sides += "w" if rim.position.x == 0 else "e"
 		return sides
 	return "none"
 
-func check_rims(main):
+func check_rims(main, gas: Dictionary):
 	for x in range(20, 32):
 		for y in range(20, 32):
 			main._map_data[x][y] = main.CellType.FLOOR
 			main._visible_tiles[x][y] = true
 			main._explored_tiles[x][y] = true
-	var gas = main._poison_gas_tiles
 	var lay = func(tiles: Array):
 		gas.clear()
 		for at in tiles: gas[at] = {"density": 1, "turns_remaining": 5}
@@ -53,10 +59,16 @@ func check_rims(main):
 	lay.call([a])
 	var without = rims(main, a)
 	lay.call([a, a + r])
-	check(without == "NSW" and rims(main, a) == without, "Gas out of sight is given away: %s %s" % [without, rims(main, a)])
+	check(without == "NSWe" and rims(main, a) == without, "Gas out of sight is given away: %s %s" % [without, rims(main, a)])
+	# From within a cloud that hides what lies behind it, the rim still closes.
+	main._visible_tiles[24][25] = false
+	lay.call([a - r, a, a + r])
+	check(rims(main, a) == "NSew", "The outline has a gap: " + rims(main, a))
+	main._visible_tiles[24][25] = true
 	main._map_data[26][25] = main.CellType.WALL
 	lay.call([a])
 	check(rims(main, a) == "NESW", "A wall that is known ends the cloud: " + rims(main, a))
+	gas.clear()
 
 func run_test():
 	var main = load("res://world/main.tscn").instantiate()
@@ -87,16 +99,23 @@ func run_test():
 			main._draw_map()
 		var overlays = active_gases()
 		check(overlays.size() == 3, "Both renderers must draw grass/floor gas and steam, hiding unseen gas")
-		var poison = overlays.filter(func(node): return node.has_meta("rims"))
-		check(poison.size() == 2, "Only the poison has a rim")
-		for overlay in poison:
+		check(overlays.filter(func(node): return node.get_meta("gas") == "poison").size() == 2, "Two tiles of poison, one of steam")
+		for overlay in overlays:
 			var at = Vector2i(overlay.position / 32)
-			check(overlay.position == Vector2(at) * 32 and main._poison_gas_tiles.has(at), "The haze must lie exactly on its tile")
+			var tiles = main._poison_gas_tiles if overlay.get_meta("gas") == "poison" else main._steam_tiles
+			check(overlay.position == Vector2(at) * 32 and tiles.has(at), "The haze must lie exactly on its tile")
 			check(overlay.material.light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED, "The haze must be as plain in the dark")
 		for overlay in overlays:
 			check(overlay.z_index > 1 and overlay.z_index < 4, "Gas must render above grass and below items")
 			check(overlay.position != Vector2(27, 25) * 32, "Unseen gas leaked")
-	check_rims(main)
+	main._poison_gas_tiles.clear()
+	main._steam_tiles.clear()
+	check_rims(main, main._poison_gas_tiles)
+	check_rims(main, main._steam_tiles)
+	for tiles in [main._poison_gas_tiles, main._steam_tiles]: tiles[Vector2i(22, 22)] = {"density": 1, "turns_remaining": 5}
+	main._draw_map()
+	var turns = active_gases().map(func(node): return node.get_node("Rim").material.get_shader_parameter("late"))
+	check(turns.size() == 2 and turns[0] != turns[1], "Where two gases mix their rims light up by turns: %s" % [turns])
 	main._poison_gas_tiles.clear()
 	main._steam_tiles.clear()
 	main._draw_map()

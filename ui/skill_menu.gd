@@ -198,7 +198,7 @@ func _on_skill_selected(index: int):
 			txt += "回復量: %d\n" % skill.heal_amount
 	
 	if skill.get("range", 0) > 0:
-			txt += "射程: %d\n" % skill.range
+			txt += "射程: %dマス\n" % skill.range
 	
 	# ドラッグ操作の説明を追記
 	txt += "\n[color=gray][右下のショートカットへドラッグして、好きなキーに置ける][/color]"
@@ -220,10 +220,6 @@ func _on_skill_selected(index: int):
 		can_use = false
 		var turns = player_ref.skill_cooldowns[selected_skill_id]
 		status_msg += "[color=gray]クールダウン中 (あと%dターン)[/color]\n" % turns
-
-	if skill.type == "passive":
-		can_use = false
-		status_msg += "[color=gray]使わなくても、いつも働いている[/color]\n"
 
 	if skill.get("requires_water", false):
 		var on_water: bool = player_ref.get("is_on_water") == true

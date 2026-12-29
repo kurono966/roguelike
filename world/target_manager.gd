@@ -14,6 +14,7 @@ var line_mode = false # For raycasts like wands/arrows
 var aoe_radius = 0 # For explosions
 var targeting_look: bool = false
 var targeting_talk: bool = false
+var targeting_travel: bool = false # looking over the world map for somewhere to go (Travel)
 
 # Cursor
 var keyboard_target_grid = Vector2i.ZERO
@@ -119,15 +120,16 @@ func start_targeting(source_position: Vector2, range_val: int, item=null, skill_
 	# Auto-target nearest visible enemy
 	var enemies = get_tree().get_nodes_in_group("enemies")
 	var nearest_enemy = null
-	var min_dist_sq = 999999.0
+	var min_dist = INF
 	
 	for enemy in enemies:
 		if is_instance_valid(enemy) and main_node.has_method("_can_player_recognize_entity") and main_node._can_player_recognize_entity(enemy):
 			var e_grid = tile_map.local_to_map(enemy.position)
-			var d_sq = Vector2(player_grid).distance_squared_to(Vector2(e_grid))
+			# By steps, as the range is; of several as near the one straight ahead.
+			var dist = MapDefinitions.steps(player_grid, e_grid) * 1000 + player_grid.distance_squared_to(e_grid)
 			
-			if d_sq < min_dist_sq:
-				min_dist_sq = d_sq
+			if dist < min_dist:
+				min_dist = dist
 				nearest_enemy = enemy
 	
 	if nearest_enemy:
@@ -140,6 +142,7 @@ func start_targeting(source_position: Vector2, range_val: int, item=null, skill_
 	
 
 func start_look_targeting(source_position: Vector2):
+	targeting_travel = false
 	targeting_look = true
 	source_pos = source_position
 	
@@ -212,6 +215,7 @@ func start_talk_targeting(source_position: Vector2):
 
 func cancel_targeting():
 	view_center = null
+	targeting_travel = false
 	targeting_item = null
 	targeting_skill = null
 	targeting_look = false
@@ -264,7 +268,7 @@ func _update_visuals():
 	cursor_sprite.modulate = Color(1.0, 0.35, 0.35, 0.8) if out_of_range else Color.WHITE
 	range_label.visible = is_attack_targeting()
 	range_label.position = target_pixel_pos + Vector2(20, -38)
-	range_label.text = "%s  %.1f / %d" % ["射程外" if out_of_range else "射程内", get_target_distance(), targeting_range]
+	range_label.text = "%s  %d / %dマス" % ["射程外" if out_of_range else "射程内", get_target_distance(), targeting_range]
 	if targeting_skill is Dictionary:
 		var mp_cost = int(targeting_skill.get("mp_cost", 0))
 		var hp_cost = int(targeting_skill.get("hp_cost", 0))
@@ -280,7 +284,9 @@ func _update_visuals():
 		range_label.text += "\n効果範囲 %d×%dマス" % [aoe_radius * 2 + 1, aoe_radius * 2 + 1]
 	if targeting_skill is Dictionary and targeting_skill.has("delay"):
 		range_label.text += "\n%dターン後に発動" % targeting_skill.delay
-	if line_mode and main_node._is_grid_in_bounds(keyboard_target_grid) and main_node._visible_tiles[keyboard_target_grid.x][keyboard_target_grid.y] and not main_node._has_line_of_sight(tile_map.local_to_map(source_pos), keyboard_target_grid):
+	var set_down = targeting_skill is Dictionary and targeting_skill.has("delay")
+	var needs_sight = line_mode or targeting_skill is Dictionary and targeting_skill.get("type", "") == "point" and not set_down and main_node.place_art(targeting_skill) == null
+	if needs_sight and main_node._is_grid_in_bounds(keyboard_target_grid) and main_node._visible_tiles[keyboard_target_grid.x][keyboard_target_grid.y] and not main_node._has_line_of_sight(tile_map.local_to_map(source_pos), keyboard_target_grid):
 		range_label.text += "\n見通しなし · 射線を確認"
 	var turned = main_node.CrystalWard.warning(main_node, targeting_skill, keyboard_target_grid, aoe_radius) if targeting_skill is Dictionary and not out_of_range else ""
 	if turned != "": range_label.text += "\n" + turned
@@ -290,6 +296,9 @@ func _update_visuals():
 	if art != null and not out_of_range:
 		why = art.refusal(main_node, targeting_skill, keyboard_target_grid)
 		range_label.text += "\n" + (why if why != "" else art.promise(main_node, targeting_skill, keyboard_target_grid))
+	elif set_down and not out_of_range:
+		why = main_node.campaign.arts.refusal(targeting_skill, keyboard_target_grid)
+		if why != "": range_label.text += "\n" + why
 	# The tooltip opens right below: further lines go upwards, not under it.
 	range_label.position.y -= maxi(0, range_label.text.count("\n") - 1) * (range_label.get_line_height() + range_label.get_theme_constant("line_spacing"))
 	range_label.add_theme_color_override("font_color", Color("ffaca6") if out_of_range or insufficient_resources or why != "" or turned != "" else Color("d0ffdb"))
@@ -378,12 +387,8 @@ func _update_visuals():
 func is_attack_targeting() -> bool:
 	return not targeting_look and not targeting_talk and (targeting_item != null or targeting_skill != null)
 
-func get_target_distance() -> float:
-	# A reach of 1 means next to you, corners included.
-	if targeting_range == 1:
-		var gap = (keyboard_target_grid - tile_map.local_to_map(source_pos)).abs()
-		return maxi(gap.x, gap.y)
-	return Vector2(tile_map.local_to_map(source_pos)).distance_to(Vector2(keyboard_target_grid))
+func get_target_distance() -> int:
+	return MapDefinitions.steps(tile_map.local_to_map(source_pos), keyboard_target_grid)
 
 func is_target_out_of_range() -> bool:
 	return is_attack_targeting() and get_target_distance() > targeting_range

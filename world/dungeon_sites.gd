@@ -22,7 +22,7 @@ const COUNT = 5
 # The tower stands apart from the five: a detour near home for whoever likes.
 const TOWER = MapDefinitions.TOWER
 const TOWER_WITHIN = 12
-# Steps from home. A step on the world map costs a fortieth of a full stomach.
+# Lands from home. To walk through one takes about fifty steps and a fortieth of a full stomach (Travel).
 const NEAREST = 7
 const FIRST_WITHIN = 13
 const FARTHEST = 26

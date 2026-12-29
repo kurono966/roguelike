@@ -211,17 +211,6 @@ func check_map_key():
 	var held = get_nodes_in_group("npcs").filter(func(n): return not n.is_queued_for_deletion() and main.tile_map.local_to_map(n.position) == spot + Vector2i(0, -3))
 	check("... and whoever could not move still held", held.size() == 1 and held[0].status_effects.has("paralyze"))
 
-	await press(KEY_M)
-	var there = Vector2i.ZERO
-	for step in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
-		if main._try_move_character(main.player, Vector2(step)):
-			there = area + step
-			break
-	await create_timer(0.3).timeout
-	await press(KEY_M)
-	check("after travelling it opens onto the land arrived at", not main._is_on_world_map and main._world_player_pos == there)
-	check("... in its midst, on open ground", not main._map_data[here().x][here().y] in STOPS and Vector2(here()).distance_to(Vector2(main._rooms[0].get_center())) < 6)
-
 	main.current_floor = 2
 	await press(KEY_M)
 	check("in a dungeon there is nothing to open", not main._is_on_world_map)

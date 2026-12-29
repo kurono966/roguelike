@@ -405,7 +405,7 @@ func has_overworld_preview_line_of_sight(from_grid: Vector2i, to_grid: Vector2i)
 	return true
 
 func is_overworld_preview_visible(player_grid: Vector2i, tile_coords: Vector2i) -> bool:
-	if (tile_coords - player_grid).length() > main_node.FOV_RADIUS:
+	if (tile_coords - player_grid).length() > main_node.visibility_manager.current_fov_radius:
 		return false
 	return has_overworld_preview_line_of_sight(player_grid, tile_coords)
 

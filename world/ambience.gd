@@ -24,6 +24,12 @@ const ACCENTS = {
 	"wild": [["crickets"], 3.0, 9.0],
 	"village": [["crickets"], 6.0, 14.0],
 	"world": [[], 0.0, 0.0],
+	"wild_day": [["bird", "bird", "rustle"], 7.0, 18.0],
+	"village_day": [["bird"], 9.0, 22.0],
+	"rain": [["drip"], 6.0, 14.0],
+	"storm": [["rumble"], 14.0, 30.0],
+	"sand": [[], 0.0, 0.0],
+	"still": [[], 0.0, 0.0], # fog and snow swallow the small sounds
 }
 
 static var _beds := {}
@@ -113,6 +119,26 @@ static func kind_for(main) -> String:
 		4: return "fire"
 		5, 90: return "crystal"
 	return "cave"
+
+# The same out on the surface, by the hour and the weather: crickets at night,
+# birds by day, rain on everything.
+static func air_for(main) -> String:
+	var place = kind_for(main)
+	if not place in ["wild", "village"] or not main.campaign: return place
+	var sky = main.campaign.open_sky
+	match sky.weather():
+		"rain", "storm", "sand": return sky.weather()
+		"fog", "snow": return "still"
+	return place if sky.phase() in ["night", "evening"] else place + "_day"
+
+# Close by: lightning has struck.
+func thunder():
+	if not _enabled: return
+	_accent_player.stream = _accent("rumble")
+	_accent_player.pitch_scale = 1.15
+	_accent_player.volume_db = -7.0
+	_accent_player.play()
+	_accent_timer = _next_gap()
 
 func set_kind(new_kind: String):
 	if new_kind == kind or not _enabled: return
@@ -231,8 +257,8 @@ static func _bed_generator(kind_name: String) -> Callable:
 	var s = {"brown": 0.0, "lp": 0.0, "lp2": 0.0, "b0": 0.0, "b1": 0.0, "b2": 0.0, "crackle": 0.0}
 	var gen: Callable
 	match kind_name:
-		"world", "wild", "village":
-			var strength = {"world": 1.0, "wild": 0.8, "village": 0.55}[kind_name]
+		"world", "wild", "village", "wild_day", "village_day", "sand", "still":
+			var strength = {"world": 1.0, "wild": 0.8, "village": 0.55, "wild_day": 0.8, "village_day": 0.55, "sand": 1.7, "still": 0.35}[kind_name]
 			gen = func(_i, t):
 				var w = rng.randf_range(-1.0, 1.0)
 				s.b0 = 0.99765 * s.b0 + w * 0.0990460
@@ -243,6 +269,17 @@ static func _bed_generator(kind_name: String) -> Callable:
 				var gust = 0.55 + 0.25 * sin(t * TAU / 8.0) + 0.2 * sin(t * TAU / 2.6 + 1.3)
 				s.lp += (pink - s.lp) * (0.05 + 0.12 * gust)
 				return s.lp * gust * 1.6 * strength
+		"rain", "storm":
+			var heavy = 1.0 if kind_name == "storm" else 0.62
+			gen = func(_i, t):
+				# A soft hiss without the lowest and the highest, and single drops close by.
+				var w = rng.randf_range(-1.0, 1.0)
+				s.lp += (w - s.lp) * 0.45
+				s.lp2 += (s.lp - s.lp2) * 0.06
+				if rng.randf() < 0.004: s.crackle = rng.randf_range(0.10, 0.22)
+				s.crackle *= 0.86
+				var swell = 0.86 + 0.14 * sin(t * TAU / 8.0)
+				return ((s.lp - s.lp2) * 0.30 * swell + w * s.crackle) * heavy
 		"fire":
 			gen = func(_i, t):
 				var w = rng.randf_range(-1.0, 1.0)
@@ -315,6 +352,28 @@ static func _accent(name: String) -> AudioStreamWAV:
 			for i in n:
 				var t = float(i) / RATE_HI
 				out[i] = (sin(TAU * 2093.0 * t) * 0.6 + sin(TAU * 3136.0 * t) * 0.3 + sin(TAU * 4186.0 * t) * 0.15) * exp(-t * 3.2) * minf(1.0, t * 200.0) * 0.5
+		"bird":
+			# Two or three short notes, falling.
+			var n = int(RATE_HI * 0.8)
+			out.resize(n)
+			for note in 3:
+				var start = int(RATE_HI * note * 0.21)
+				var phase = 0.0
+				for k in int(RATE_HI * 0.12):
+					if start + k >= n: break
+					var t = float(k) / RATE_HI
+					phase += TAU * (3300.0 - note * 280.0 - 5200.0 * t) / RATE_HI
+					out[start + k] = sin(phase) * sin(PI * t / 0.12) * 0.28
+		"rumble":
+			var n = int(RATE_HI * 2.6)
+			out.resize(n)
+			var lp = 0.0
+			var lp2 = 0.0
+			for i in n:
+				var t = float(i) / RATE_HI
+				lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.035
+				lp2 += (lp - lp2) * 0.10
+				out[i] = lp2 * 7.0 * minf(1.0, t * 14.0) * exp(-t * 1.5) * (0.7 + 0.3 * sin(t * TAU * 2.1))
 		"crickets":
 			# Two short trills of a field cricket.
 			var n = int(RATE_HI * 0.9)

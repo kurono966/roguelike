@@ -212,6 +212,7 @@ func _write_player(config: ConfigFile, player, gs):
 	
 	config.set_value("player", "equipment", {"items": eq_items})
 	config.set_value("player", "bag", {"items": bag_items})
+	config.set_value("player", "bag_columns", player.equipment_component.bag_data.size.x if "equipment_component" in player and player.equipment_component else 10)
 
 func _summarize(player, main, gs) -> Dictionary:
 	var place = "世界地図"

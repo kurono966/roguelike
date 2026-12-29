@@ -49,7 +49,7 @@ func run():
 	var colors = Look.colors_of(90)
 	check("blue under foot and in the walls", [Look.FLOOR, Look.WALL].all(func(kind): return colors[kind].z > colors[kind].y and colors[kind].y > colors[kind].x), str([colors[Look.FLOOR], colors[Look.WALL]]))
 	var light = main._area_lighting()
-	check("lit in pale blue, as bright as everywhere", light.all(func(c): return c.b > c.g and c.g > c.r) and absf(light[1].get_luminance() - main.VISION_LIGHT_COLOR.get_luminance()) < 0.03, str(light))
+	check("lit in pale blue, as bright as everywhere", light.slice(0, 2).all(func(c): return c.b > c.g and c.g > c.r) and light[2] == main.VISION_LIGHT_ENERGY and absf(light[1].get_luminance() - main.VISION_LIGHT_COLOR.get_luminance()) < 0.03, str(light))
 	check("the sound is the quiet one of the crystals", Ambience.kind_for(main) == "crystal")
 	var dust = AreaMotes.KINDS.nadir
 	check("star dust in the air, not half as much as sparks", AreaMotes.kind_for(main) == "nadir" and main.motes.kind == "nadir" and dust.density <= AreaMotes.KINDS.fire.density * 0.5 and dust.color.b >= dust.color.r and dust.to.b > dust.to.r)

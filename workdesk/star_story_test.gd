@@ -56,7 +56,7 @@ func run():
 	check("the font has every letter of it", missing.is_empty(), str(missing.keys()))
 	check("the help too tells the new story", "天底（てんてい）" in told and "夜の深さ" in words(ui.help_ui) and old_in(words(ui.help_ui)).is_empty(), str(old_in(words(ui.help_ui))))
 	check("the keepers and the star have their names", EnemyDatabase.get_enemy_def("seal_warden_0").name == "礎の星守" and EnemyDatabase.get_enemy_def("furnace_guardian").name == "名なし星" and EnemyDatabase.get_enemy_def("warden_sprout").name == "星守の若芽")
-	check("the residents are still known by theirs", ResidentLore.ROLE_BY_NAME.size() == 4 and ResidentLore.TOPICS.values().all(func(topics): return topics.all(func(topic): return topic.line != "" and topic.note.count("。") == 1)))
+	check("the residents are still known by theirs", ResidentLore.ROLE_BY_NAME.size() == 5 and ResidentLore.TOPICS.values().all(func(topics): return topics.all(func(topic): return topic.line != "" and topic.note.count("。") == 1)))
 
 	# --- the journal, from the first day to the last
 	for state in [[[], false, false], [[0, 2, 3], false, false], [[0, 2, 3], true, false], [[0, 2, 3], true, true]]:

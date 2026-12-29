@@ -2,14 +2,16 @@ extends RefCounted
 
 # Monsters on trial. They live in the tower (DungeonSites.TOWER) and nowhere
 # else until it is settled which of them the real dungeons get. Everything about
-# them is in this file. To take one into the game, add its id to a pool in
-# EnemyDatabase.SPAWN_TABLES; to drop one, take it out of FLOORS and KINDS.
+# them is in this file and in StarBeasts, which has the ways of the later eight.
+# To take one into the game, add its id to a pool in EnemyDatabase.SPAWN_TABLES;
+# to drop one, take it out of FLOORS and KINDS.
 #
 # Each has one way of its own and one answer to it. What one of them is doing
 # lives in `enemy.warden`, as with the keepers, so it is kept in saves.
 
 const C := MapDefinitions.CellType
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
+const StarBeasts = preload("res://actors/enemy/star_beasts.gd")
 
 const MOCHI := "splitting_mochi"
 const MIRROR := "mirror_walker"
@@ -20,6 +22,15 @@ const COUNTER := "counting_oni"
 const SHIELD := "shield_hand"
 const TIDE := "tide_caller"
 const WEAVER := "path_weaver"
+# Out of the star surveyors' world (StarBeasts).
+const CHART := "chart_eater"
+const SHOOTING := "shooting_star"
+const COMPASS := "mad_compass"
+const TWIN := "twin_star"
+const FALLING := "falling_star"
+const NAMER := "name_eater"
+const SURVEYOR := "lost_surveyor"
+const HEAVY := "heavy_star"
 
 const KINDS := {
 	MOCHI: {"name": "裂け餅", "hp": 26, "atk": 5, "def": 0, "exp": 8, "weak": ["fire"], "loot": {"gummy": 0.3}, "color": Color(0.93, 0.86, 0.72)},
@@ -31,10 +42,22 @@ const KINDS := {
 	SHIELD: {"name": "庇い手", "hp": 46, "atk": 5, "def": 6, "exp": 18, "weak": ["electric"], "resist": ["pierce"], "loot": {"round_shield": 0.08}, "color": Color(0.48, 0.62, 0.92)},
 	TIDE: {"name": "潮呼び", "hp": 36, "atk": 7, "def": 2, "exp": 18, "swim": true, "weak": ["electric"], "resist": ["water"], "loot": {"ether": 0.15}, "color": Color(0.24, 0.66, 0.86)},
 	WEAVER: {"name": "道編み", "hp": 38, "atk": 9, "def": 1, "exp": 16, "weak": ["fire"], "loot": {"gummy": 0.3}, "color": Color(0.60, 0.80, 0.30)},
+	CHART: {"name": "図喰い", "hp": 18, "atk": 4, "def": 0, "exp": 9, "weak": ["fire"], "loot": {"scroll_mapping": 0.12}, "color": Color(0.74, 0.76, 0.50)},
+	SHOOTING: {"name": "流れ星", "hp": 9, "atk": 0, "def": 2, "exp": 30, "loot": {"golden_gummy": 0.2, "silver_gummy": 0.5, "gummy": 1.0}, "color": Color(1.0, 0.94, 0.66)},
+	COMPASS: {"name": "狂い羅針", "hp": 30, "atk": 9, "def": 4, "exp": 14, "weak": ["electric"], "resist": ["pierce"], "loot": {"ether": 0.12}, "color": Color(0.84, 0.44, 0.34)},
+	TWIN: {"name": "双子星", "hp": 18, "atk": 7, "def": 1, "exp": 8, "weak": ["blunt"], "resist": ["magic"], "loot": {"gummy": 0.2}, "color": Color(0.66, 0.78, 1.0)},
+	FALLING: {"name": "落ち星", "hp": 42, "atk": 10, "def": 4, "exp": 19, "weak": ["ice"], "resist": ["fire"], "loot": {"potion": 0.15}, "color": Color(1.0, 0.62, 0.34)},
+	NAMER: {"name": "名喰い", "hp": 38, "atk": 7, "def": 2, "exp": 18, "weak": ["fire"], "loot": {"ether": 0.15}, "color": Color(0.68, 0.46, 0.88)},
+	SURVEYOR: {"name": "帰らぬ測量士", "hp": 40, "atk": 9, "def": 2, "exp": 21, "weak": ["blunt"], "loot": {"scroll_mapping": 0.2}, "color": Color(0.52, 0.72, 0.66)},
+	HEAVY: {"name": "重い星", "hp": 56, "atk": 10, "def": 5, "exp": 23, "weak": ["magic"], "resist": ["blunt"], "loot": {"potion": 0.2}, "color": Color(0.44, 0.44, 0.84)},
 }
-const GLYPHS := {MOCHI: "o", MIRROR: "d", ASHEN: "a", ASHES: "ashes", HOOK: "s", COUNTER: "N", SHIELD: "H", TIDE: "u", WEAVER: "f"}
+const GLYPHS := {MOCHI: "o", MIRROR: "d", ASHEN: "a", ASHES: "ashes", HOOK: "s", COUNTER: "N", SHIELD: "H", TIDE: "u", WEAVER: "f",
+	CHART: "chart", SHOOTING: "meteor", COMPASS: "compass", TWIN: "twin", FALLING: "fallen", NAMER: "namer", SURVEYOR: "surveyor", HEAVY: "heavy"}
+const GLOWING := [SHOOTING, TWIN, FALLING] # seen by their own light
+# They go out, or fall to pieces: nothing is left of them to cut up.
+const BODILESS := [ASHES, SHOOTING, COMPASS, TWIN, FALLING, SURVEYOR, HEAVY]
 # Who lives on which floor of the tower; those of the floors below stay on.
-const FLOORS := [[MOCHI, MIRROR], [ASHEN, HOOK], [COUNTER, SHIELD], [TIDE, WEAVER], []]
+const FLOORS := [[MOCHI, MIRROR, CHART, SHOOTING], [ASHEN, HOOK, COMPASS, TWIN], [COUNTER, SHIELD, FALLING, NAMER], [TIDE, WEAVER, SURVEYOR, HEAVY], []]
 const ABOUT := {
 	MOCHI: "傷つくと、残った体力を分けて二つに裂ける（二度まで）。強い一撃でまとめて倒すか、狭い所で一つずつ相手にしよう。",
 	MIRROR: "こちらが動いた時だけ、鏡のように逆へ動く。隣り合えば強く打つ。間の空きが偶数の時に踏み込めば、先に殴れる。",
@@ -45,6 +68,14 @@ const ABOUT := {
 	SHIELD: "2マス以内の仲間が受ける傷を、半分にして引き受ける。先に倒すか、押して（P）引き離そう。",
 	TIDE: "足元から浅瀬を広げ、水の魔物を呼ぶ（三度まで）。早めに倒すか、広がった水に雷を流そう。",
 	WEAVER: "歩いた跡に木の壁を残し、逃げ道をふさぐ。壁は燃やすか掘れる（D）。倒せば枯れる。",
+	CHART: "噛みつくと、歩いた地図を食べて逃げていく。目の前の景色までは食べられない。倒せば、食べられた分はみな戻る。",
+	SHOOTING: "誰も襲わず、まっすぐ逃げて、やがて消える。壁に当たるまで曲がらない。行く手に立ってぶつければ目を回す。倒せば金平糖を落とす。",
+	COMPASS: "その場で針を回し、指した先を光で貫く（敵も味方も）。針は毎ターン八方の一つ隣へ動き、傷を受けるたびに逆へ回る。",
+	TWIN: "二つで現れ、あいだに光の糸を張る。糸は次のターンに焼ける。糸から外れるか、壁をはさもう。片方を倒せば、もう張れない。",
+	FALLING: "高く昇り、次のターン、しるしの所へ落ちてくる。落ちたあとは3ターンめり込んで動けず、受ける傷が2倍になる。",
+	NAMER: "噛みつくと、技の名を一つ食べる（三つまで）。食べられた技は使えず、食べた分だけ力が増す。倒せばみな戻る。",
+	SURVEYOR: "離れて杭を打ち、三本そろった次のターンに、囲まれた所を焼く（敵も味方も）。杭は踏めば抜ける。倒すと、まわりの地図が残る。",
+	HEAVY: "しるしを出した次のターン、その内の者を敵も味方もなく引き寄せ、隣に来た者を潰す。歩みは遅い。外へ出るか、敵が集まったところを狙おう。",
 }
 const COLOR := Color("e6c9ff")
 
@@ -72,13 +103,16 @@ static func pool(floor_number: int) -> Array:
 	for i in mini(floor_number, FLOORS.size()): ids.append_array(FLOORS[i])
 	return ids
 
+# Those one meets for the first time on that floor.
+static func newcomers(floor_number: int) -> Array: return FLOORS[floor_number - 1] if floor_number >= 1 and floor_number <= FLOORS.size() else []
+
 static func describe(enemy) -> String: return "【試作】" + ABOUT[enemy.enemy_id]
 
 # Over its head: only what one has to count.
 static func mark(enemy) -> String:
 	if enemy.enemy_id == COUNTER and enemy.warden.has("count"): return str(int(enemy.warden.count))
 	if enemy.enemy_id == ASHES: return "蘇るまで %d" % int(enemy.warden.get("left", RETURNS_AFTER))
-	return ""
+	return StarBeasts.mark(enemy)
 
 # ---------------------------------------------------------------- its turn
 
@@ -92,7 +126,7 @@ static func act(enemy, main) -> bool:
 		SHIELD: return await _stay_close(enemy, main)
 		TIDE: return _call_tide(enemy, main)
 		WEAVER: return await _weave(enemy, main)
-	return false
+	return await StarBeasts.act(enemy, main)
 
 static func _mirror(enemy, main) -> bool:
 	if not enemy.noticed_player: return true
@@ -310,6 +344,7 @@ static func on_hurt(enemy, main, elements: Array):
 			enemy.warden["count"] = mini(COUNT, int(enemy.warden.count) + 1)
 			if enemy.warden.count > STANDS_FROM: enemy.warden.erase("aim")
 		MOCHI: _split(enemy, main)
+		_: StarBeasts.on_hurt(enemy)
 
 static func _split(enemy, main):
 	var splits = int(enemy.warden.get("splits", 0))
@@ -343,6 +378,7 @@ static func on_fall(enemy, main) -> bool:
 		for tree in enemy.warden.get("trees", []): _wither(main, tree)
 		enemy.warden = {}
 		main._draw_map.call_deferred()
+	StarBeasts.on_fall(enemy, main)
 	if enemy.enemy_id != ASHEN: return false
 	var returns = int(enemy.warden.get("returns", 0))
 	if enemy.warden.get("wet", false):
@@ -360,7 +396,7 @@ static func on_fall(enemy, main) -> bool:
 	return true
 
 # It crumbles to nothing.
-static func has_no_body(enemy) -> bool: return enemy.enemy_id == ASHES
+static func has_no_body(enemy) -> bool: return enemy.enemy_id in BODILESS
 
 # ------------------------------------------------------------------- helpers
 

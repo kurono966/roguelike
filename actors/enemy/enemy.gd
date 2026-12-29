@@ -7,6 +7,7 @@ const TrialMonsters = preload("res://actors/enemy/trial_monsters.gd")
 const FurnaceHeat = preload("res://world/furnace_heat.gd")
 const SealWardens = preload("res://world/seal_wardens.gd")
 const Epithets = preload("res://actors/enemy/epithets.gd")
+const Evolution = preload("res://actors/enemy/evolution.gd")
 const Frost = preload("res://actors/frost.gd")
 const FallenHeroes = preload("res://world/fallen_heroes.gd")
 const Credit = preload("res://world/credit.gd")
@@ -47,6 +48,11 @@ var affection: int = 0
 var owner_tag: String = ""
 var theft_anger: float = 0.5
 var home_rect: Rect2i = Rect2i()
+var dozing := false: # in bed for the night (OpenSky)
+	set(value):
+		if dozing == value: return
+		dozing = value
+		queue_redraw()
 var weaknesses: Array = []
 var resistances: Array = []
 var fire_immune: bool = false
@@ -97,6 +103,8 @@ var hero: Dictionary = {}: # who it was in life, for one who fell in an earlier 
 		if is_node_ready(): _load_enemy_sprite()
 var heat: int = 0 # the degree of the furnace's heat it was made at
 var warden: Dictionary = {} # what those with ways of their own are up to (SealWardens, TrialMonsters)
+var horde: Array = [] # which of the packs that roam the land it belongs to, and whether it leads it: [id, leads] (see Hordes)
+var growth: Dictionary = {} # what it has eaten, and what it was before it evolved (see Evolution)
 var hunting: bool = false # on its way to the player, wherever they are, until it sees them
 
 var enemy_id: String = "zakomushi" # For save/load to pick the right scene
@@ -357,6 +365,10 @@ func _load_enemy_sprite():
 			"candle_eater": Color(0.80, 0.56, 0.24),
 			"turnback_statue": Color(0.58, 0.60, 0.56),
 			"mimic": Color(0.80, 0.42, 0.40),
+			"blood_bat": Evolution.FORMS.blood_bat.color,
+			"widow_spider": Evolution.FORMS.widow_spider.color,
+			"great_snake": Evolution.FORMS.great_snake.color,
+			"ember_drake": Evolution.FORMS.ember_drake.color,
 		}
 		if unique_colors.has(id):
 			base_color = unique_colors[id]
@@ -364,8 +376,11 @@ func _load_enemy_sprite():
 	var ascii_char = _get_ascii_char()
 	var titled = Epithets.is_titled(self)
 	var ink = (base_color.lerp(FurnaceHeat.FEVER_COLOR, 0.6) if fevered else base_color.lerp(Epithets.color_of(self), 0.5) if titled else base_color).lightened(0.25)
-	var has_glow = fevered or titled or id in ["lava_crab", "hitodama", "crystal_golem", "ice_spirit", "spark_slime", "flame_scatterer", "ember_lizard", "crystal_shard", "dragon", "grim_reaper"]
+	var has_glow = fevered or titled or id in ["lava_crab", "hitodama", "crystal_golem", "ice_spirit", "spark_slime", "flame_scatterer", "ember_lizard", "crystal_shard", "dragon", "grim_reaper", "ember_drake"] or id in TrialMonsters.GLOWING
 	sprite.texture = AsciiArtGenerator.create_ascii_sprite(ascii_char, ink, has_glow)
+	if id in TrialMonsters.GLOWING:
+		sprite.material = CanvasItemMaterial.new()
+		sprite.material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	if ascii_char == "k":
 		sprite.texture = AsciiArtGenerator.create_candle_eater_sprite(ink, flame_charge)
 	elif enemy_id == TurnbackStatue.ID and eyes_open:
@@ -477,6 +492,7 @@ func _draw():
 	if Epithets.is_titled(self): _draw_title_mark()
 	if _shows_unaware_mark():
 		_draw_unaware_mark()
+	if dozing: _draw_dozing_mark()
 
 	# --- HP Bar Drawing ---
 	if max_hp > 0:
@@ -509,6 +525,7 @@ func _get_ascii_char() -> String:
 	if enemy_id.begins_with("seal_warden_"): return "Y"
 	if enemy_id == "furnace_guardian": return "U"
 	if TrialMonsters.is_one(self): return TrialMonsters.GLYPHS[enemy_id]
+	if Evolution.GLYPHS.has(enemy_id): return Evolution.GLYPHS[enemy_id]
 	if is_hostile_to_player_only:
 		return "hostile_npc"
 	if is_npc:
@@ -632,6 +649,7 @@ var defense: int = 0
 var hit_rate: float = 0.85
 
 func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: bool = false):
+	Evolution.stop(self) # whoever is struck looks up from its meal
 	if disguised: Mimic.reveal(self)
 	if typeof(elements) == TYPE_STRING:
 		elements = [elements]
@@ -640,6 +658,8 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 		TrialMonsters.take_for(cover, self, amount, attacker, elements)
 		return
 
+	var land = get_parent()
+	if land and "campaign" in land and land.campaign: amount = land.campaign.open_sky.weigh(self, amount, elements)
 	var multiplier = 1.0
 	var ext_text = ""
 	
@@ -659,6 +679,7 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	final_amount = Frost.on_struck(self, final_amount, attacker, elements)
 	if enemy_id == "furnace_guardian" and get_parent() and "campaign" in get_parent() and get_parent().campaign: final_amount = get_parent().campaign.guardian.soften(self, final_amount, attacker)
 	if SealWardens.is_one(self): final_amount = SealWardens.soften(self, final_amount, attacker, elements)
+	if TrialMonsters.is_one(self): final_amount = TrialMonsters.StarBeasts.weigh(self, final_amount)
 
 	hp -= final_amount
 	if Credit.strikes(get_parent(), attacker):
@@ -811,6 +832,7 @@ func die():
 			var player = players[0]
 			if (killer_is_player or _worn_down_by_player()) and player.has_method("gain_exp"):
 				player.gain_exp(exp_reward)
+			if (killer_is_player or _worn_down_by_player()) and is_in_group("enemies") and main and "campaign" in main and main.campaign: main.campaign.works.on_fallen(self)
 			if killer_is_player and NpcCrime.is_person(self) and main and "turn_manager" in main and main.turn_manager:
 				NpcCrime.on_person_killed(main, self, corpse)
 			if killer_is_player and main and "current_floor" in main: LinkEffects.on_kill(main, player, self)
@@ -848,6 +870,9 @@ func die():
 				break
 
 	Epithets.on_death(self, main)
+	if killer_is_player or _worn_down_by_player(): Evolution.on_death(self, main)
+	Evolution.on_fall(self, main)
+	if not horde.is_empty() and main and "campaign" in main and main.campaign: main.campaign.hordes.on_death(self)
 	if fevered and main and "world_objects" in main and main.world_objects:
 		var prize = FurnaceHeat.prize(main)
 		if prize: main.spawn_world_item(prize, position + Vector2(TILE_SIZE / 2.0, TILE_SIZE / 2.0))
@@ -1013,6 +1038,13 @@ func _draw_title_mark():
 	for spike in 3: draw_rect(Rect2(top + Vector2(spike * 4, 0), Vector2(2, 4)), Epithets.GOLD)
 	draw_rect(Rect2(top + Vector2(0, 4), Vector2(10, 4)), Epithets.GOLD)
 	if height > 8: draw_rect(Rect2(top + Vector2(0, 9), Vector2(10, 4)), color)
+
+# The same bubble with a "z": fast asleep.
+func _draw_dozing_mark():
+	var box = Rect2(TILE_SIZE - 12, -4, 11, 10)
+	draw_rect(box.grow(1), Color(0.05, 0.05, 0.07, 0.85))
+	draw_rect(box, Color(0.74, 0.82, 0.94, 0.95))
+	draw_polyline(PackedVector2Array([box.position + Vector2(2.5, 2.5), box.position + Vector2(8.5, 2.5), box.position + Vector2(2.5, 7.5), box.position + Vector2(8.5, 7.5)]), Color(0.12, 0.13, 0.18), 1.6)
 
 func _draw_unaware_mark():
 	var box = Rect2(TILE_SIZE - 13, -3, 13, 8)

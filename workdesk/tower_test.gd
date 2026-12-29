@@ -129,7 +129,7 @@ func run():
 		for level in range(1, 14):
 			for kind in EnemyDatabase.get_enemy_definitions(level, branch): if Trial.KINDS.has(kind.id): leaked.append(kind.id)
 	check("its monsters are found nowhere else", leaked.is_empty(), str(leaked))
-	check("each floor adds to the one below", range(1, 6).map(func(f): return EnemyDatabase.get_enemy_definitions(f, TOWER).size()) == [2, 4, 6, 8, 8])
+	check("each floor adds to the one below", range(1, 6).map(func(f): return EnemyDatabase.get_enemy_definitions(f, TOWER).size()) == [4, 8, 12, 16, 16])
 	check("every one of them is explained", Trial.KINDS.keys().all(func(id): return Trial.ABOUT.has(id) and Trial.GLYPHS.has(id) and AsciiArtGenerator.GLYPHS.has(Trial.GLYPHS[id])))
 	main._change_floor(0, 0, true, false, main._starting_village_pos)
 	campaign.show_journal()
@@ -323,7 +323,7 @@ func run():
 	player.hp = 9999
 	var i = 0
 	for id in Trial.pool(5):
-		meet(id, HERE + Vector2i(-6 + i * 2, 5 - i % 3))
+		meet(id, HERE + Vector2i(-6 + i % 8 * 2, 5 - i % 3 + i / 8 * 4))
 		i += 1
 	for n in 25:
 		player.status_effects.clear()

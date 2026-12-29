@@ -116,9 +116,10 @@ func refresh_list():
 		if rank_a != rank_b: return rank_a < rank_b
 		var pos_a = main_node.tile_map.local_to_map(a.entity.position)
 		var pos_b = main_node.tile_map.local_to_map(b.entity.position)
-		var dist_a = player_grid.distance_to(pos_a)
-		var dist_b = player_grid.distance_to(pos_b)
-		return dist_a < dist_b
+		var steps_a = MapDefinitions.steps(player_grid, pos_a)
+		var steps_b = MapDefinitions.steps(player_grid, pos_b)
+		if steps_a != steps_b: return steps_a < steps_b
+		return player_grid.distance_squared_to(pos_a) < player_grid.distance_squared_to(pos_b)
 	)
 	
 	if entities.is_empty():
@@ -249,9 +250,8 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i, brief := 
 	
 	# Distance
 	var ent_grid = main_node.tile_map.local_to_map(ent_data.entity.position)
-	var dist = player_grid.distance_to(ent_grid)
 	var dist_label = Label.new()
-	dist_label.text = "%.1fマス" % (roundf(dist * 10.0) / 10.0)
+	dist_label.text = "%dマス" % MapDefinitions.steps(player_grid, ent_grid) # as ranges are counted
 	dist_label.add_theme_color_override("font_color", UiPalette.TEXT_DIM)
 	hbox.add_child(dist_label)
 	if brief:
@@ -273,6 +273,7 @@ func _create_entity_entry(ent_data: Dictionary, player_grid: Vector2i, brief := 
 		entry.add_child(hint)
 	if ent_data.type == "npc" and main_node.campaign:
 		var mark = main_node.campaign.requests.mark_for(entity)
+		if mark.is_empty() and main_node.campaign.works.trade_of(entity) != "": mark = [main_node.campaign.works.trade_of(entity), UiPalette.INFO]
 		if mark.is_empty() and VillageTrade.is_shopkeeper(main_node, entity): mark = ["品物を商っている", UiPalette.INFO]
 		if not mark.is_empty():
 			var word = Label.new()

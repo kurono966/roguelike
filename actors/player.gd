@@ -5,6 +5,8 @@ const PlayerStats = preload("res://actors/player_stats.gd")
 const GridVisualMotion = preload("res://actors/grid_visual_motion.gd")
 const DeepWound = preload("res://actors/deep_wound.gd")
 const GroundShadow = preload("res://actors/ground_shadow.gd")
+const StarBeasts = preload("res://actors/enemy/star_beasts.gd")
+const Travel = preload("res://world/travel.gd")
 
 const TILE_SIZE = 32  # 1タイルのサイズ（ピクセル）
 const BASE_MAX_HP = 10  # 基本の最大HP
@@ -106,6 +108,12 @@ var can_swim: bool:
 		if _base_can_swim: return true
 		return _check_equipment_effect("can_swim")
 
+# Sees from afar what hides in the grass.
+var has_clairvoyance: bool:
+	get:
+		var gs = get_node_or_null("/root/GameState")
+		return _check_equipment_effect("clairvoyance") or gs != null and gs.player_class == 99
+
 var has_knockback: bool:
 	get:
 		return _check_equipment_effect("knockback")
@@ -121,6 +129,7 @@ const REGEN_TURN_THRESHOLD: int = 10  # 回復開始までのターン数
 var deep_wound: int = 0 # HP that does not come back by itself; see DeepWound
 var deep_wound_told := false
 const MP_REGEN_TURN: int = 20 # MP自然回復に必要なターン数
+var road_steps: int = 0 # over open country, with no foe in sight
 var turn_counter: int = 0
 var notoriety: int = 0 # known killings of townsfolk; see NpcCrime
 var discovered_reactions: Array[String] = [] # LinkReactions ids made at least once
@@ -277,6 +286,9 @@ func _ready():
 		
 		# 初期装備を追加
 		add_initial_equipment()
+	_dressed = true
+
+var _dressed := false # the starting kit is on
 
 const ItemDatabase = preload("res://items/item_database.gd")
 
@@ -403,7 +415,7 @@ func _on_equipment_grid_changed():
 	_update_known_skills()
 	_update_ui_weapon()
 	# The starting kit is announced at the end of the first turn instead.
-	if is_node_ready(): LinkEffects.announce_new(self)
+	if _dressed: LinkEffects.announce_new(self)
 
 func get_inventory_bonus_state() -> Dictionary:
 	return PlayerStats.get_inventory_bonus_state(self)
@@ -680,6 +692,8 @@ func take_damage(amount: int, attacker = null, elements = ["normal"], is_crit: b
 	if typeof(elements) == TYPE_STRING:
 		elements = [elements]
 	if LinkEffects.absorb_electric(self, amount, elements): return
+	var land = get_parent()
+	if land and "campaign" in land and land.campaign: amount = land.campaign.open_sky.weigh(self, amount, elements)
 		
 	var multiplier = 1.0
 	for elem in elements:
@@ -1143,8 +1157,13 @@ func starvation_within(turns: int) -> int:
 	if hunger > 0: return 0
 	return ((turn_counter + turns) / HUNGER_EVERY - turn_counter / HUNGER_EVERY) * HUNGER_DAMAGE_PER_TURN
 
-func on_turn_end():
+func on_turn_end(on_the_road := false):
 	turn_counter += 1
+	# The turn as stomach and mind count it: out on the road only every few steps, -1 between.
+	var counted = turn_counter
+	if on_the_road:
+		road_steps += 1
+		counted = road_steps / Travel.STEPS_A_TURN if road_steps % Travel.STEPS_A_TURN == 0 else -1
 	
 	if decay_sleep_timer > 0:
 		decay_sleep_timer -= 1
@@ -1192,7 +1211,7 @@ func on_turn_end():
 
 	
 	# Hunger System
-	if turn_counter % HUNGER_EVERY == 0:
+	if counted >= 0 and counted % HUNGER_EVERY == 0:
 		if hunger > 0:
 			hunger = max(hunger - 1, 0)
 			if hunger == HUNGER_WARNING_LEVEL:
@@ -1253,7 +1272,7 @@ func on_turn_end():
 		
 		var turns_per_mp = max(3, MP_REGEN_TURN - total_int)
 		
-		if turn_counter % turns_per_mp == 0:
+		if counted >= 0 and counted % turns_per_mp == 0:
 			mp_heal(1)
 			if has_node("/root/LogUI"):
 				get_node("/root/LogUI").add_log("MP回復 +1", Color(0.5, 0.5, 1.0))
@@ -1745,9 +1764,9 @@ func use_skill(skill_id: String):
 		print("Unknown skill or not learned: ", skill_id)
 		return
 
-	if SkillDatabase.get_skill_by_id(skill_id).get("type", "") == "passive":
+	if skill_id in StarBeasts.eaten_names(main_node):
 		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("%s は使わなくても、いつも働いている。" % SkillDatabase.get_skill_by_id(skill_id).name, Color.GRAY)
+			get_node("/root/LogUI").add_log("その技の名は、名喰いに食べられている。倒せば戻る。", Color.GRAY)
 		return
 
 	# Cooldown Check

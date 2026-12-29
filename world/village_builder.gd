@@ -153,31 +153,32 @@ const BLUEPRINTS = {
 	},
 }
 
-# Each style: the buildings it always has, a pool to add a few more from, and
-# what shapes the land around them.
+# Each style: the buildings it always has (an inn first of all: every traveller
+# needs a bed for the night), a pool to add a few more from, and what shapes the
+# land around them.
 const STYLES = {
 	"farm": {
-		"name": "のどかな農村", "required": ["house_two_room", "barn", "house"],
+		"name": "のどかな農村", "required": ["inn", "house_two_room", "barn", "house"],
 		"optional": ["house", "house_l", "barn"], "optional_count": [1, 2],
 		"ponds": [1, 2], "big_pond": false, "square": 6,
 	},
 	"market": {
-		"name": "にぎやかな市場町", "required": ["shop", "shop", "inn", "elder"],
+		"name": "にぎやかな市場町", "required": ["inn", "shop", "shop", "elder"],
 		"optional": ["house", "house_l", "house_two_room"], "optional_count": [1, 2],
 		"ponds": [0, 1], "big_pond": false, "square": 8,
 	},
 	"fortified": {
-		"name": "木柵に囲まれた砦村", "required": ["guard_post", "guard_post", "smithy", "elder"],
+		"name": "木柵に囲まれた砦村", "required": ["inn", "guard_post", "guard_post", "smithy", "elder"],
 		"optional": ["house", "house_two_room"], "optional_count": [1, 2],
 		"ponds": [0, 1], "big_pond": false, "square": 6,
 	},
 	"lake": {
-		"name": "湖のほとりの村", "required": ["house", "house_two_room", "shop"],
+		"name": "湖のほとりの村", "required": ["inn", "house", "house_two_room", "shop"],
 		"optional": ["mage_tower", "house_l", "barn"], "optional_count": [1, 2],
 		"ponds": [1, 1], "big_pond": true, "square": 6,
 	},
 	"forest": {
-		"name": "森に抱かれた集落", "required": ["mage_tower", "house_l", "house"],
+		"name": "森に抱かれた集落", "required": ["inn", "mage_tower", "house_l", "house"],
 		"optional": ["barn", "house_two_room", "house"], "optional_count": [1, 2],
 		"ponds": [1, 2], "big_pond": false, "square": 6,
 	},

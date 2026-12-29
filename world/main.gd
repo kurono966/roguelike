@@ -45,6 +45,8 @@ var memory_tile_map: TileMap
 @onready var hit_sound_player = $HitSoundPlayer
 
 const Epithets = preload("res://actors/enemy/epithets.gd")
+const Evolution = preload("res://actors/enemy/evolution.gd")
+const Traits = preload("res://actors/traits.gd")
 const EnemyScene = preload("res://actors/enemy/enemy.tscn")  # 全エネミー共通シーン
 const WorldItemScene = preload("res://items/world_item.tscn")
 const ItemDatabase = preload("res://items/item_database.gd")
@@ -56,9 +58,10 @@ const MAP_WIDTH = MapDefinitions.MAP_WIDTH   # マップの幅（タイル数）
 const MAP_HEIGHT = MapDefinitions.MAP_HEIGHT  # マップの高さ（タイル数）
 
 const TileOverlays = preload("res://world/tile_overlays.gd")
-const FOV_RADIUS = 8 # Field of View radius
+const FOV_RADIUS = 8 # Field of View radius below ground (see OpenSky.sight for the surface)
 const VISION_LIGHT_COLOR = Color(1.0, 0.80, 0.58, 1.0)
 const VISION_LIGHT_ENERGY = 1.22
+const LAMP_SCALE = 3.2 # of the player's light, to reach FOV_RADIUS tiles
 const VISION_AMBIENT_COLOR = Color(0.26, 0.26, 0.33, 1.0)
 
 const MAX_ENEMIES_PER_ROOM = 2
@@ -155,8 +158,10 @@ var _condition_refresh: float = 0.0
 var _is_ice_sliding := false # True while resolving the extra step on ice.
 var _ice_slide_origin := Vector2i(-1, -1) # Ice tile the last slide started from.
 var _path_ice_reroutes := 0 # Guards click paths that ice keeps knocking off course.
-const WORLD_MAP_MOVE_TURN_COST: int = 10
-var _world_map_move_turn_cost_pending: bool = false
+var travel: RefCounted # going far on foot, from the world map (world/travel.gd)
+# Walking along by itself, in whichever way: with quick steps, and never into anything by force.
+var _walks_by_itself: bool:
+	get: return _is_auto_moving or _is_path_following or _is_auto_exploring or (travel != null and travel.walking)
 var _swimmer_cooldown: bool = false # Tracks swimmer bonus action state
 const SPAWN_INTERVAL: int = 50
 const MAX_ACTIVE_ENEMIES: int = 105
@@ -173,6 +178,8 @@ var world_objects # wilderness objects of the current surface area
 var terrain_features # cracked floor, shallows and oil laid over the ground
 var area_title # the place's name on arrival (ui/area_title.gd)
 var ambience # the place's background sound (world/ambience.gd)
+var sight_edge # how far one sees in poor light (world/sight_edge.gd)
+var sky_veil # rain, snow, fog (world/sky_veil.gd)
 var motes # specks in the air around the player (world/area_motes.gd)
 var next_door # what can be seen of the areas around (world/next_door.gd)
 var terrain_look # stone, soil and water under the tiles' glyphs (world/terrain_look.gd)
@@ -216,6 +223,7 @@ func _ready():
 	
 	target_manager = TargetManager.new()
 	target_manager.setup(self)
+	travel = preload("res://world/travel.gd").new(self)
 	var action_preview = preload("res://world/action_preview.gd").new()
 	action_preview.name = "ActionPreview"
 	add_child(action_preview)
@@ -284,6 +292,12 @@ func _ready():
 	motes = preload("res://world/area_motes.gd").new()
 	add_child(motes)
 	motes.setup(self)
+	sight_edge = preload("res://world/sight_edge.gd").new()
+	add_child(sight_edge)
+	sight_edge.setup(self)
+	sky_veil = preload("res://world/sky_veil.gd").new()
+	add_child(sky_veil)
+	sky_veil.setup(self)
 
 	item_manager = ItemManager.new()
 	item_manager.setup(self)
@@ -410,6 +424,7 @@ func _ready():
 	minimap_controller.setup(self)
 	_refresh_map_header()
 	_draw_height_overlay()
+	if is_instance_valid(sight_edge): sight_edge.queue_redraw()
 	minimap_controller.update_minimap()
 
 
@@ -650,6 +665,7 @@ func _drain_pending_path_target() -> bool:
 
 # 自動移動・経路追従・休憩・自動探索を停止し、実行中のコルーチンを打ち切る
 func _cancel_active_auto_movement() -> void:
+	if travel: travel.pause()
 	_is_auto_moving = false
 	_stop_path_following_state()
 	_is_resting = false
@@ -684,7 +700,7 @@ func _start_path_to(target_grid: Vector2i) -> bool:
 		_log_move_denied()
 		return false
 
-	_enemies_at_path_start = _get_visible_enemies().size()
+	_enemies_at_path_start = _get_enemies_of_concern().size()
 	_path_ice_reroutes = 0
 	_ice_slide_origin = Vector2i(-1, -1)
 	# Always set full path. Safety stop is handled in _continue_path_following
@@ -787,6 +803,10 @@ func _get_visible_enemies() -> Array:
 	
 	return visible_enemies
 
+# Those that are reason enough to stop walking or resting (OpenSky.is_of_concern).
+func _get_enemies_of_concern() -> Array:
+	return _get_visible_enemies().filter(func(enemy): return campaign == null or campaign.open_sky.is_of_concern(enemy))
+
 func _get_visible_entities() -> Array:
 	var visible_entities = []
 	if not get_tree():
@@ -863,8 +883,10 @@ const ARRIVAL_LINES = {
 	"crystal": ["結晶が灯りを受けて、淡く光を返している。", "澄んだ冷気が漂っている。", "どこかで、硝子の触れ合うような音がした。", "足音が結晶の壁に幾重にも反響する。"],
 	"furnace": ["いちばん底なのに、夜空の下に立っているようだ。", "奥で、小さな光が瞬いている。"],
 	"tower": ["見たことのない足跡が、上へ続いている。", "壁の向こうで、何かが数を数えている。", "窓のない塔に、風の音だけが降りてくる。"],
-	"village": ["家々の窓から灯りが漏れている。", "炊事の煙が細く立ちのぼっている。", "どこかで犬が吠えた。"],
-	"wild": ["夜風が草を渡っていく。", "虫の声が草むらに満ちている。", "雲がゆっくりと流れていく。", "土と草の匂いがする。"],
+	"village": ["炊事の煙が細く立ちのぼっている。", "どこかで犬が吠えた。", "軒先で、誰かが話し込んでいる。"],
+	"village_night": ["家々の窓から灯りが漏れている。", "どこかで犬が吠えた。", "寝静まった通りに、足音だけが響く。"],
+	"wild": ["風が草を渡っていく。", "雲がゆっくりと流れていく。", "土と草の匂いがする。"],
+	"wild_night": ["夜風が草を渡っていく。", "虫の声が草むらに満ちている。", "見上げると、星のない空がどこまでも広い。"],
 }
 var _arrived_areas := {}
 var _arrival_turn := {}
@@ -877,6 +899,9 @@ func _arrival_line() -> String:
 	var kind = Ambience.kind_for(self)
 	if current_floor > 0 and _current_branch == 90: kind = "furnace"
 	elif in_tower(): kind = "tower"
+	elif kind in ["wild", "village"] and campaign:
+		if not campaign.open_sky.weather() in ["clear", "cloud", "stars"]: return "" # the weather speaks for itself
+		if campaign.open_sky.is_night(): kind += "_night"
 	var lines: Array = ARRIVAL_LINES.get(kind, [])
 	if lines.is_empty(): return ""
 	var index = int(_arrival_turn.get(kind, randi() % lines.size()))
@@ -903,8 +928,23 @@ func announce_area() -> void:
 func _settle_into_area() -> void:
 	_dress_those_in_lava.call_deferred() # once everybody is in their place
 	_refresh_map_header()
-	if is_instance_valid(ambience): ambience.set_kind(Ambience.kind_for(self))
-	if is_instance_valid(motes): motes.set_kind(AreaMotes.kind_for(self))
+	air_changed()
+	if campaign: campaign.open_sky.tell()
+
+# What is to be heard and what hangs in the air, here and at this hour.
+func air_changed() -> void:
+	var over_us = campaign.open_sky.weather() if campaign and campaign.open_sky.is_outside() else ""
+	if is_instance_valid(ambience): ambience.set_kind(Ambience.air_for(self))
+	if is_instance_valid(motes): motes.set_kind(AreaMotes.kind_for(self) if over_us in ["", "clear", "cloud"] else "")
+	if is_instance_valid(sky_veil): sky_veil.show_weather(over_us)
+	if is_instance_valid(sight_edge): sight_edge.queue_redraw()
+
+# Out on the surface the light goes with the sun, and the player's lamp reaches
+# as far as one can see.
+func light_the_sky() -> void:
+	if _is_on_world_map or not is_instance_valid(player): return
+	var p_light = player.get_node_or_null("PointLight2D")
+	if p_light: _apply_floor_lighting(p_light, get_node_or_null("CanvasModulate"))
 
 func _dress_those_in_lava() -> void: InLava.dress_all(self)
 
@@ -922,9 +962,6 @@ func _end_player_turn(action_floor_epoch: int = -1, action_id: String = ""):
 	if _is_on_world_map:
 		var pending_action = player.take_pending_action()
 		player.record_action(action_id if action_id != "" else pending_action, false)
-		if _world_map_move_turn_cost_pending:
-			_world_map_move_turn_cost_pending = false
-			_advance_world_map_turns(WORLD_MAP_MOVE_TURN_COST)
 		_current_game_state = TurnPhase.PLAYER_TURN
 		return
 		
@@ -932,18 +969,6 @@ func _end_player_turn(action_floor_epoch: int = -1, action_id: String = ""):
 		await turn_manager.end_player_turn(action_id)
 	else:
 		push_error("TurnManager not initialized")
-
-func _advance_world_map_turns(turn_cost: int) -> void:
-	if campaign:
-		campaign.elapsed_turns += turn_cost
-		campaign.heat.advance() # how far off a dungeon lies is luck, so a step is one turn to the furnace
-	if not is_instance_valid(player) or not player.has_method("on_turn_end"):
-		return
-
-	for _turn in range(turn_cost):
-		if not is_instance_valid(player) or player.hp <= 0:
-			break
-		player.on_turn_end()
 
 func _try_spawn_periodic_enemy():
 	if _current_branch == 90 or (campaign and campaign.is_finished()): return
@@ -954,6 +979,7 @@ func _try_spawn_periodic_enemy():
 		var world_cell = _world_map_data[_world_player_pos.x][_world_player_pos.y]
 		if world_cell == WorldCell.VILLAGE:
 			return
+		if campaign and campaign.hordes.is_here(): return # crowd enough
 		
 	if not get_tree():
 		return
@@ -1043,40 +1069,12 @@ func _try_move_character(character, direction: Vector2):
 		player.set_pending_action("")
 		if direction != Vector2.ZERO: player.gaze = Vector2i(direction)
 		
-	# World map movement
-	if _is_on_world_map and character == player:
-		var target_grid_pos = Vector2i(player.position / TILE_SIZE) + Vector2i(direction)
-		if target_grid_pos.x >= 0 and target_grid_pos.x < MAP_WIDTH and \
-		   target_grid_pos.y >= 0 and target_grid_pos.y < MAP_HEIGHT:
-			var cell = _world_map_data[target_grid_pos.x][target_grid_pos.y]
-			if cell != WorldCell.SEA and cell != WorldCell.MOUNTAIN:
-				_world_player_pos = target_grid_pos
-				var is_fast = _is_auto_moving or _is_path_following or _is_auto_exploring
-				player.move_to_grid(target_grid_pos, is_fast)
-				_last_player_grid_pos = target_grid_pos
-				_pending_pit_warning_grid = Vector2i(-1, -1)
-				player.record_action("move", false)
-				_world_map_move_turn_cost_pending = true
-				_before_map = {}
-				_draw_world_map()
-				
-				var cell_names = {
-					WorldCell.SEA: "海",
-					WorldCell.GRASS: "平原",
-					WorldCell.FOREST: "森",
-					WorldCell.MOUNTAIN: "山脈",
-					WorldCell.VILLAGE: "村",
-					WorldCell.DUNGEON: "%sの入口" % MapDefinitions.dungeon_name(dungeon_at(target_grid_pos)),
-					WorldCell.ROAD: "街道"
-				}
-				if has_node("/root/LogUI"):
-					get_node("/root/LogUI").add_log("%s に移動した (%d, %d)" % [cell_names.get(cell, "未知の土地"), target_grid_pos.x, target_grid_pos.y], Color(0.8, 0.8, 0.8))
-				return true
-		return false
+	# On the world map one points at where to go (Travel); nobody walks on it.
+	if _is_on_world_map and character == player: return false
 	
 	# Prevent moving while animating to avoid coordinate drift (Anti-Wall-Clip)
 	# BUT allow auto-moving to be fast (handled by move_to_grid fast tween)
-	var is_fast_move = _is_auto_moving or _is_path_following or _is_auto_exploring
+	var is_fast_move = _walks_by_itself
 	if character == player and ("is_moving" in player and player.is_moving) and not is_fast_move and not _is_ice_sliding:
 		return false
 
@@ -1262,7 +1260,7 @@ func _try_move_character(character, direction: Vector2):
 			return false
 	if cell_type == CellType.PIT:
 		if character == player:
-			if _is_auto_exploring or _is_path_following or _is_auto_moving:
+			if _walks_by_itself:
 				return false
 			if _pending_pit_warning_grid != target_grid_pos:
 				_pending_pit_warning_grid = target_grid_pos
@@ -1357,7 +1355,7 @@ func _try_move_character(character, direction: Vector2):
 	if cell_type == CellType.WATER and not is_frozen:
 		# 泳げるキャラクターは自動移動・経路移動中も水中を通行できる
 		if not ("can_swim" in character and character.can_swim):
-			if _is_auto_exploring or _is_path_following or _is_auto_moving:
+			if _walks_by_itself:
 				return false
 			elif character != player:
 				return false
@@ -1377,7 +1375,7 @@ func _try_move_character(character, direction: Vector2):
 				continue
 				
 			if character == player and Mimic.is_hidden(child):
-				if _is_path_following:
+				if _is_path_following or travel.walking:
 					_has_pending_path_target = false
 					_cancel_active_auto_movement()
 				Mimic.touch(child, self)
@@ -1445,7 +1443,7 @@ func _try_move_character(character, direction: Vector2):
 		return true # 行動済み扱い（ターン消費）するが移動はしない
 
 	if character.has_method("move_to_grid"):
-		var is_fast = (_is_auto_moving or _is_path_following or _is_auto_exploring) if character == player else false
+		var is_fast = _walks_by_itself if character == player else false
 		if character == player:
 			_last_player_grid_pos = current_grid_pos
 		character.move_to_grid(target_grid_pos, is_fast)
@@ -1614,6 +1612,9 @@ func _process(delta):
 	if _is_resting and _current_game_state == TurnPhase.PLAYER_TURN:
 		_continue_rest()
 
+	if travel.walking and _current_game_state == TurnPhase.PLAYER_TURN:
+		travel.step(delta)
+
 func _update_tooltip():
 	if not GameUI: return
 	
@@ -1701,7 +1702,9 @@ func _update_tooltip():
 			for en_key in t_dict.keys():
 				tooltip_text = tooltip_text.replace(en_key, t_dict[en_key])
 			if Epithets.is_titled(child): tooltip_text += "\n" + Epithets.describe(child)
+			if "growth" in child and Evolution.describe(child, self) != "": tooltip_text += "\n" + Evolution.describe(child, self)
 			if "enemy_id" in child and child.enemy_id == FallenHeroes.ID: tooltip_text += "\n" + FallenHeroes.describe_risen(child)
+			if campaign and campaign.open_sky.is_abed(child): tooltip_text += "\n眠っている（話しかけると起きるが、少し機嫌を損ねる）"
 			if "enemy_id" in child and TrialMonsters.is_one(child): tooltip_text += "\n" + TrialMonsters.describe(child)
 			if "enemy_id" in child and child.enemy_id == TurnbackStatue.ID: tooltip_text += "\n" + TurnbackStatue.describe(child)
 			if "enemy_id" in child and child.enemy_id == Mimic.ID and Mimic.prize(child): tooltip_text += "\n倒すと %s を落とす" % Mimic.prize(child).name
@@ -1764,7 +1767,7 @@ func _update_tooltip():
 	
 	if target_manager and target_manager.is_attack_targeting():
 		if tooltip_text == "": tooltip_text = "照準"
-		tooltip_text += "\n%s：距離 %.1f / 射程 %d" % [
+		tooltip_text += "\n%s：%d / %dマス" % [
 			"射程外・届きません" if target_manager.is_target_out_of_range() else "射程内",
 			target_manager.get_target_distance(), target_manager.targeting_range
 		]
@@ -1785,7 +1788,7 @@ func _continue_auto_move():
 	_is_processing_action = true
 
 	# Stop if enemies are visible
-	var enemies_in_view = _get_visible_enemies()
+	var enemies_in_view = _get_enemies_of_concern()
 	if enemies_in_view.size() > 0:
 		_is_auto_moving = false
 		_is_processing_action = false
@@ -1902,7 +1905,7 @@ func _continue_path_following():
 	var path_gen = _path_generation
 
 	# Stop if new enemies are visible compared to start of path
-	var enemies_in_view = _get_visible_enemies()
+	var enemies_in_view = _get_enemies_of_concern()
 	# Filter out invisible enemies (just in case _get_visible_enemies doesn't check .visible property?)
 	# Whatever _get_visible_enemies returns should be trusted if implemented correctly.
 	if _path_stop_on_new_enemy and enemies_in_view.size() > _enemies_at_path_start:
@@ -2035,7 +2038,7 @@ func _start_auto_explore():
 	_path_continue_after_attack = false
 	_is_resting = false
 
-	var enemies_in_view = _get_visible_enemies()
+	var enemies_in_view = _get_enemies_of_concern()
 	if enemies_in_view.size() > 0:
 		var log_ui0 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui0 and log_ui0.has_method("add_log"):
@@ -2088,7 +2091,7 @@ func _continue_auto_explore():
 
 	_is_processing_action = true
 
-	var enemies_in_view = _get_visible_enemies()
+	var enemies_in_view = _get_enemies_of_concern()
 	if enemies_in_view.size() > 0:
 		_stop_auto_explore("敵を発見したため自動探索を停止しました。")
 		_is_processing_action = false
@@ -2140,7 +2143,7 @@ func _continue_auto_explore():
 		_stop_auto_explore("ダメージを受けたため自動探索を停止しました。")
 	elif attacked_in_place:
 		_stop_auto_explore("会敵したため自動探索を停止しました。")
-	elif _get_visible_enemies_check().size() > 0:
+	elif _get_enemies_of_concern().size() > 0:
 		_stop_auto_explore("敵を発見したため自動探索を停止しました。")
 
 	_auto_move_cooldown = AUTO_MOVE_DELAY
@@ -2230,7 +2233,9 @@ func _get_stairs_tooltip(cell_type: int) -> String:
 		return "出口\n地上へ戻ります。"
 	return ("上り階段\n%s へ登ります。" if in_tower() else "下り階段\n%s へ降ります。") % MapDefinitions.floor_label(current_floor + 1, _current_branch)
 
-func _world_cell_tooltip(cell: Vector2i) -> String:
+func _world_cell_tooltip(cell: Vector2i) -> String: return _world_cell_about(cell) + (campaign.hordes.tooltip(cell) if campaign else "") + travel.tooltip(cell)
+
+func _world_cell_about(cell: Vector2i) -> String:
 	if cell == _starting_village_pos: return "見上げの里\n%sの入口があります。" % MapDefinitions.dungeon_name(10)
 	if _world_map_data[cell.x][cell.y] == WorldCell.DUNGEON:
 		var branch = dungeon_at(cell)
@@ -2368,7 +2373,7 @@ func _start_auto_move_to_stairs(up := false):
 	_is_resting = false
 	_stop_auto_explore()
 
-	var enemies_in_view = _get_visible_enemies()
+	var enemies_in_view = _get_enemies_of_concern()
 	if enemies_in_view.size() > 0:
 		var log_ui0 = get_tree().root.get_node_or_null("LogUI")
 		if log_ui0 and log_ui0.has_method("add_log"):
@@ -2479,7 +2484,7 @@ func _start_rest():
 		return
 	
 	# Do not start if enemies are already visible
-	var enemies_in_view = _get_visible_enemies_check()
+	var enemies_in_view = _get_enemies_of_concern()
 	if enemies_in_view.size() > 0:
 		var log_ui = get_tree().root.get_node_or_null("LogUI")
 		if log_ui and log_ui.has_method("add_log"):
@@ -2499,11 +2504,19 @@ func _start_rest():
 		DeepWound.tell(player)
 		return
 	_is_resting = true
+	# With nothing to recover one waits for the hour to change.
+	_rest_phase = campaign.open_sky.phase() if campaign and player and not _rest_target_hp and not _rest_target_mp else ""
 	var log_ui2 = get_tree().root.get_node_or_null("LogUI")
 	if log_ui2 and log_ui2.has_method("add_log"):
-		log_ui2.add_log("休憩を開始した...", Color(0.8, 0.9, 1.0))
+		log_ui2.add_log("休憩を開始した..." if _rest_phase == "" else "時が移るのを待つことにした。（いま%s。あと約%dターン）" % [campaign.open_sky.hour_text(), campaign.open_sky.turns_to_next_phase()], Color(0.8, 0.9, 1.0))
 	
 	_continue_rest()
+
+var _rest_phase := ""
+
+func _log_wait_over():
+	var log_ui = get_node_or_null("/root/LogUI")
+	if log_ui: log_ui.add_log("%sになった。待つのをやめた。" % campaign.open_sky.PHASES[campaign.open_sky.phase()], Color(0.7, 1.0, 0.7))
 
 func _continue_rest():
 	var action_floor_epoch = _floor_epoch
@@ -2516,7 +2529,7 @@ func _continue_rest():
 	_is_processing_action = true
 	
 	# Stop if enemies become visible
-	var enemies_in_view = _get_visible_enemies_check()
+	var enemies_in_view = _get_enemies_of_concern()
 	if enemies_in_view.size() > 0:
 		_is_resting = false
 		_is_processing_action = false
@@ -2538,6 +2551,11 @@ func _continue_rest():
 			should_stop = hp_full
 		elif _rest_target_mp:
 			should_stop = mp_full
+		elif _rest_phase != "" and campaign and campaign.open_sky.phase() != _rest_phase:
+			_is_resting = false
+			_is_processing_action = false
+			_log_wait_over()
+			return
 		if should_stop:
 			_is_resting = false
 			_is_processing_action = false
@@ -2561,7 +2579,7 @@ func _continue_rest():
 	
 	# Consume one turn as a wait action
 	var log_ui4 = get_tree().root.get_node_or_null("LogUI")
-	if log_ui4 and log_ui4.has_method("add_log"):
+	if _rest_phase == "" and log_ui4 and log_ui4.has_method("add_log"):
 		log_ui4.add_log("休憩中...", Color(0.6, 0.8, 1.0))
 	await _end_player_turn(action_floor_epoch, "wait")
 	
@@ -2580,7 +2598,7 @@ func _handle_attack(attacker, defender):
 		player.look_toward(tile_map.local_to_map(defender.position))
 		player.set_pending_action("attack")
 		# 攻撃で敵が倒れたり移動した場合も、元のクリック経路へ前進しない。
-		if _is_path_following:
+		if _is_path_following or travel.walking:
 			_has_pending_path_target = false
 			_cancel_active_auto_movement()
 	# 影の行動記録（近接攻撃）
@@ -2840,7 +2858,7 @@ func _spawn_village_npcs():
 			var ry = randi_range(4, MAP_HEIGHT - 5)
 			
 			# Nobody turns up out of nothing before the eyes of someone walking in over the border.
-			if walked_in and Vector2(rx, ry).distance_to(Vector2(entrance)) < EnemyManager.OUT_OF_SIGHT: continue
+			if walked_in and Vector2(rx, ry).distance_to(Vector2(entrance)) < campaign.open_sky.unseen_from(): continue
 			if is_walkable.call(_map_data[rx][ry]):
 				# 他のエンティティと重なっていないかチェック
 				var occupied = false
@@ -3057,6 +3075,7 @@ const LOOK_AHEAD = 18
 const COLUMNS_A_FRAME = 2
 
 func _prepare_next_area():
+	travel.prepare(COLUMNS_A_FRAME)
 	if current_floor != 0 or _is_on_world_map or not is_instance_valid(player): return
 	var at = tile_map.local_to_map(player.position)
 	if not _is_grid_in_bounds(at): return
@@ -3173,7 +3192,7 @@ func _has_overworld_preview_line_of_sight(from_grid: Vector2i, to_grid: Vector2i
 	return true
 
 func _is_overworld_preview_visible(player_grid: Vector2i, tile_coords: Vector2i) -> bool:
-	if (tile_coords - player_grid).length() > FOV_RADIUS:
+	if (tile_coords - player_grid).length() > visibility_manager.current_fov_radius:
 		return false
 	return _has_overworld_preview_line_of_sight(player_grid, tile_coords)
 
@@ -3213,23 +3232,22 @@ func _draw_overworld_neighbor_previews() -> void:
 # Keep atmospheric effects above elevation/grass (1) and fire (2),
 # below items (4) and actors (5). Shared by both map renderers.
 func _draw_gases_at(pos: Vector2i):
-	var clouds = []
-	if _steam_tiles.has(pos):
-		clouds.append(TileOverlays.gas(pos, Color(0.92, 0.92, 0.95, clampf(0.3 + float(_steam_tiles[pos].get("density", 1)) * 0.15, 0.0, 1.0))))
-	if _poison_gas_tiles.has(pos):
-		clouds.append(TileOverlays.poison(pos, int(_poison_gas_tiles[pos].get("density", 1)), _poison_ends_at))
-	for overlay in clouds:
+	for gas in [[TileOverlays.STEAM, _steam_tiles], [TileOverlays.POISON, _poison_gas_tiles]]:
+		var tiles: Dictionary = gas[1]
+		if not tiles.has(pos): continue
+		var overlay = TileOverlays.gas(pos, gas[0], int(tiles[pos].get("density", 1)), _gas_beyond.bind(tiles))
 		overlay.z_index = 3
 		overlay.add_to_group("fire_overlays")
 		overlay.add_to_group("gas_overlays")
 		add_child(overlay)
 
-# Whether the player can tell that the poison gas does not reach this tile.
-# Out of sight there may be more of it, so there the cloud is left open.
-func _poison_ends_at(pos: Vector2i) -> bool:
-	if _poison_gas_tiles.has(pos): return false
-	if not _is_grid_in_bounds(pos) or _visible_tiles[pos.x][pos.y]: return true
-	return _explored_tiles[pos.x][pos.y] and _map_data[pos.x][pos.y] in [CellType.WALL, CellType.WOOD_WALL]
+# What the player can tell of a gas on this tile. Out of sight there may be more
+# of it or not: that must look the same.
+func _gas_beyond(pos: Vector2i, tiles: Dictionary) -> int:
+	if not _is_grid_in_bounds(pos): return TileOverlays.ENDS
+	if _visible_tiles[pos.x][pos.y]: return TileOverlays.GOES_ON if tiles.has(pos) else TileOverlays.ENDS
+	var walled = _explored_tiles[pos.x][pos.y] and _map_data[pos.x][pos.y] in [CellType.WALL, CellType.WOOD_WALL]
+	return TileOverlays.ENDS if walled else TileOverlays.UNSEEN
 
 func _draw_map():
 	tile_map.clear_layer(LAYER_VISIBLE)
@@ -3283,6 +3301,7 @@ func _draw_map():
 					_draw_trap_at(Vector2i(x, y), tile_coords, false)
 
 	_draw_height_overlay()
+	if is_instance_valid(sight_edge): sight_edge.queue_redraw()
 	minimap_controller.update_minimap()
 
 
@@ -4286,6 +4305,7 @@ func _spawn_items():
 			add_child(item)
 			items_spawned += 1
 	Mimic.place(self)
+	if campaign: campaign.works.lay_finds()
 	print("Total items spawned: ", items_spawned)
 
 # At the top of the tower: worth the climb, but nothing one could not do without.
@@ -4340,8 +4360,10 @@ func start_ranged_attack(weapon_item):
 	if has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("射撃ターゲットを選択してください (左クリックで発射)", Color.YELLOW)
 
+const THROW_RANGE = 6
+
 func start_throw_targeting(item):
-	target_manager.start_targeting(player.position, 6, item, null, false, 0, true)
+	target_manager.start_targeting(player.position, THROW_RANGE, item, null, false, 0, true)
 	if has_node("/root/LogUI"):
 		get_node("/root/LogUI").add_log("ターゲットを選択してください (左クリックで決定, 右クリックでキャンセル)", Color.YELLOW)
 
@@ -4371,7 +4393,7 @@ func _execute_directional_attack(direction: Vector2) -> bool:
 		return false
 		
 	# Prevent attacking while already moving/acting
-	if _is_path_following or _is_auto_moving or _is_resting or _is_auto_exploring:
+	if _walks_by_itself or _is_resting:
 		return false
 		
 	var player_grid = tile_map.local_to_map(player.position)
@@ -4523,8 +4545,7 @@ func _execute_ranged_attack(target_pos: Vector2):
 	if _targeting_item.effects.has("range"):
 		range_limit = _targeting_item.effects["range"]
 		
-	var dist = Vector2(player_grid).distance_to(Vector2(target_grid))
-	if dist > range_limit:
+	if MapDefinitions.steps(player_grid, target_grid) > range_limit:
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("射程外だ！", Color.GRAY)
 		return
@@ -4692,6 +4713,7 @@ func _execute_throw(target_pos: Vector2):
 	
 	# Trace line to find first obstacle
 	for i in range(1, line_points.size()): # Skip start (player)
+		if i > THROW_RANGE: break # it comes down there
 		var p = line_points[i]
 		if p.x < 0 or p.x >= MAP_WIDTH or p.y < 0 or p.y >= MAP_HEIGHT:
 			hit_pos = line_points[i-1]
@@ -4966,6 +4988,8 @@ func _execute_talk_at(target_grid: Vector2i):
 		elif not is_weakened and campaign:
 			var word = campaign.requests.greeting(target_entity)
 			if word != "": greeting = word
+		var roused = campaign.open_sky.rouse(target_entity) if campaign else ""
+		if roused != "" and cold == "" and not is_weakened: greeting = roused
 		# Build options array
 		var options = []
 		if is_weakened:
@@ -4976,6 +5000,9 @@ func _execute_talk_at(target_grid: Vector2i):
 				options.append_array(campaign.requests.talk_options(target_entity))
 			if VillageTrade.is_shopkeeper(self, target_entity): options.push_front(VillageTrade.OPTION)
 			elif VillageTrade.can_trade(self, target_entity): options.append(VillageTrade.OPTION)
+			if campaign and cold == "":
+				for offer in campaign.works.offers(target_entity): options.insert(1 if VillageTrade.is_shopkeeper(self, target_entity) else 0, offer)
+				options = campaign.open_sky.inn_offers(target_entity) + options
 			options.append("仲間にする")
 		options.append("やめておく")
 		
@@ -5006,6 +5033,12 @@ func _handle_dialog_choice(option: String):
 	var entity_name = npc.enemy_name if "enemy_name" in npc else "誰か"
 	
 	if campaign and is_instance_valid(npc) and campaign.requests.handle_choice(npc, option):
+		return
+	if campaign and is_instance_valid(npc) and option in campaign.open_sky.inn_offers(npc):
+		if campaign.open_sky.takes_bed(option): await _end_player_turn(action_floor_epoch, "talk")
+		return
+	if campaign and is_instance_valid(npc) and option in campaign.works.offers(npc):
+		if campaign.works.take(npc, option): await _end_player_turn(action_floor_epoch, "talk")
 		return
 	if option == VillageTrade.OPTION and is_instance_valid(npc):
 		var trade_ui = get_node_or_null("/root/GameUI")
@@ -5789,8 +5822,8 @@ func report_player_crime(crime_type: String, victim, perpetrator):
 
 func _has_line_of_sight(from_grid: Vector2i, to_grid: Vector2i) -> bool:
 	if not _is_grid_in_bounds(from_grid) or not _is_grid_in_bounds(to_grid): return false
-	if not _has_height_line_of_sight(from_grid, to_grid): return false
 	var line_points = _get_line_points(from_grid, to_grid)
+	if _get_height_occluder(from_grid, to_grid, Callable(), line_points) != Vector2i(-1, -1): return false
 	for p in line_points:
 		if p == from_grid or p == to_grid: continue
 		if _map_data[p.x][p.y] in [CellType.WALL, CellType.WOOD_WALL] or _map_data[p.x][p.y] == CellType.DOOR_CLOSED or _map_data[p.x][p.y] == CellType.DOOR_LOCKED or _map_data[p.x][p.y] in [CellType.TREE, CellType.TREE_FRUIT, CellType.ROCK] or _steam_tiles.has(p):
@@ -6098,6 +6131,7 @@ func _load_game(target_path: String = "") -> bool:
 		get_node("/root/LogUI").add_log("ゲームをロードしました", Color.CYAN)
 	
 	_current_game_state = TurnPhase.PLAYER_TURN
+	if _is_on_world_map: travel.open()
 	print("[Load] Load complete! (Total Time: %d ms)" % (Time.get_ticks_msec() - start_time))
 	player.call_deferred("_show_growth_selection")
 	if campaign: campaign.call_deferred("after_load")
@@ -6183,9 +6217,9 @@ func _deserialize_player(p, data: Dictionary):
 	p.base_known_skills.clear()
 	var saved_skills = data.get("base_known_skills", [])
 	for skill_id in saved_skills:
-		p.base_known_skills.append(skill_id)
+		if not skill_id in Traits.WERE_SKILLS: p.base_known_skills.append(skill_id)
 	p.shortcuts.clear() # older saves have none: the keys then follow the order of learning, as they did
-	for id in data.get("shortcuts", []): if p.shortcuts.size() < p.SHORTCUT_KEYS: p.shortcuts.append(str(id))
+	for id in data.get("shortcuts", []): if p.shortcuts.size() < p.SHORTCUT_KEYS: p.shortcuts.append("" if str(id) in Traits.WERE_SKILLS else str(id))
 	p.skill_goal = str(data.get("skill_goal", ""))
 	p.scooped = data.get("scooped", {})
 	if p.scooped.has("name"): p.scooped.name = OldNames.of_thing(str(p.scooped.name)) if p.scooped.kind in [TerrainScoop.ITEM, TerrainScoop.OBJECT] else OldNames.renewed(str(p.scooped.name))
@@ -6197,6 +6231,7 @@ func _deserialize_player(p, data: Dictionary):
 		
 		# Clear existing
 		p.equipment_component.equipment_data.clear()
+		p.equipment_component.bag_data.size.x = clampi(int(data.get("bag_columns", 10)), 10, 16)
 		p.equipment_component.bag_data.clear()
 		
 		# Load equipment items
@@ -6288,7 +6323,8 @@ func _deserialize_item(item_dict: Dictionary) -> BaseItem:
 	item.granted_skills.clear()
 	var skills = item_dict.get("granted_skills", [])
 	for s in skills:
-		item.granted_skills.append(str(s))
+		if str(s) in Traits.WERE_SKILLS: item.effects[str(s)] = true
+		else: item.granted_skills.append(str(s))
 
 	# Older generators mistook consumable effects for equipment affixes.
 	var base_id = item.id.split("_generated_")[0]
@@ -7327,7 +7363,7 @@ func _apply_water_escape(target_grid: Vector2i, skill: Dictionary) -> bool:
 		failure = "MPが足りない"
 	elif not _is_grid_in_bounds(target_grid):
 		failure = "そこには水遁を使えない"
-	elif player_grid.distance_to(target_grid) > skill.get("range", 5):
+	elif MapDefinitions.steps(player_grid, target_grid) > skill.get("range", 5):
 		failure = "射程が足りない！"
 	elif not _visible_tiles[target_grid.x][target_grid.y] or not _has_line_of_sight(player_grid, target_grid):
 		failure = "そこは見えない！"
@@ -7423,12 +7459,16 @@ func _execute_point_skill(target_pos: Vector2, _targeting_skill: Dictionary):
 		await _execute_delayed_skill(target_grid, _targeting_skill)
 		return
 	
-	# LOS Check (Optional, but good for balance)
+	# Nothing is spent on a spot out of reach; one may go on aiming.
 	var player_grid = tile_map.local_to_map(player.position)
-	if not _has_line_of_sight(player_grid, target_grid):
-		if has_node("/root/LogUI"):
-			get_node("/root/LogUI").add_log("そこは見えない！", Color.GRAY)
-		return # Don't execute, keep targeting? Or fail? Let's fail/return.
+	var failure = ""
+	if MapDefinitions.steps(player_grid, target_grid) > _targeting_skill.get("range", 5): failure = "射程が足りない！"
+	elif not _has_line_of_sight(player_grid, target_grid): failure = "そこは見えない！"
+	if failure != "":
+		if has_node("/root/LogUI"): get_node("/root/LogUI").add_log(failure, Color.GRAY)
+		_current_game_state = TurnPhase.PLAYER_TURN
+		if target_manager: target_manager._update_visuals()
+		return
 	
 	# Handle freeze skill specially
 	if _targeting_skill.get("id", "") == "freeze":
@@ -8315,9 +8355,9 @@ func _init_world_map():
 	map_controller.map_data = _map_data
 	_setup_pathfinding()
 
-# Only a glance at the map: whoever closes it again without having travelled
-# finds everything as it was, themselves on the same tile.
-var _before_map := {} # {area, corpses, arts, effects: tile -> status effects}, until the first step
+# The map is only looked at: whoever closes it finds everything as it was,
+# themselves on the same tile.
+var _before_map := {} # {area, corpses, arts, effects: tile -> status effects}
 var _back_from_map := false # the area is just being put back like that
 
 func _note_before_map():
@@ -8341,14 +8381,14 @@ func _put_back_after_map():
 const MAP_PATIENCE = 1500 # ms
 
 func toggle_world_map():
+	if _is_on_world_map: return travel.close()
 	if target_manager and target_manager.is_active(): return
 	_cancel_active_auto_movement()
 	var since = Time.get_ticks_msec()
 	while not is_at_rest():
 		if Time.get_ticks_msec() - since > MAP_PATIENCE: return
 		await get_tree().process_frame
-	if _is_on_world_map: _zoom_in_to_local_map()
-	else: _zoom_out_to_world_map()
+	_zoom_out_to_world_map()
 
 func _zoom_out_to_world_map():
 	if _is_on_world_map:
@@ -8373,10 +8413,13 @@ func _zoom_out_to_world_map():
 	
 	# Gather allies data so they travel with the player
 	_saved_allies.clear()
+	# (one just won over is in no other group: left standing, it would be there twice)
 	var allies = get_tree().get_nodes_in_group("allies")
 	for ally in allies:
 		if is_instance_valid(ally) and not ally.is_queued_for_deletion():
 			_saved_allies.append(_pack_ally(ally))
+			for group in ["allies", "npcs", "enemies", "entities"]: ally.remove_from_group(group)
+			ally.queue_free()
 
 	# Safely clear all entities from the active scene tree to prevent world map interaction
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -8419,13 +8462,12 @@ func _zoom_out_to_world_map():
 		PlayerUi.update_floor("ワールド")
 	announce_area()
 		
-	if has_node("/root/LogUI"):
-		get_node("/root/LogUI").add_log("地図を広げた。矢印で旅に出る。M でしまう。", UiPalette.INFO)
-	_record_journey.call_deferred()
+	travel.open()
 
 func _zoom_in_to_local_map():
 	if not _is_on_world_map:
 		return
+	if target_manager.targeting_travel: target_manager.cancel_targeting()
 		
 	var cell_type = _world_map_data[_world_player_pos.x][_world_player_pos.y]
 	if cell_type == WorldCell.SEA or cell_type == WorldCell.MOUNTAIN:
@@ -8505,8 +8547,8 @@ func _zoom_in_to_local_map():
 		announce_area()
 		if has_node("/root/LogUI"):
 			get_node("/root/LogUI").add_log("%sに足を踏み入れた。" % area_display_name()[0], UiPalette.GOOD)
+		_record_journey.call_deferred()
 	_before_map = {}
-	_record_journey.call_deferred()
 
 func _draw_world_map():
 	tile_map.clear_layer(LAYER_VISIBLE)
@@ -8692,7 +8734,9 @@ func _update_lighting_for_map_type():
 func _apply_floor_lighting(p_light: PointLight2D, canvas_modulate):
 	var lighting = _area_lighting()
 	p_light.color = lighting[1]
-	p_light.energy = VISION_LIGHT_ENERGY
+	p_light.energy = lighting[2]
+	var reach = campaign.open_sky.sight() if campaign else FOV_RADIUS
+	p_light.texture_scale = LAMP_SCALE * reach / FOV_RADIUS
 	
 	if canvas_modulate:
 		canvas_modulate.color = lighting[0]
@@ -8713,7 +8757,8 @@ func _area_lighting() -> Array:
 	var tint = [VISION_AMBIENT_COLOR, VISION_LIGHT_COLOR]
 	if current_floor <= 0: tint = AREA_TINTS.surface
 	elif AREA_TINTS.has(_current_branch): tint = AREA_TINTS[_current_branch]
-	return [_with_luma(tint[0], VISION_AMBIENT_COLOR), _with_luma(tint[1], VISION_LIGHT_COLOR)]
+	var lies = [_with_luma(tint[0], VISION_AMBIENT_COLOR), _with_luma(tint[1], VISION_LIGHT_COLOR), VISION_LIGHT_ENERGY]
+	return campaign.open_sky.light(lies[0], lies[1], lies[2]) if current_floor <= 0 and campaign else lies
 
 static func _with_luma(color: Color, reference: Color) -> Color:
 	var luma = color.get_luminance()
@@ -8851,11 +8896,11 @@ func change_view_zoom(factor: float) -> void:
 func _has_height_line_of_sight(from: Vector2i, to: Vector2i, height_at: Callable = Callable()) -> bool:
 	return _get_height_occluder(from, to, height_at) == Vector2i(-1, -1)
 
-func _get_height_occluder(from: Vector2i, to: Vector2i, height_at: Callable = Callable()) -> Vector2i:
+func _get_height_occluder(from: Vector2i, to: Vector2i, height_at: Callable = Callable(), points: Array = []) -> Vector2i:
 	if not ElevationMap.ENABLED: return Vector2i(-1, -1)
 	if _is_on_world_map: return Vector2i(-1, -1)
 	if not height_at.is_valid(): height_at = get_surface_height
-	var points = _get_line_points(from, to)
+	if points.is_empty(): points = _get_line_points(from, to)
 	if points.size() <= 2: return Vector2i(-1, -1)
 	var eye_start = float(height_at.call(from)) + 0.75
 	var eye_end = float(height_at.call(to)) + 0.75

@@ -162,13 +162,6 @@ static func get_all_skills() -> Array[Dictionary]:
 			"description": "インベントリをかき回す。"
 		},
 		{
-			"id": "clairvoyance",
-			"name": "千里眼",
-			"mp_cost": 0,
-			"type": "passive",
-			"description": "草むらに潜む敵を遠くからでも発見できる。"
-		},
-		{
 			"id": "blood_beam",
 			"name": "血閃",
 			"mp_cost": 0,
@@ -375,9 +368,12 @@ static func summary(skill_id: String) -> String:
 	return first_line(str(get_skill_by_id(skill_id).get("description", "")))
 
 static func first_line(description: String) -> String:
+	return plain(description).strip_edges().split("\n")[0].strip_edges()
+
+static func plain(description: String) -> String:
 	var tags := RegEx.new()
 	tags.compile("\\[[^\\]]*\\]")
-	return tags.sub(description, "", true).strip_edges().split("\n")[0].strip_edges()
+	return tags.sub(description, "", true)
 
 static func get_skill_by_id(skill_id: String) -> Dictionary:
 	for skill in get_all_skills():

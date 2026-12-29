@@ -248,6 +248,94 @@ const GLYPHS: Dictionary = {
 		"  ###    ",
 		" #####   "
 	],
+	"chart": [ # Chart Eater: a silverfish out of an old book
+		"#       #",
+		" # ### # ",
+		"  #####  ",
+		" ## # ## ",
+		"# ##### #",
+		" ## # ## ",
+		"# ##### #",
+		"   ###   ",
+		"  # # #  "
+	],
+	"meteor": [ # Shooting Star: a star and its tail
+		"     #   ",
+		"    ###  ",
+		"  #######",
+		"   ##### ",
+		"  ## # ##",
+		" #       ",
+		"#  #     ",
+		"  #      ",
+		" #       "
+	],
+	"compass": [ # Mad Compass: a dial without letters
+		"  #####  ",
+		" ##   ## ",
+		"##  #  ##",
+		"#       #",
+		"# #   # #",
+		"#       #",
+		"##  #  ##",
+		" ##   ## ",
+		"  #####  "
+	],
+	"twin": [ # Twin Star: four long points
+		"    #    ",
+		"    #    ",
+		"   ###   ",
+		" ####### ",
+		"### # ###",
+		" ####### ",
+		"   ###   ",
+		"    #    ",
+		"    #    "
+	],
+	"fallen": [ # Falling Star: point first, in its own wake
+		"#   #   #",
+		" #  #  # ",
+		"    #    ",
+		"   ###   ",
+		"#########",
+		" #  #  # ",
+		"  #####  ",
+		" ### ### ",
+		" #     # "
+	],
+	"namer": [ # Name Eater: a mouth and a paper slip
+		" ####### ",
+		"##  #  ##",
+		"#########",
+		"# # # # #",
+		"   ###   ",
+		"# ### # #",
+		"#########",
+		" ####### ",
+		"  #   #  "
+	],
+	"surveyor": [ # Lost Surveyor: bent over a three-legged glass
+		" ###     ",
+		"#####    ",
+		"#   # ## ",
+		" ### ####",
+		"#### ### ",
+		"#### # # ",
+		"###  # # ",
+		"###  # # ",
+		"# # #   #"
+	],
+	"heavy": [ # Heavy Star: all of it falls inwards
+		"  #####  ",
+		" ####### ",
+		"###   ###",
+		"##  #  ##",
+		"## ### ##",
+		"##  #  ##",
+		"###   ###",
+		" ####### ",
+		"  #####  "
+	],
 	"z": [ # Zakomushi / Vermin
 		" ##### ",
 		"     # ",
@@ -614,6 +702,48 @@ const GLYPHS: Dictionary = {
 		" ## # ## ",
 		"  #####  ",
 		"#########"
+	],
+	"blood_bat": [ # Blood Bat: wide ragged wings and two fangs
+		"#  # #  #",
+		"## ### ##",
+		"#########",
+		"### # ###",
+		"# ##### #",
+		"   # #   ",
+		"   # #   "
+	],
+	"widow_spider": [ # Widow Spider: long legs round a marked belly
+		"#  # #  #",
+		" # ### # ",
+		"  #####  ",
+		"#### ####",
+		"  ## ##  ",
+		"#### ####",
+		" ####### ",
+		"#  ###  #",
+		"#       #"
+	],
+	"great_snake": [ # Great Water Snake: head raised over its coils
+		"  ####   ",
+		" # ####  ",
+		"   ####  ",
+		"    ###  ",
+		"   ###   ",
+		"  ###    ",
+		" ####### ",
+		"#########",
+		" ####### "
+	],
+	"ember_drake": [ # Ember Drake: horned, with a crest and a tail
+		" #  #    ",
+		" ####    ",
+		"## ###   ",
+		"######  #",
+		"   ### ##",
+		"  ###### ",
+		"  #####  ",
+		"  ## ##  ",
+		"  #   #  "
 	],
 	"i": [ # Mimic: a gaping mouth, teeth above and below
 		" ##### ",

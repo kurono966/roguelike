@@ -284,13 +284,18 @@ func run():
 	check("its core does not cool the furnace", campaign.cores == [0] and heat.degree() == 2 and heat.turns == so_far and not log_has("下がった"), "%s %d %d" % [campaign.cores, heat.degree(), heat.turns])
 	check("and nothing says that it would", not log_has("道しるべの星を取れば"))
 
-	# --- the world map
-	main._is_on_world_map = true
+	# --- out on the road (Travel)
+	await go(0, 0)
+	for foe in get_nodes_in_group("enemies"): foe.free()
 	var elapsed = campaign.elapsed_turns
 	var counted = heat.turns
-	main._advance_world_map_turns(main.WORLD_MAP_MOVE_TURN_COST)
-	check("a step on the world map is one turn to the furnace", heat.turns == counted + 1 and campaign.elapsed_turns == elapsed + 10)
-	main._is_on_world_map = false
+	main.player.road_steps = 0
+	for i in 100:
+		main._turn_count = 1 # nobody comes
+		await main._end_player_turn(-1, "move")
+	check("fifty steps over open country are one turn to the furnace", heat.turns == counted + 2 and campaign.elapsed_turns == elapsed + 100, "%d %d" % [heat.turns - counted, campaign.elapsed_turns - elapsed])
+	for i in 5: await main._end_player_turn(-1, "wait")
+	check("standing about there is not", heat.turns == counted + 7)
 
 	# --- saving
 	heat.turns = 5099

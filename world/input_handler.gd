@@ -191,7 +191,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Esc ends aiming and looking around (below), then walking and resting that go on
 	# by themselves; with nothing left to end it opens the pause menu.
 	if event.is_action_pressed("ui_cancel") and not (main_node.target_manager and main_node.target_manager.is_active()):
-		if main_node._is_auto_moving or main_node._is_path_following or main_node._is_resting or main_node._is_auto_exploring:
+		if main_node._walks_by_itself or main_node._is_resting:
 			main_node._cancel_active_auto_movement()
 		else:
 			GameUI.pause_menu.open(main_node)
@@ -220,7 +220,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	
-	if event is InputEventKey and event.pressed and event.keycode == KEY_T:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_T and not main_node._is_on_world_map:
 		GameUI.open_throw_selection()
 		get_viewport().set_input_as_handled()
 		return
@@ -228,6 +228,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Handle Targeting Mode using TargetManager
 	var tm = main_node.target_manager
 	
+	# On the world map one is always choosing where to go.
+	if main_node._is_on_world_map and tm and not tm.targeting_travel: main_node.travel.open()
+	if tm and tm.targeting_travel and main_node.travel.takes(event):
+		get_viewport().set_input_as_handled()
+		return
+
 	if tm and (tm.is_active() or main_node._current_game_state == main_node.TurnPhase.TARGETING):
 		# Safety: if no targeting context remains, cancel targeting
 		if not tm.is_active():
@@ -483,35 +489,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 	if event is InputEventKey and event.pressed and not event.is_echo():
-		# The world map, there and back
+		# The world map, and the way chosen on it. Whoever is under way stops first.
 		if event.keycode == KEY_M:
+			if not event.shift_pressed: main_node.toggle_world_map()
+			elif main_node.travel.walking: main_node._cancel_active_auto_movement()
+			else:
+				main_node._cancel_active_auto_movement()
+				main_node.travel.resume()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_COMMA or event.keycode == KEY_LESS or event.unicode == 60:
 			main_node.toggle_world_map()
 			get_viewport().set_input_as_handled()
 			return
 
-		# Zoom out (To world map)
-		if event.keycode == KEY_COMMA or event.keycode == KEY_LESS or event.unicode == 60:
-			if main_node.has_method("_zoom_out_to_world_map"):
-				await main_node._zoom_out_to_world_map()
-				get_viewport().set_input_as_handled()
-				return
-		
-		# Zoom in (To local map)
-		if event.keycode == KEY_PERIOD or event.keycode == KEY_GREATER or event.unicode == 62 or (main_node._is_on_world_map and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER)):
-			if main_node.has_method("_zoom_in_to_local_map"):
-				await main_node._zoom_in_to_local_map()
-				get_viewport().set_input_as_handled()
-				return
-
-		# Block general actions on the world map
-		if main_node._is_on_world_map:
-			if event.keycode in [KEY_Q, KEY_E, KEY_Z, KEY_G, KEY_B, KEY_C, KEY_D, KEY_R, KEY_V, KEY_F, KEY_P]:
-				if main_node.has_node("/root/LogUI"):
-					main_node.get_node("/root/LogUI").add_log("世界地図の上では、それはできない。（M か Enter で、いまいる土地に降りる）", Color.GRAY)
-				get_viewport().set_input_as_handled()
-				return
-
-		if main_node._is_auto_moving or main_node._is_path_following or main_node._is_resting or main_node._is_auto_exploring:
+		if main_node._walks_by_itself or main_node._is_resting:
 			# 実行中のコルーチンは _path_generation の管理で打ち切られる
 			main_node._cancel_active_auto_movement()
 			return

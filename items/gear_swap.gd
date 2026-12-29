@@ -14,7 +14,7 @@ const PlayerStats = preload("res://actors/player_stats.gd")
 const STATS = [["attack", "攻撃"], ["defense", "防御"], ["hit_bonus", "命中"], ["crit_bonus", "会心"],
 	["penetration_bonus", "貫通"], ["max_hp", "最大HP"], ["max_mp", "最大MP"],
 	["strength", "力"], ["dexterity", "技"], ["intelligence", "知力"]]
-const EFFECT_NAMES = {"burn": "攻撃で炎上", "can_swim": "泳げる", "knockback": "吹き飛ばし",
+const EFFECT_NAMES = {"burn": "攻撃で炎上", "can_swim": "泳げる", "clairvoyance": "千里眼", "knockback": "吹き飛ばし",
 	"crit_in_grass": "草むらで会心", "is_ranged": "射撃", "electric_resist": "雷に強い",
 	"electric_immune": "雷無効", "fire_resist": "炎に強い", "fire_immune": "炎無効",
 	"fire_focus": "炎魔法を強化", "ice_focus": "氷魔法を強化", "thunder_focus": "雷魔法を強化"}

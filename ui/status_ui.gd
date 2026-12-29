@@ -1,6 +1,7 @@
 ﻿extends Control
 const InputManager = preload("res://autoloads/input_manager.gd")
 
+const Traits = preload("res://actors/traits.gd")
 var panel: Panel
 var left_rich_label: RichTextLabel
 var right_rich_label: RichTextLabel
@@ -173,22 +174,7 @@ func update_status_info():
 	effects_text = "\n".join(effect_lines) if not effect_lines.is_empty() else "[color=#888888]なし[/color]"
 
 	# Special traits
-	var traits = []
-	if player.can_swim:
-		traits.append("[color=cyan]・水泳可能 (水路を移動可能)[/color]")
-	if player.has_knockback:
-		traits.append("[color=orange]・ノックバック付与 (攻撃時敵を弾き飛ばす)[/color]")
-	
-	if gs and gs.player_class == 0:
-		traits.append("[color=cyan]・適応力 (視界内に敵がいる時、前と異なる行動でMP+1)[/color]")
-	# Check for class specific abilities
-	if gs and gs.player_class == 2: # Rogue
-		traits.append("[color=green]・草眼 (草むらのなかの視界が広い)[/color]")
-	if gs and gs.player_class == 3: # Mage
-		traits.append("[color=orange]・炎耐性 (炎ダメージ常時半減)[/color]")
-	if gs and gs.player_class == 1: # Warrior
-		traits.append("[color=orange]・闘争本能 (隣接敵1体につき攻撃+40%、最大+120%)[/color]")
-		
+	var traits = (Traits.lent(player) + (Traits.of_class(gs.player_class) if gs else [])).map(func(id): return "・" + Traits.line(id))
 	var traits_text = "\n".join(traits) if not traits.is_empty() else "[color=#888888]特になし[/color]"
 
 	# Left Column BBCode

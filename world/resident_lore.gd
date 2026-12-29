@@ -7,7 +7,7 @@ extends RefCounted
 # are the cores, the moons are pylons and the depth of the night is heat.)
 # Each telling leaves a short note in the journal.
 
-const ROLE_BY_NAME = {"鍛冶屋": "smith", "宿の主人": "innkeeper", "農夫": "farmer", "村の魔道士": "mage"}
+const ROLE_BY_NAME = {"鍛冶屋": "smith", "宿の主人": "innkeeper", "農夫": "farmer", "村の魔道士": "mage", "旅の鍛冶": "smith"}
 const ROLE_BY_ID = {
 	"elder": "elder", "guard": "guard", "merchant": "merchant", "villager": "villager",
 	"stray_mage": "wandering_mage", "wanderer_swordsman": "swordsman",

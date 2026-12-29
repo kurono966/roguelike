@@ -45,8 +45,7 @@ func run():
 	var turns = main._turn_count
 	var counted = main.player.turn_counter
 
-	key(KEY_X)
-	check("X starts looking around", tm.targeting_look and tm.is_active() and tm.keyboard_target_grid == home)
+	check("and one looks around on it at once", tm.targeting_look and tm.targeting_travel and tm.keyboard_target_grid == home)
 	check("beginning with where one stands", ui.tooltip_panel.visible and title().contains("見上げの里"), title())
 	var step = KEY_RIGHT if home.x < 40 else KEY_LEFT
 	var way = Vector2i.RIGHT if home.x < 40 else Vector2i.LEFT
@@ -57,7 +56,7 @@ func run():
 	await process_frame
 	check("the view goes along", main.camera.position == center(tm.keyboard_target_grid), str(main.camera.position))
 	var named = BiomeDefinitions.get_biome_name(main._world_map_data[tm.keyboard_target_grid.x][tm.keyboard_target_grid.y])
-	check("the land there is named", title() != "" and main._world_cell_tooltip(tm.keyboard_target_grid).begins_with(title()), "%s / %s" % [title(), named])
+	check("the land there is named", title() != "" and main._world_cell_about(tm.keyboard_target_grid).begins_with(title()), "%s / %s" % [title(), named])
 
 	for corner in [[KEY_LEFT, KEY_UP, Vector2i.ZERO], [KEY_RIGHT, KEY_DOWN, Vector2i(main.MAP_WIDTH - 1, main.MAP_HEIGHT - 1)]]:
 		for i in 60: key(corner[0], i > 0)
@@ -79,18 +78,18 @@ func run():
 	tm.update_cursor_mouse(Vector2(-500, 99999))
 	check("nor does it leave the map", tm.keyboard_target_grid == Vector2i(0, main.MAP_HEIGHT - 1), str(tm.keyboard_target_grid))
 
-	key(KEY_X)
-	await process_frame
-	check("X again ends it and the view returns", not tm.is_active() and main._current_game_state == 0 and main.camera.position == center(home) and not tm.cursor_sprite.visible)
-	key(KEY_X); key(step); key(KEY_ESCAPE)
-	await process_frame
-	check("so does Esc", not tm.is_active() and not ui.is_visible and main.camera.position == center(home))
-	check("no turn has passed", main._turn_count == turns and main.player.turn_counter == counted and main._world_player_pos == home)
 	key(KEY_F)
-	check("what needs a place to stand is still refused there", not tm.is_active())
+	check("what needs a place to stand is refused there", main._is_on_world_map and tm.targeting_travel)
+	for by in [KEY_X, KEY_ESCAPE, KEY_SPACE, KEY_M]:
+		if not main._is_on_world_map: main._zoom_out_to_world_map()
+		key(step)
+		key(by)
+		for i in 3: await process_frame
+		check("%s puts the map away" % OS.get_keycode_string(by), not main._is_on_world_map and not tm.is_active() and main._current_game_state == 0 and not tm.cursor_sprite.visible and not ui.is_visible and not ui.pause_menu.is_open)
+	check("and the view returns", main.camera.position == main.player.position + HALF)
+	check("no turn has passed", main._turn_count == turns and main.player.turn_counter == counted and main._world_player_pos == home and main.travel.goal == null)
 
 	# Inside a place it works as before.
-	await main._zoom_in_to_local_map()
 	for i in 5: await process_frame
 	key(KEY_X)
 	for i in 3: key(KEY_RIGHT)

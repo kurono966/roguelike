@@ -104,6 +104,7 @@ static func depth_of(main_node) -> int:
 static func kinds_at(main_node) -> Array:
 	var depth = depth_of(main_node)
 	var kinds = EnemyDatabase.get_enemy_definitions(depth, main_node._current_branch)
+	if main_node.current_floor == 0 and "campaign" in main_node and main_node.campaign: return main_node.campaign.open_sky.company(kinds)
 	if depth == main_node.current_floor: return kinds
 	var own = EnemyDatabase.get_enemy_definitions(main_node.current_floor, main_node._current_branch).map(func(kind): return kind.id)
 	return kinds.filter(func(kind): return kind.id not in NEVER_EARLY or kind.id in own)
@@ -174,7 +175,9 @@ func warm(enemy, may_have_fever := true):
 
 # What a melee blow does at the least, however thick the armour.
 static func least_damage(attacker) -> int:
-	return ceili(attacker.attack_power * (THROUGH_ARMOUR + THROUGH_PER_DEGREE * attacker.heat) - 0.001) if "heat" in attacker else 0
+	return ceili(attacker.attack_power * least_share(attacker) - 0.001) if "heat" in attacker else 0
+
+static func least_share(attacker) -> float: return THROUGH_ARMOUR + THROUGH_PER_DEGREE * attacker.heat
 
 # Someone who turned up later knows where to go.
 func send(enemy):
@@ -192,7 +195,7 @@ static func plain_name(enemy_name: String) -> String: return enemy_name.trim_pre
 
 # For saves and revisited floors; strength and health are kept there anyway.
 static func pack(enemy) -> Dictionary:
-	return {"heat": enemy.heat, "exp": enemy.exp_reward, "fevered": enemy.fevered, "hunting": enemy.hunting, "hurt": enemy.hurt_by_player, "warden": enemy.warden.duplicate(true)}
+	return {"heat": enemy.heat, "exp": enemy.exp_reward, "fevered": enemy.fevered, "hunting": enemy.hunting, "hurt": enemy.hurt_by_player, "warden": enemy.warden.duplicate(true), "horde": enemy.horde.duplicate(), "growth": enemy.growth.duplicate(true)}
 
 static func unpack(enemy, state: Dictionary):
 	if state.is_empty(): return
@@ -201,6 +204,8 @@ static func unpack(enemy, state: Dictionary):
 	enemy.hunting = bool(state.get("hunting", false))
 	enemy.hurt_by_player = bool(state.get("hurt", false))
 	enemy.warden = state.get("warden", {}).duplicate(true)
+	enemy.horde = state.get("horde", []).duplicate()
+	enemy.growth = state.get("growth", {}).duplicate(true)
 	enemy.fevered = bool(state.get("fevered", false))
 	if enemy.fevered: enemy.enemy_name = FEVER_NAME + plain_name(enemy.enemy_name)
 
